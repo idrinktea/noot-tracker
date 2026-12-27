@@ -64,15 +64,15 @@ The program, already built, as one file for each system:
 
 | System | File | Size |
 |---|---|---|
-| Linux, x86-64 | [noot-linux-x86_64.tar.xz](downloads/noot-linux-x86_64.tar.xz?raw=true) | 7.9 MB |
-| Windows, x86-64 | [noot-windows-x86_64.zip](downloads/noot-windows-x86_64.zip?raw=true) | 9.2 MB |
+| Linux, x86-64 | [noot-linux-x86_64.tar.xz](downloads/noot-linux-x86_64.tar.xz?raw=true) | 8.0 MB |
+| Windows, x86-64 | [noot-windows-x86_64.zip](downloads/noot-windows-x86_64.zip?raw=true) | 9.4 MB |
 
 Unpack the file and start the program that is in it. Nothing is installed. Beside the program are a short note, the licence, and the licences of what is inside the program from others.
 
 - **Linux:** `tar xf noot-linux-x86_64.tar.xz`, then `noot-linux-x86_64/noottracker`. The program needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later), the ALSA library, and a graphics card with a Vulkan or OpenGL driver.
 - **Windows:** unpack the zip file and start `noottracker.exe`. Of the plugins it hosts VST3 only. With no folder named, it keeps its settings in a folder `noot` in the folder it is started from.
-- Both were built on 2026-12-25 from the source with the tag `0.0.5`, and each says `0.0.5` with `--version`. A later change to the source is not in them until they are made again: see [Passing it on](#passing-it-on).
-- The two files were unpacked and tried on the machine that built them. Each prints its version and its help, renders a test song to the same file as the release build, and opens its window. Each renders a project with the three new drum synths, and opens its window with it. The Linux program renders that project to the same file as the release build. The render of the Windows program differs from it in 1,265 samples of 768,808, each by 3 steps of 24 bits at the most (129 dB under full level): too little to hear. The cause was not looked for. The Windows program lists the VST3 plugins of two folders: three test plugins and the two of Surge XT. No plugin was played or shown with the download itself. The Windows program was tried there under Wine. Since then it was also tried on a Windows machine. Nobody tried the Linux file on another machine yet.
+- Both were built on 2026-12-27 from the source with the tag `0.0.6`, and each says `0.0.6` with `--version`. A later change to the source is not in them until they are made again: see [Passing it on](#passing-it-on).
+- The two files were unpacked and tried on the machine that built them. Each prints its version and its help, renders a test song to the same file as the release build, and opens its window. Each renders a song with a letter column on the cutoff of its bass, once with a low value in the column and once with a high one: the two sound different, as they must. The Linux program renders both to the same files as the release build. The renders of the Windows program differ from those in 449 samples of 830,908 and in 44 of 835,780, each by 1 step of 24 bits (138 dB under full level): too little to hear. The cause was not looked for. No plugin was tried with these two files. The Windows program of this version was tried there under Wine. The version before it was also tried on a Windows machine. Nobody tried the Linux file on another machine yet.
 
 ## What works
 
