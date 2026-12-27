@@ -8,7 +8,7 @@ A modular music studio with a tracker at its heart. Modules (synths, samplers, e
 
 The project name is NootTracker. The program calls itself noot. It is written in Rust, for Linux, with a first build for Windows.
 
-**This is version 0.0.5.** New since version 0.0.4: three drum synths of one voice each (an FM drum, an electronic drum, and a kick whose tail is a note), and groups in the panels of the Drone and the step sequencer. A new module of a VST3 or CLAP plugin starts with the settings that a new plugin has (in version 0.0.4, Surge XT started with every setting at zero). On Linux the window of a plugin says that it is a dialog, so a window manager that tiles its windows lets it float. The program for Windows hosts VST3 plugins. There the window of a plugin opens inside the window of the program, and a button takes it out and puts it back. A plugin that becomes late while it runs is started again once: version 0.0.4 started it again without end. Version 0.0.5 opens the projects of versions 0.0.1 to 0.0.4. Version 0.0.1 does not open a project that a later version saved. Until release 1.0.0, we cannot promise that the modules stay as they are. A module can change from one version to the next, and such a change can break a song that was made with an older version: it can sound different, or not play as it did. From 1.0.0 on, a module that changes in such a way is to keep its older version beside the new one. The way to do that is built: [design/MODULE_VERSIONS.md](design/MODULE_VERSIONS.md).
+**This is version 0.0.6.** New since version 0.0.5: letters. The project has 26 letters, A to Z. A letter moves any number of settings of modules from a column of a pattern, with values from 00 to FF. Each setting of a letter has its own range, a curve and an inverse switch, or a table for the positions of a switch. The new Letters tab edits them, and the menu of a knob gives its setting to a letter. Letters take the place of the parameter columns: a project of an older version gets a letter for each setting that had a column. The volume of a note goes from 00 to FF (it went to 7F). The volumes of an older project are changed when it is opened, so that it is as loud as it was. A recording in the song editor keeps the knobs that you turn only with the new switch "Knobs to automation tracks" on, and the switch is off at first. The panel of the pattern editor scrolls in a low window. Version 0.0.6 opens the projects of versions 0.0.1 to 0.0.5. An older version does not open a project that version 0.0.6 saved: it says that the project needs version 0.0.6. Until release 1.0.0, we cannot promise that the modules stay as they are. A module can change from one version to the next, and such a change can break a song that was made with an older version: it can sound different, or not play as it did. From 1.0.0 on, a module that changes in such a way is to keep its older version beside the new one. The way to do that is built: [design/MODULE_VERSIONS.md](design/MODULE_VERSIONS.md).
 
 | To read | What it is |
 |---|---|
@@ -51,7 +51,7 @@ There is a dark look too.
 
 ## Status
 
-Version 0.0.5. Work in progress, and usable: a song can be written, recorded and rendered with the modules that come with the program. Stages 0 to 5 of the [plan](design/IMPLEMENTATION_PLAN.md) are done, and most of Stage 6. What is not done, and the limits of what is, are under [What is still to do](#what-is-still-to-do).
+Version 0.0.6. Work in progress, and usable: a song can be written, recorded and rendered with the modules that come with the program. Stages 0 to 5 of the [plan](design/IMPLEMENTATION_PLAN.md) are done, and most of Stage 6. What is not done, and the limits of what is, are under [What is still to do](#what-is-still-to-do).
 
 Two things to know before you start:
 
@@ -347,7 +347,7 @@ The programs are then `target/dist/noottracker` and `target/x86_64-pc-windows-gn
 
 The release build for Windows was measured before the woodwind, the brass and the timpani were added. The other figures are with them.
 
-**The version.** The program takes its version from git when it is built: `git describe --tags --always`. Built from the commit that has the tag `0.0.5`, it is version 0.0.5. Three commits later it is `0.0.5-3-g1a2b3c4`, which names the commit. The start screen, "About noot" (a click on the name of the program in the top bar) and `--version` show it. Changes that are not committed do not show in it. Source that is not in git has the version in `Cargo.toml`. For a new version: set `version` in `Cargo.toml`, commit, give the commit a tag with the same number, and make the two downloads from that commit.
+**The version.** The program takes its version from git when it is built: `git describe --tags --always`. Built from the commit that has the tag `0.0.6`, it is version 0.0.6. Three commits later it is `0.0.6-3-g1a2b3c4`, which names the commit. The start screen, "About noot" (a click on the name of the program in the top bar) and `--version` show it. Changes that are not committed do not show in it. Source that is not in git has the version in `Cargo.toml`. For a new version: set `version` in `Cargo.toml`, commit, give the commit a tag with the same number, and make the two downloads from that commit.
 
 The two files under [Download](#download) are made by one script, from the top folder of the project:
 
