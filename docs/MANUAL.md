@@ -891,7 +891,7 @@ The [README](../README.md#what-is-still-to-do) lists what is not done. The ones 
 - A recording does not keep mute and solo, the faders of the mixer, or the tempo.
 - In a recording into the song, a key that is down when the song goes round is let go on the last row of the loop.
 
-- Linux is the platform that is tested. The program for Windows is a first attempt: it was tried under Wine only, and of the plugins it hosts VST3 only.
+- Linux is the platform that is tested most. The program for Windows is a first attempt: of the plugins it hosts VST3 only.
 - A module that is bypassed still runs, so that an echo or a reverb holds nothing old when the bypass ends. It still uses processor time: freeze a module to spare the processor.
 - A LADSPA plugin with one channel is run twice, once for each side. A plugin that cannot run twice at once is wrong on one side: of those tried, the impulse convolver of the SWH set.
 - Some plugins get ready in a thread of their own after they start (ZynAddSubFX does). Such a plugin can miss the first notes of a render that starts at once after the project is opened.

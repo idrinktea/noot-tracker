@@ -1814,7 +1814,7 @@ Already there, so nothing was added: keys to move the octave of the note keys, a
 **Asked for on 2026-12-18, later: two more sources and a Windows build**
 
 1. **Piano**, and **bowed strings** that cover the violin, the viola, the cello and the double bass. Both are to sound as realistic as possible (section 7, "Piano and bowed strings details"). They come after UtaNoot.
-2. **A build for Windows** is to be attempted. (Done on 2026-12-18 as far as it goes on a Linux machine: the program is built for Windows and was tried under Wine. It has never run on a Windows machine. Since 2026-12-25 it hosts VST3 plugins there: section 14.)
+2. **A build for Windows** is to be attempted. (Done on 2026-12-18 as far as it goes on a Linux machine: the program is built for Windows and was tried under Wine. On 2026-12-27 the user said that it has now been tested on Windows. Since 2026-12-25 it hosts VST3 plugins there: section 14.)
 3. **JACK and Ableton Link** are not to be done for now.
 
 **Asked for on 2026-12-18, in the evening: after the first builds were tried**
@@ -1859,7 +1859,7 @@ What was found in use:
 
 "Can you review the README.md - assume that everything has been heard and accepted. Once it's updated, can you tag and do a build/release. Then can you review how VST3 works - I tried loading the "Surge XT" VST, and all of the values were set to zero. Also, could the VST3 window by contained within the Noot window, instead of opening up a new wm window?" And a little later: "When you're done, or waiting on input, could you look at implementing Windows VST3?"
 
-1. **Everything that was built up to then counts as heard and accepted.** The README no longer says of a sound that nobody listened to it, or that it was set by figures and not by ear, and it no longer lists such a sound as work to do. What a module does not do stays in the README as a limit. What was not tried because the machine for it was not there also stays: a Windows machine, another MIDI machine, a sound card with four outputs.
+1. **Everything that was built up to then counts as heard and accepted.** The README no longer says of a sound that nobody listened to it, or that it was set by figures and not by ear, and it no longer lists such a sound as work to do. What a module does not do stays in the README as a limit. What was not tried because the machine for it was not there also stays: a Windows machine, another MIDI machine, a sound card with four outputs. (The Windows machine no longer: see 2026-12-27.)
 2. **Version 0.0.4** is tagged, built and given out after that. It was first asked for the morning of 2026-12-28.
 3. **VST3** (section 14): the settings of Surge XT all showed zero. The window of a plugin is to be inside the window of the program, if that can be done. VST3 plugins in the program for Windows are to be looked at.
 
