@@ -1,4 +1,7 @@
 //! The LV2 adapter, tried with the plugins of the `test-plugin` crate in a real engine.
+//! Plugins of this kind are hosted on Linux only.
+
+#![cfg(target_os = "linux")]
 
 mod common;
 

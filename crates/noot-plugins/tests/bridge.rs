@@ -1,5 +1,8 @@
 //! Plugins in a process of their own, tried with the plugins of the `test-plugin` crate in a
 //! real engine.
+//! A plugin has a process of its own on Linux only.
+
+#![cfg(target_os = "linux")]
 
 mod common;
 

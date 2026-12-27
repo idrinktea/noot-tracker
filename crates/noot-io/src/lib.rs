@@ -106,7 +106,9 @@ impl AudioDevice {
         let mut run = move |out: &mut [f32]| {
             if !started {
                 started = true;
-                first_callback.store(if rt::promote() { -1 } else { rt::thread_id() }, Relaxed);
+                // On macOS the sound system calls from a thread that it has made real-time.
+                let realtime = cfg!(target_os = "macos") || rt::promote();
+                first_callback.store(if realtime { -1 } else { rt::thread_id() }, Relaxed);
             }
             rt::denormals_off();
             let start = Instant::now();
@@ -124,7 +126,10 @@ impl AudioDevice {
             in_callback.worst_load.fetch_max(load(start.elapsed().as_nanos() as u64, frames, rate), Relaxed);
             in_callback.largest_block.fetch_max(frames as u32, Relaxed);
             in_callback.callbacks.fetch_add(1, Relaxed);
-            rest.now_and_then();
+            // Only Linux ends a program whose real-time thread never sleeps.
+            if cfg!(target_os = "linux") {
+                rest.now_and_then();
+            }
         };
         let on_error = move |e: cpal::Error| match e.kind() {
             cpal::ErrorKind::Xrun => {

@@ -218,7 +218,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 
 ## Requirements
 
-- Linux. Sound goes out and comes in through ALSA (PipeWire and PulseAudio are reached through their ALSA devices).
+- Linux. Sound goes out and comes in through ALSA (PipeWire and PulseAudio are reached through their ALSA devices). For Windows and macOS see [Building](#building).
 - A graphics card with a Vulkan or OpenGL driver.
 - Rust, installed with [rustup](https://rustup.rs). The toolchain is pinned in `rust-toolchain.toml` (1.100.1 with rustfmt and clippy), and rustup fetches it on the first build.
 - A C compiler, `pkg-config` and the ALSA development files. On Debian or Ubuntu:
@@ -266,6 +266,61 @@ cargo test --target x86_64-pc-windows-gnu --workspace --test cli a_project_with_
 ```
 
 `window_win` (the window of a plugin) and `window_docked_win` (that window inside the window of the program) need a screen. The other tests of the project are for Linux: many of them do not build or do not pass for Windows.
+
+### For macOS (not built yet)
+
+Nobody has built or started the program on a Mac yet. This machine has no tools from Apple, so it cannot build the program for macOS. What it can do is check the Rust code for macOS:
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+./check-macos.sh
+```
+
+The check passes for Apple processors and for Intel processors, with the tests. It checks types and lints only. It links nothing and builds none of the C code (SQLite, Vorbis), so it does not show that the program builds, starts or plays.
+
+On a Mac the build needs the command line tools of Xcode (the C compiler and the linker) and Rust from rustup:
+
+```sh
+xcode-select --install
+cargo build --release -p noottracker
+target/release/noottracker --version
+target/release/noottracker --list-devices
+target/release/noottracker --config ~/noot-trial
+```
+
+What to try, and what to tell when a step fails:
+
+1. The build. If it stops, the first error.
+2. The window: it opens, it draws, and it follows the mouse and the keys. A new project with a synth plays notes from the keys Z to M.
+3. The sound: the Settings tab says which sound card plays, how many dropouts there were, and "Real-time priority: yes".
+4. Leaving: after a change that is not saved, the red button of the window and Cmd+Q both ask before the program ends.
+5. The tests, with all the failures in one file:
+
+   ```sh
+   cargo test --workspace --no-fail-fast 2>&1 | tee mac-tests.txt
+   grep -E "FAILED|failed|panicked|^error" mac-tests.txt
+   ```
+
+What was done for macOS without a Mac to try it on:
+
+- The thread of the sound card treats very small numbers as zero on Apple processors too, as it does on Intel processors.
+- The thread of the sound card is taken as real-time: the sound system of macOS makes it so.
+- The window library makes a menu on macOS whose Cmd+Q ends a program at once. The program asks for no such menu, and takes Cmd+Q as the close button of the window. So the program has no menu of its own, with no "Hide" and no "About".
+- The tests that host a plugin, and the test of the window of a plugin, are for Linux and are not built on a Mac. The tests of module files name the files as the system does.
+
+What the code did for macOS before this:
+
+- A key that the program names with Ctrl works with Cmd too.
+- A module file of your own ends in `.dylib` on macOS.
+- The windows and what draws into them are made on the main thread, as macOS asks.
+
+What a program for macOS does not have. None of this was seen on a Mac: it follows from the code, and from how macOS treats a program.
+
+- No plugins are hosted. The program looks in the folders that Linux uses. A plugin that it finds there or in a folder of your own is listed as not used.
+- The setting "Processor cores" has no effect: the helper threads are not real-time, so the sound is made on one core. The MIDI out thread is not real-time either.
+- The settings are in `~/.config/noot`, not in a folder of macOS.
+- The program is a bare program file, not an application: it has no icon of its own in the Dock, and macOS asks the terminal, not the program, for leave to use the microphone.
+- There is no download. A program that comes from the web must be signed and checked by Apple, or the user must allow it by hand. A program that is built on the same Mac needs neither.
 
 ### Passing it on
 
@@ -422,6 +477,8 @@ WRITE_REFERENCE=1 cargo test -p noot-app --test reference
 ```
 
 Every save format ever written has a file in `crates/noot-storage/tests/corpus`, and a test opens each of them.
+
+`./check-macos.sh` checks on Linux that the Rust code is right for macOS: see [For macOS](#for-macos-not-built-yet). It is not a part of `./check.sh`.
 
 ## Layout
 
@@ -642,11 +699,12 @@ Screens and keys:
 - Plugins: real plugins tried with their windows (the rest of S6.3). The names of settings that a plugin changes.
 - Sync: left out for now, as asked on 2026-12-18: the JACK backend, JACK transport and Ableton Link.
 - The versions of a module (S6.57), before 1.0.0: a check that a kept version still sounds as it did, and favourites kept for a module and not for one version. A fix of a fault that can be heard in an older project is decided each time: into the old version, or a new version ([design/MODULE_VERSIONS.md](design/MODULE_VERSIONS.md), section 6).
+- The program for macOS (S6.74) built and tried on a Mac: see [For macOS](#for-macos-not-built-yet). After that: plugins, real-time helper threads, the folders of macOS, an application with an icon, a download.
 - The program for Windows (S6.28) tried on a Windows machine, and made to use the folders of Windows. Plugins on Windows: VST3 tried on a Windows machine, the other three kinds, the guard against a crash and the process of its own for a plugin.
 
 ### Later
 
-Piano roll view, touch screens, import of old tracker files, macOS, MPE, other tunings, other scales as keys, percussion of the orchestra that has no pitch, a section of many string players.
+Piano roll view, touch screens, import of old tracker files, MPE, other tunings, other scales as keys, percussion of the orchestra that has no pitch, a section of many string players.
 
 ## Licence
 

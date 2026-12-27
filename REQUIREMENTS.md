@@ -1873,6 +1873,9 @@ What was found in use:
 4. **The three other drum synths** that were suggested are built: an FM drum, an electronic drum and a kick (section 7).
 5. **Version 0.0.5** is built and given out after that, and the program on this machine is built from it.
 6. **A program for macOS** is looked at after that. If it cannot be built on this machine, the work is done all the same, and the user tries it on a Mac.
+   - It cannot be built on this machine: there are no tools from Apple here, and they may be used on a Mac only.
+   - The Rust code is checked for macOS on this machine (types and lints, with the tests), and what the reading of the code showed to be wrong for macOS is put right.
+   - The README says how to build on a Mac, what to try there, and what a program for macOS does not have yet: plugins, real-time helper threads, the folders of macOS, an application with an icon, a download.
 
 The folder for projects in the settings of the user pointed at a folder of the tests. It is the home folder again.
 

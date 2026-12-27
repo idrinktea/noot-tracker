@@ -1,5 +1,8 @@
 //! A plugin that crashes, and the choice to run it in a process of its own. The choice holds
 //! for the whole program, so it is tried apart from the other tests of plugins, and in one go.
+//! A plugin has a process of its own on Linux only.
+
+#![cfg(target_os = "linux")]
 
 mod common;
 

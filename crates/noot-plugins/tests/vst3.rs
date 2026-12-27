@@ -1,4 +1,7 @@
 //! The VST3 adapter, tried with the plugins of the `test-plugin` crate in a real engine.
+//! VST3 plugins are hosted on Linux and on Windows.
+
+#![cfg(any(target_os = "linux", windows))]
 
 mod common;
 

@@ -1,5 +1,8 @@
 //! Plugins in a project: they are found and added, what they do by themselves becomes a part of
 //! the project, and what they keep of their own is saved with it.
+//! The tests use plugins of all three kinds, which only Linux hosts.
+
+#![cfg(target_os = "linux")]
 
 mod common;
 

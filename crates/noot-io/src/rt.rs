@@ -157,11 +157,31 @@ pub fn denormals_off() {
         mxcsr |= 0x8040; // flush to zero, denormals are zero
         std::arch::asm!("ldmxcsr [{}]", in(reg) &mxcsr);
     }
+    #[cfg(target_arch = "aarch64")]
+    unsafe {
+        let mut fpcr: u64;
+        std::arch::asm!("mrs {}, fpcr", out(reg) fpcr);
+        fpcr |= 1 << 24; // flush to zero
+        std::arch::asm!("msr fpcr, {}", in(reg) fpcr);
+    }
+}
+
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod tests_on_any_system {
+    use std::hint::black_box;
+
+    #[test]
+    fn very_small_results_become_zero() {
+        // The thread of a test is its own, so no other test sees the change.
+        let tiny = || black_box(1e-30f32) * black_box(1e-10f32);
+        assert!(tiny() > 0.0);
+        super::denormals_off();
+        assert_eq!(tiny(), 0.0);
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use std::hint::black_box;
     use std::time::{Duration, Instant};
 
     #[test]
@@ -243,14 +263,5 @@ mod tests {
             steady.thread().unpark();
             steady.join().unwrap();
         }
-    }
-
-    #[cfg(target_arch = "x86_64")]
-    #[test]
-    fn very_small_results_become_zero() {
-        let tiny = || black_box(1e-30f32) * black_box(1e-10f32);
-        assert!(tiny() > 0.0);
-        super::denormals_off();
-        assert_eq!(tiny(), 0.0);
     }
 }

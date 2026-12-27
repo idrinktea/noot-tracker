@@ -1,5 +1,6 @@
 use noot_app::{Action, App, Flag, LiveInput, Offline, Selected, Tab};
 use noot_module_api::{ModuleTable, table};
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -248,9 +249,14 @@ fn a_second_project_on_the_command_line_is_refused() {
 fn module_file(name: &str) -> PathBuf {
     let test_program = std::env::current_exe().unwrap();
     let builds = test_program.ancestors().nth(4).unwrap().join(name);
-    let file = format!("out/lib{}.so", name.replace('-', "_"));
+    let file = format!("out/{DLL_PREFIX}{}{DLL_SUFFIX}", name.replace('-', "_"));
     let built = std::fs::read_dir(builds).unwrap().map(|build| build.unwrap().path().join(&file));
     built.filter(|file| file.exists()).max_by_key(|file| file.metadata().unwrap().modified().unwrap()).unwrap()
+}
+
+/// The name of a module file on this system: `a-sine.so` on Linux.
+fn module(name: &str) -> String {
+    format!("{name}{DLL_SUFFIX}")
 }
 
 /// A library that does this as soon as it is loaded, as a badly written module file may.
@@ -267,20 +273,20 @@ fn the_files_of_the_modules_folder_are_listed_and_one_that_crashes_harms_nothing
     let folder = folder("modules");
     let modules = folder.join("config/modules");
     std::fs::create_dir_all(&modules).unwrap();
-    std::fs::copy(module_file("noot-sine"), modules.join("a-sine.so")).unwrap();
-    library(&modules.join("b-crashes.so"), "*(volatile int *)0 = 1;");
-    library(&modules.join("c-hangs.so"), "sleep(60);");
-    std::fs::write(modules.join("d-text.so"), "not a library").unwrap();
+    std::fs::copy(module_file("noot-sine"), modules.join(module("a-sine"))).unwrap();
+    library(&modules.join(module("b-crashes")), "*(volatile int *)0 = 1;");
+    library(&modules.join(module("c-hangs")), "sleep(60);");
+    std::fs::write(modules.join(module("d-text")), "not a library").unwrap();
     std::fs::write(modules.join("e-notes.txt"), "not for the program").unwrap();
 
     let output = noottracker(&folder, &["--list-modules"]);
     assert!(output.status.success(), "{}", text(&output.stderr));
     let listed = text(&output.stdout);
     let about = |name: &str| listed.lines().skip_while(|line| !line.ends_with(name)).nth(1).unwrap_or_default().trim();
-    assert_eq!(about("a-sine.so"), "Sine");
-    assert_eq!(about("b-crashes.so"), "not used: it crashes when it is loaded");
-    assert_eq!(about("c-hangs.so"), "not used: it did not load in 5 seconds");
-    assert!(about("d-text.so").starts_with("not used: not a module file:"), "{listed}");
+    assert_eq!(about(&module("a-sine")), "Sine");
+    assert_eq!(about(&module("b-crashes")), "not used: it crashes when it is loaded");
+    assert_eq!(about(&module("c-hangs")), "not used: it did not load in 5 seconds");
+    assert!(about(&module("d-text")).starts_with("not used: not a module file:"), "{listed}");
     assert!(!listed.contains("e-notes"));
 
     // The program itself still works.
@@ -307,7 +313,7 @@ fn a_project_with_a_module_from_the_folder_is_opened_and_rendered_and_plays_with
     let (heard, said) = render("without.wav");
     assert!(!heard && said.trim() == missing, "{said}");
 
-    std::fs::copy(module_file("noot-tremolo"), modules.join("tremolo.so")).unwrap();
+    std::fs::copy(module_file("noot-tremolo"), modules.join(module("tremolo"))).unwrap();
     let (heard, said) = render("with.wav");
     assert!(heard && said.is_empty(), "{said}");
 }
@@ -319,11 +325,13 @@ fn there_need_not_be_a_modules_folder() {
 }
 
 /// What `--list-plugins` says about a file: the lines under its name.
+#[cfg(target_os = "linux")]
 fn about<'a>(listed: &'a str, name: &str) -> Vec<&'a str> {
     let after = listed.lines().skip_while(|line| !line.ends_with(name)).skip(1);
     after.take_while(|line| line.starts_with(' ')).map(str::trim).collect()
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn plugins_are_listed_and_one_that_crashes_is_not_tried_again_until_its_file_changes() {
     let folder = folder("plugins");
@@ -346,6 +354,7 @@ fn plugins_are_listed_and_one_that_crashes_is_not_tried_again_until_its_file_cha
     assert!(std::fs::symlink_metadata(&mark).is_err(), "it was tried again");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn a_project_with_a_plugin_is_rendered_with_it_and_names_it_if_it_has_gone() {
     let folder = folder("with-plugin");
@@ -379,6 +388,7 @@ fn a_project_with_a_plugin_is_rendered_with_it_and_names_it_if_it_has_gone() {
 
 /// VST3 is the one kind of plugin that the program for Windows hosts too. This test passes
 /// there as it does on Linux.
+#[cfg(any(target_os = "linux", windows))]
 #[test]
 fn a_project_with_a_vst3_plugin_is_rendered_with_it() {
     let folder = folder("with-vst3");

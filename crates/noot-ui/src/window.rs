@@ -65,7 +65,12 @@ pub fn run(
     live: Arc<LiveInput>,
     seconds: Option<f64>,
 ) -> Result<Report, String> {
-    let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
+    let mut event_loop = EventLoop::builder();
+    // The menu that the window library makes on macOS ends the program at Cmd+Q, with no
+    // question about changes that are not saved. Without that menu the key comes here.
+    #[cfg(target_os = "macos")]
+    winit::platform::macos::EventLoopBuilderExtMacOS::with_default_menu(&mut event_loop, false);
+    let event_loop = event_loop.build().map_err(|e| e.to_string())?;
     let drawing = Drawing { seconds, display: event_loop.owned_display_handle(), done: event_loop.create_proxy() };
     let start: Start = Box::new(start);
     let mut events = Events {
@@ -127,6 +132,18 @@ impl ApplicationHandler for Events {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, window: WindowId, event: WindowEvent) {
+        // On macOS, Cmd+Q asks to leave as the close button of the window does.
+        #[cfg(target_os = "macos")]
+        let event = match event {
+            WindowEvent::KeyboardInput { event: key, .. }
+                if self.held.super_key()
+                    && key.state.is_pressed()
+                    && matches!(&key.logical_key, winit::keyboard::Key::Character(q) if q.eq_ignore_ascii_case("q")) =>
+            {
+                WindowEvent::CloseRequested
+            }
+            other => other,
+        };
         match &event {
             WindowEvent::ModifiersChanged(held) => self.held = held.state(),
             // A window that is left while a note key is down is not told when the key goes

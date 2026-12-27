@@ -16,9 +16,9 @@ To start it on Windows:
 
     noottracker.exe
 
-The program for Windows was tried under Wine only, never on a Windows machine, and it hosts
-no plugins. With no folder named, it keeps its settings in a folder "noot" in the folder it
-is started from. To name a folder, start it with --config and the folder.
+The program for Windows was tried under Wine only, never on a Windows machine. Of the
+plugins it hosts VST3 only. With no folder named, it keeps its settings in a folder "noot"
+in the folder it is started from. To name a folder, start it with --config and the folder.
 
     noottracker --help       lists the other options.
     noottracker --version    says which version this is.

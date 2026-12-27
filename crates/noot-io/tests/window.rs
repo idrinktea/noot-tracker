@@ -1,7 +1,7 @@
 //! The window of a plugin on X11 says what it is. A window manager that tiles its windows then
 //! lets it float at its own size, and a rule of the user can match it by its name.
 
-#![cfg(not(windows))]
+#![cfg(target_os = "linux")]
 
 use noot_io::PluginWindow;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
