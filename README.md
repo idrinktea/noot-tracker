@@ -21,7 +21,7 @@ The project name is NootTracker. The program calls itself noot. It is written in
 
 ## What it looks like
 
-**Patterns.** A tracker grid for each module: notes, volume, up to four effects on a note, columns that move any knob, variations that follow their original, and chords that patterns follow.
+**Patterns.** A tracker grid for each module: notes, volume, up to four effects on a note, letter columns that move any setting, variations that follow their original, and chords that patterns follow.
 
 ![The pattern editor](docs/images/pattern.png)
 
@@ -130,12 +130,17 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 - One to four effect columns for each track, so a note can have several effects. "+ Track" after the last track adds a track.
 - Effects for every module: delay, cut, retrigger and set panning. A list shows the effects that can be typed, with what each number means.
 - An effect letter that the module does not have is not taken. One that is there all the same is drawn struck through.
-- Parameter columns, and a lines view.
+- Letters: the project has 26 letters, A to Z, and a letter moves any number of settings of any modules. A pattern gets a column for a letter, with values from 00 to FF. Right click a knob to give its setting to a letter.
+- Each setting of a letter has its own range (where 00 and FF put it), a curve and an inverse switch. A setting with positions, such as a switch or the type of a reverb, has a table that says which values choose which position.
+- The Letters tab: the name of a letter, its settings, a slider to try it, and the order of its owners. Where two patterns with a column of one letter play at once, the owner that is higher in the order has the letter.
+- A letter column is grey while its cells do nothing: in Song mode where automation tracks have all its settings, or while a higher owner plays.
+- A lines view for the pattern of a modulator.
+- The volume of a note goes from 00 to FF.
 - Variations with ghost notes.
 - "As written" and "as heard". Chord helper and scale lock.
 - Copy, paste, transpose, fill, stretch and humanise.
 - A selection is dragged with the mouse. The pattern is held still, and scrolls slowly at its edges.
-- A drag up or down on the number of a volume or an effect turns the number.
+- A drag up or down on the number of a volume, an effect or a letter column turns the number.
 - The numbers of the panel can be typed. The rows to the beat are halved and doubled.
 - Notes are recorded as they are played, with their timing.
 - A Sung column in the tracks of a VocalNoot shows the syllable that is sung on each row.
@@ -171,7 +176,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 - Each time round a loop is a take. Punch keeps only what is inside the loop.
 - Straight into a slot of a sample player.
 - All that is heard, to a file.
-- Record in the song editor starts the song at the cursor and records into it: the knobs you turn (in any view) become automation tracks, and the notes you play become variations of the patterns. With a loop set, the song goes round the loop, and each time round plays what the times before recorded. Shift and a click starts at the start of the loop, or of the song.
+- Record in the song editor starts the song at the cursor and records into it: the notes you play become variations of the patterns. With the switch "Knobs to automation tracks" on, the knobs you turn (in any view) become automation tracks. The switch is off at first and is kept with the project. With a loop set, the song goes round the loop, and each time round plays what the times before recorded. Shift and a click starts at the start of the loop, or of the song.
 - With a sample recorder, while the song plays: into a sample slot of a sample player, clip player, beat slicer, granular synth, wavetable synth or AutoNoot.
 
 ### Loops
@@ -184,7 +189,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 
 - The second view of the song editor: patterns started and stopped by hand, on the bar, in slots and in scenes.
 - What happens after a set number of times round can be chosen: the next slot, a random one, another variation, or stop.
-- Record in the launcher clears the song and writes a new one from what you do: the slots you start become blocks, the knobs you turn (in any view) become automation tracks, and the notes you play become variations of the patterns. The program asks before it clears the old song.
+- Record in the launcher clears the song and writes a new one from what you do: the slots you start become blocks, and the notes you play become variations of the patterns. With the switch "Knobs to automation tracks" on, the knobs you turn (in any view) become automation tracks. With the switch off, the automation tracks of the song stay. The program asks before it clears the old song.
 - A slot, a scene or a pattern can be listened to on headphones first.
 
 ### Controllers
@@ -528,7 +533,7 @@ Each package in the plan lists its limits. The ones most likely to be met:
 - A Timpani module in a project or a saved group of version 0.0.1 opens as tuned percussion of that type, set as it was. It sounds an octave lower and darker than it did, and it has a sub-bass.
 - The piano has no pedal that is half down, no soft pedal and no middle pedal. The strings that sing along with the pedal down are one ring for the whole piano, not a string for each key: a key that is held down without the pedal does not sing along with other notes.
 - The piano reads the hardness, the unison, the stretch, the ring, the width, "sing" and "lid" when a key is struck. Turning those knobs changes the next note. The pedal, the resonance, the body, the knock and the volume are heard at once.
-- The sustain pedal of a MIDI keyboard does not move the pedal of the piano by itself: it has to learn it once ("MIDI learn" on the name of the switch). No pattern column moves the pedal.
+- The sustain pedal of a MIDI keyboard does not move the pedal of the piano by itself: it has to learn it once ("MIDI learn" on the name of the switch). From a pattern, a letter moves the pedal.
 - The piano was set against recordings of single notes of one real grand piano. From middle C to the C above it, its keys are a little brighter than the real ones. Soft and medium notes are brighter between 3 and 6 kHz. The low and middle keys die away a little sooner in their first half second. If the piano is too much like a plucked string for you, turn "sing" up, "lid" down or "hardness" down, and "knock" up for more of the blow.
 - The bowed strings were set against recordings of single notes of real instruments. Their pitch is within about 5 cents over the range of each instrument, and up to 8 cents flat with the bow at the bridge and pressed hard. A few of the highest notes of the violin (above about 1200 Hz) have a faint false tone under them (29 to 34 dB under the note) when the vibrato is off.
 - The setting "player" of the bowed strings makes a held note uneven, as a real player does. In the middle, the level moves by about 0.4 dB and the pitch by less than a cent, a vibrato is uneven in speed and in depth, and no two strokes swell or land alike. At 0 every stroke is the same.
@@ -562,7 +567,7 @@ Each package in the plan lists its limits. The ones most likely to be met:
 - The long file player plays wav files only, and only while the song plays: not in pattern mode, and not from the note keys. The file plays at its own speed, whatever the tempo is. The project keeps the path of the file as it was given, so on another machine the file is loaded into the slot again. After a jump to a far place in the song there is about a hundredth of a second of silence before the file comes in.
 - The granular synth plays one sample, with eight notes of up to 16 pieces each.
 - The clip player works out the beats of a clip as 1, 2, 4, 8 and so on: set any other number by hand. A hit can be moved by up to a hundredth of a second when a clip is stretched, and a big stretch smears drums.
-- A sample recorder holds two minutes at the most. The recording arrives a moment after the switch goes off: about an eighth of its length. The switch flicked by hand is a block of the sound card late, and from a pattern column it is exact.
+- A sample recorder holds two minutes at the most. The recording arrives a moment after the switch goes off: about an eighth of its length. The switch flicked by hand is a block of the sound card late, and from a letter column it is exact.
 
 **Voices**
 
@@ -617,6 +622,13 @@ Each package in the plan lists its limits. The ones most likely to be met:
 - Which module the note keys play is not saved with the project: after a load, select the module again.
 - There is no piano roll: "as heard" is shown in the tracker.
 - A fit is a setting of the pattern: every block of the pattern is fitted alike, and a fit that is typed leaves the blocks at the length they had. Lines drawn in the pattern are stretched with it. An LFO or a delay that keeps time with the tempo follows the beat of the song, not the beat of a fitted pattern. So do the metronome and the count-in. The fit and "Start again on the bar" cannot be set for the block of a group.
+- When play starts in the middle of the song, a letter column gives its last value above that place only in the patterns that play there. A value that an earlier pattern set, and that held into that place when the song played through, is not there.
+- The cells of a letter column are the same in a pattern and in all its variations. A letter column is not drawn inside a block of the song or a slot of the launcher.
+- Record in pattern mode writes notes. It does not write a knob into the column of its letter.
+- A letter that moves a setting of a frozen module cannot be changed, and the cells of its columns cannot be: unfreeze the module first. The name of the letter can be changed.
+- The Letters tab has no keys of its own, and the order of owners is changed with buttons, not by a drag.
+- A project of an older version with parameter columns for more than 26 settings keeps the columns of the others. They play and can be typed into, and no new one can be made.
+- The history steps of a project of an older version are not changed to letters. Where such a step does not fit the project any more (it changed a parameter column that is now the column of a letter), the history ends there: undo goes back less far, and the status line says so.
 - A setting with an automation track goes back to its track when you turn its knob while the song plays with record off. To set it by hand, record the knob, delete the track or draw the line. While patterns play alone, the track does nothing and the knob has the setting.
 - The song ends at the end of its last block. What an automation track does after that is not played. With record on, the song plays on past its end.
 - A time that is held in beats has no automation track.

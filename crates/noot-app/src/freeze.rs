@@ -240,6 +240,9 @@ struct Made<'a> {
     /// What the groups that each of those links leaves do to the sound.
     groups: Vec<Vec<(f32, f32, bool, bool)>>,
     desks: Vec<&'a Desk>,
+    /// The letters that move a setting of one of those modules: what each moves, and who
+    /// has it first. The name of a letter changes no sound.
+    letters: Vec<(char, &'a [noot_doc::Assignment], &'a [Id])>,
     patterns: Vec<&'a Pattern>,
     lanes: Vec<(Id, &'a [Block])>,
 }
@@ -272,7 +275,15 @@ fn made_of(doc: &Document, id: Id) -> Made<'_> {
     // Whose patterns play it, and whose patterns set its settings.
     let mut players: HashSet<Id> = needs.iter().filter_map(|id| doc.part_of(*id)).collect();
     players.extend(desks.iter().map(|desk| desk.id));
-    let sets = |pattern: &Pattern| pattern.columns.iter().any(|column| needs.contains(&column.module));
+    let moves_it = |letter: &&noot_doc::Letter| letter.moves.iter().any(|a| needs.contains(&a.target.module));
+    let letters: Vec<(char, &[noot_doc::Assignment], &[Id])> = (doc.letters.iter())
+        .filter(|(_, letter)| moves_it(letter))
+        .map(|(of, letter)| (*of, &letter.moves[..], &letter.order[..]))
+        .collect();
+    let sets = |pattern: &Pattern| {
+        pattern.columns.iter().any(|column| needs.contains(&column.module))
+            || letters.iter().any(|(letter, ..)| pattern.letters.contains_key(letter))
+    };
     players.extend(doc.patterns.iter().filter(|pattern| sets(pattern)).map(|pattern| pattern.module));
     let links: Vec<&Link> = doc.links.iter().filter(|link| needs.contains(&link.to)).map(|link| &**link).collect();
     let left = |link: &&Link| {
@@ -287,6 +298,7 @@ fn made_of(doc: &Document, id: Id) -> Made<'_> {
         modules: doc.modules.iter().filter(|m| needs.contains(&m.id)).map(|m| module(m)).collect(),
         links,
         desks,
+        letters,
         patterns: doc.patterns.iter().filter(|p| players.contains(&p.module)).map(|p| &**p).collect(),
         lanes: doc.lanes.iter().filter(|l| players.contains(&l.module)).map(|l| (l.module, &l.blocks[..])).collect(),
     }

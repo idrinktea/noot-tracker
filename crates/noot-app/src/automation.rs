@@ -133,8 +133,12 @@ impl App {
 
     /// Takes in a knob that is turned by hand while a performance is recorded: `knob` is
     /// where it is put, from 0 to 1, and `held` says that the mouse still has it. A setting
-    /// that is held in beats is not kept.
+    /// that is held in beats is not kept. No knob is kept while the project has "Knobs to
+    /// automation tracks" off.
     pub(crate) fn knob_turned(&mut self, module: Id, param: usize, knob: f32, held: bool) {
+        if !self.doc.knobs_to_tracks {
+            return;
+        }
         let Some(live) = self.performance.as_ref().map(|performance| !performance.launched) else { return };
         let (Some(m), Some(about)) = (self.doc.module(module), self.setting(module, param)) else { return };
         if m.beats.contains_key(&param) {

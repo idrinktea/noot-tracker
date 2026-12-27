@@ -91,7 +91,8 @@ fn each_track_of_a_file_becomes_a_module_with_a_lane_of_blocks() {
     let pattern = doc.patterns.iter().find(|p| p.module == bass).unwrap();
     assert_eq!((pattern.rows, pattern.rows_per_beat, pattern.tracks.len()), (64, 4, 1));
     let cells: Vec<_> = pattern.tracks[0].cells.iter().take(4).map(|(row, c)| (*row, c.note, c.volume)).collect();
-    let written = [(0, Note::On(36), Some(100)), (4, Note::Off, None), (8, Note::On(43), None), (10, Note::Off, None)];
+    // The first note was hit at 100 of 127, which is C9 of FF. A note that was hit at 127 has no volume.
+    let written = [(0, Note::On(36), Some(0xC9)), (4, Note::Off, None), (8, Note::On(43), None), (10, Note::Off, None)];
     assert_eq!(cells, written);
 
     studio.run(Action::SetSongMode(true));

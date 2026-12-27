@@ -89,6 +89,13 @@ pub struct Document {
     /// and its sounds as they were typed, "m ee - k oo".
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub said: BTreeMap<String, String>,
+    /// The letters, A to Z, that have a name, a setting to move or an order of owners.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub letters: BTreeMap<char, Letter>,
+    /// While the song editor records, a knob that is turned by hand becomes an automation
+    /// track of its setting.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub knobs_to_tracks: bool,
     /// The id the next new thing gets. Ids are never used twice, so undo does not wind this back.
     pub next_id: Id,
 }
@@ -138,7 +145,7 @@ pub struct NoteSpan {
     pub start: f32,
     pub length: f32,
     pub step: Step,
-    /// 0 to 127.
+    /// 0 to `FULL_VOLUME`.
     pub volume: u8,
 }
 
@@ -812,7 +819,12 @@ pub struct Pattern {
     #[serde(default)]
     pub swing: Option<u8>,
     pub tracks: Vec<Arc<Track>>,
-    /// The parameter columns, after the tracks.
+    /// The letter columns, after the tracks: the cells of each letter, by row. A cell is
+    /// 0 to `KNOB_TOP`. A pattern and its variations have the same.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub letters: BTreeMap<char, BTreeMap<u32, u8>>,
+    /// The parameter columns, after the letter columns: the recorded moves of controllers,
+    /// and what a project from before the letters has more of than there are letters.
     #[serde(default)]
     pub columns: Vec<ParamColumn>,
     /// Lines drawn by hand, that settings of the pattern's module follow while it plays.
@@ -1005,7 +1017,149 @@ pub struct ParamColumn {
 /// The cell of a parameter column that puts the knob at the top of its travel.
 pub const KNOB_TOP: u8 = 0xFF;
 
+/// The letters that a project has.
+pub const LETTERS: std::ops::RangeInclusive<char> = 'A'..='Z';
+
+/// A letter of the project: it moves settings of modules from the cells of its column in a
+/// pattern.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Letter {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// The settings it moves. A setting is here once at the most.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moves: Vec<Assignment>,
+    /// Owners of patterns, the highest first. While patterns of two owners play that both
+    /// have a column of the letter, the cells of the higher one count. An owner that is not
+    /// here comes after those that are: see `Document::owners_of`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<Id>,
+}
+
+/// A setting in the list of a letter, with how the letter moves it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Assignment {
+    pub target: ParamRef,
+    pub how: How,
+}
+
+/// How a letter moves a setting.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum How {
+    /// For a setting with a knob. The cell 00 puts the knob at `min` and `KNOB_TOP` puts it
+    /// at `max`: both are places along the travel of the knob, from 0 at its bottom to 1 at
+    /// its top. With `inverse`, a cell does what its mirror does: 00 what `KNOB_TOP` did.
+    Range { min: f32, max: f32, curve: Curve, inverse: bool },
+    /// For a setting with positions. Each stretch of cell values, from its first value to
+    /// its last, chooses a position. A value that is in no stretch chooses `default`.
+    Positions { values: Vec<(u8, u8, usize)>, default: usize },
+}
+
+/// What a cell of a letter column does with a setting.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Moved {
+    /// The knob goes here, from 0 at the bottom of its travel to 1 at the top.
+    Knob(f32),
+    /// The setting goes to this position.
+    Position(usize),
+}
+
+impl How {
+    /// The whole travel of a knob.
+    pub const FULL: How = How::Range { min: 0.0, max: 1.0, curve: Curve::Linear, inverse: false };
+
+    /// How a setting with this many positions is moved at first. With two, 00 chooses the
+    /// first and every other value the second. With more, 00, 01, 02 and so on choose one
+    /// each, and every other value the first.
+    pub fn positions(count: usize) -> How {
+        let values = (0..count.min(256)).map(|position| (position as u8, position as u8, position));
+        match count {
+            2 => How::Positions { values: vec![(0, 0, 0)], default: 1 },
+            _ => How::Positions { values: values.collect(), default: 0 },
+        }
+    }
+
+    /// What a cell does.
+    pub fn at(&self, cell: u8) -> Moved {
+        match self {
+            How::Range { min, max, curve, inverse } => {
+                let cell = if *inverse { KNOB_TOP - cell } else { cell };
+                Moved::Knob(min + (max - min) * curve.shape(cell as f32 / KNOB_TOP as f32))
+            }
+            How::Positions { values, default } => {
+                let holds = |stretch: &&(u8, u8, usize)| (stretch.0..=stretch.1).contains(&cell);
+                Moved::Position(values.iter().find(holds).map_or(*default, |stretch| stretch.2))
+            }
+        }
+    }
+
+    /// The cell values that choose a position, as stretches in order. Nothing for a range.
+    pub fn values_of(&self, position: usize) -> Vec<(u8, u8)> {
+        let How::Positions { values, .. } = self else { return Vec::new() };
+        let mut of: Vec<(u8, u8)> = values.iter().filter(|s| s.2 == position).map(|s| (s.0, s.1)).collect();
+        of.sort();
+        of
+    }
+
+    /// Gives a position these cell values, and no others. A value that another position
+    /// had leaves it. Returns how many values left other positions.
+    pub fn set_values(&mut self, position: usize, stretches: &[(u8, u8)]) -> usize {
+        let How::Positions { values, .. } = self else { return 0 };
+        let mut of = [None; 256];
+        for &(first, last, at) in values.iter().rev() {
+            (first..=last).filter(|_| at != position).for_each(|value| of[value as usize] = Some(at));
+        }
+        let mut taken = 0;
+        for value in stretches.iter().flat_map(|&(first, last)| first..=last) {
+            taken += of[value as usize].is_some() as usize;
+            of[value as usize] = Some(position);
+        }
+        values.clear();
+        for (value, at) in of.iter().enumerate().filter_map(|(value, at)| Some((value as u8, (*at)?))) {
+            match values.last_mut() {
+                Some(last) if last.2 == at && last.1 as usize + 1 == value as usize => last.1 = value,
+                _ => values.push((value, value, at)),
+            }
+        }
+        taken
+    }
+}
+
+/// The volume of a cell that is as loud as a note can be.
+pub const FULL_VOLUME: u8 = 0xFF;
+
+/// The volume of a cell for a velocity of MIDI, which goes from 0 to 127.
+pub fn volume_of(velocity: u8) -> u8 {
+    ((velocity.min(127) as u32 * FULL_VOLUME as u32 + 63) / 127) as u8
+}
+
 impl Pattern {
+    /// How many columns of values it has after its tracks: its letter columns, in the order
+    /// of the alphabet, and then its parameter columns.
+    pub fn value_columns(&self) -> usize {
+        self.letters.len() + self.columns.len()
+    }
+
+    /// The letter of a column of values, counted from the first after the tracks. None for
+    /// a parameter column.
+    pub fn letter_at(&self, column: usize) -> Option<char> {
+        self.letters.keys().nth(column).copied()
+    }
+
+    /// The cells of a column of values, counted from the first after the tracks.
+    pub fn value_cells(&self, column: usize) -> Option<&BTreeMap<u32, u8>> {
+        let of_letter = self.letters.values().nth(column);
+        of_letter.or_else(|| Some(&self.columns.get(column.checked_sub(self.letters.len())?)?.cells))
+    }
+
+    pub fn value_cells_mut(&mut self, column: usize) -> Option<&mut BTreeMap<u32, u8>> {
+        let letters = self.letters.len();
+        match column < letters {
+            true => self.letters.values_mut().nth(column),
+            false => Some(&mut self.columns.get_mut(column - letters)?.cells),
+        }
+    }
+
     /// A variation with only the cells it has overwritten, and of each only the parts.
     pub fn overwrites(&self) -> Pattern {
         let own = |track: &Arc<Track>| {
@@ -1117,7 +1271,7 @@ impl Pattern {
                 let at = row as f32 + (cell.delay.unwrap_or(0) as f32 + command as f32) / 256.0;
                 notes.extend(sounding.take().map(|note| ends(note, at)));
                 if let Note::On(step) = cell.note {
-                    let volume = cell.volume.unwrap_or(127).min(127);
+                    let volume = cell.volume.unwrap_or(FULL_VOLUME);
                     sounding = Some(NoteSpan { track, start: at, length: 0.0, step, volume });
                 }
             }
@@ -1167,8 +1321,13 @@ impl Pattern {
             ..column.clone()
         };
         let columns = self.columns.iter().map(column).collect();
+        let mut letter = |(letter, cells): (&char, &BTreeMap<u32, u8>)| {
+            (*letter, rescaled(cells, old, new, (&mut moved, &mut lost)))
+        };
+        let letters = self.letters.iter().map(&mut letter).collect();
         let rows = ((self.rows as u64 * new).div_ceil(old) as u32).max(1);
-        (Pattern { rows, rows_per_beat: rows_per_beat.max(1), tracks, columns, ..self.clone() }, moved, lost)
+        let rows_per_beat = rows_per_beat.max(1);
+        (Pattern { rows, rows_per_beat, tracks, letters, columns, ..self.clone() }, moved, lost)
     }
 }
 
@@ -1240,7 +1399,7 @@ pub struct Track {
 pub struct Cell {
     #[serde(default, skip_serializing_if = "Note::is_none")]
     pub note: Note,
-    /// 0 to 127.
+    /// 0 to `FULL_VOLUME`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1465,6 +1624,8 @@ pub enum Op {
     RemoveLane(Id),
     SetTagged(Vec<ParamRef>),
     SetSaid(BTreeMap<String, String>),
+    SetLetters(BTreeMap<char, Letter>),
+    SetKnobsToTracks(bool),
     SetMidi(Vec<MidiLink>),
     /// Puts a view of the controller editor in place of the one with the same id, or into
     /// the list at `at`.
@@ -1578,6 +1739,8 @@ impl Document {
             automation: Vec::new(),
             keyboard: Vec::new(),
             said: BTreeMap::new(),
+            letters: BTreeMap::new(),
+            knobs_to_tracks: false,
             next_id: 1,
         }
     }
@@ -1744,6 +1907,28 @@ impl Document {
 
     pub fn desk(&self, id: Id) -> Option<&Arc<Desk>> {
         self.desks.iter().find(|desk| desk.id == id)
+    }
+
+    /// The owners of the patterns that have a column of a letter, the highest first: those
+    /// that the order of the letter names, in that order, and then the others in the order
+    /// of their first pattern.
+    pub fn owners_of(&self, letter: char) -> Vec<Id> {
+        let mut have: Vec<Id> = Vec::new();
+        for pattern in self.patterns.iter().filter(|pattern| pattern.letters.contains_key(&letter)) {
+            if !have.contains(&pattern.module) {
+                have.push(pattern.module);
+            }
+        }
+        let named = self.letters.get(&letter).map_or(&[][..], |letter| &letter.order);
+        let place = |owner: &Id| named.iter().position(|id| id == owner).unwrap_or(usize::MAX);
+        have.sort_by_key(place);
+        have
+    }
+
+    /// The letters that move a setting, in the order of the alphabet.
+    pub fn letters_of(&self, target: ParamRef) -> impl Iterator<Item = char> + '_ {
+        let moves = move |letter: &Letter| letter.moves.iter().any(|assignment| assignment.target == target);
+        self.letters.iter().filter(move |(_, letter)| moves(letter)).map(|(name, _)| *name)
     }
 
     /// The automation track of a setting, if it has one.
@@ -2001,6 +2186,8 @@ impl Document {
             }
             Op::SetTagged(tagged) => Op::SetTagged(std::mem::replace(&mut self.tagged, tagged)),
             Op::SetSaid(said) => Op::SetSaid(std::mem::replace(&mut self.said, said)),
+            Op::SetLetters(letters) => Op::SetLetters(std::mem::replace(&mut self.letters, letters)),
+            Op::SetKnobsToTracks(on) => Op::SetKnobsToTracks(std::mem::replace(&mut self.knobs_to_tracks, on)),
             Op::SetMidi(midi) => Op::SetMidi(std::mem::replace(&mut self.midi, midi)),
             Op::PutDesk { desk, at } => {
                 let id = desk.id;

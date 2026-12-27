@@ -111,8 +111,13 @@ fn the_note_keys_are_silent_where_letters_and_numbers_are_typed_into_a_pattern()
     studio.live.midi(60, 0, false, 0);
     studio.sound(48_000);
 
-    // And in a parameter column, which is typed into from its first place on.
-    studio.run(Action::AddParamColumn { module: lead, param: 0 });
+    // And in a letter column, which is typed into from its first place on.
+    studio.run(Action::AssignLetter {
+        letter: 'A',
+        target: noot_doc::ParamRef { module: lead, param: 0 },
+        alone: false,
+    });
+    studio.run(Action::LetterColumn('A'));
     let tracks = studio.app.pattern().unwrap().tracks.len();
     studio.run(Action::SetCursor { cursor: Cursor { row: 0, track: tracks, part: 1 }, select: false });
     assert!(z_key(&mut studio) < SILENT);

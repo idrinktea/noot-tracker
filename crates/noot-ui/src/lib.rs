@@ -17,6 +17,7 @@ pub mod helper;
 mod history;
 pub mod keys;
 pub mod launcher;
+mod letters;
 pub mod lines;
 pub mod logo;
 pub mod mixer;
@@ -199,6 +200,7 @@ impl Screen {
                     Tab::Modules => graph::tools(ui, app, theme, tools),
                     Tab::Pattern => tracker::tools(ui, app, theme, tools),
                     Tab::Song => timeline::tools(ui, app, theme, tools, &mut self.timeline),
+                    Tab::Letters => letters::tools(ui, app, theme, tools),
                     Tab::Controllers => desk::tools(ui, app, theme, tools),
                     Tab::Settings => {
                         heading(ui, theme, tools, "Settings");
@@ -213,6 +215,7 @@ impl Screen {
                     Tab::Modules => graph::show(ui, app, theme, &surfaces, &mut self.graph, &mut self.editing),
                     Tab::Pattern => tracker::show(ui, app, theme, &mut self.editing),
                     Tab::Song => timeline::show(ui, app, theme, &mut self.timeline, &mut self.editing),
+                    Tab::Letters => letters::show(ui, app, theme, &mut self.editing),
                     Tab::Controllers if performing => desk::perform(ui, app, theme),
                     Tab::Controllers => desk::show(ui, app, theme, &mut self.editing),
                     Tab::Settings => settings::show(ui, app, theme, &mut self.capture, &mut self.editing),
@@ -316,6 +319,7 @@ fn top_bar(ui: &Ui, app: &mut App, theme: &Theme, surfaces: &Surfaces, top: Rect
         (Tab::Modules, "Modules"),
         (Tab::Pattern, "Pattern"),
         (Tab::Song, "Song"),
+        (Tab::Letters, "Letters"),
         (Tab::Controllers, "Controllers"),
         (Tab::Settings, "Settings"),
     ];
@@ -583,6 +587,7 @@ fn help_for(app: &App) -> (&'static str, Vec<(String, String)>) {
             ("Controller editor - edit layout", Some(("Drag", "move a controller, or resize it by its corner")))
         }
         Tab::Controllers => ("Controller editor", Some(("Drag", "play a controller"))),
+        Tab::Letters => ("Letters", Some(("Drag", "the slider Try moves the settings of the letter"))),
         Tab::Settings => ("Settings", None),
     };
     let mut keys: Vec<(String, String)> = hint.into_iter().map(|(key, does)| (key.into(), does.into())).collect();

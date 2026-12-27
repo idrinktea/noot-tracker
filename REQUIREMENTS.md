@@ -827,12 +827,20 @@ Each track in a pattern can show:
 - Note (several note columns per track, for chords)
 - Note-off and note-cut, to end a note at an exact row
 - Instrument / sample number
-- Volume
+- Volume, as two digits from 00 to FF (to 7F before 2026-12-27)
 - Pan
 - Delay (nudge a note slightly late)
 - Fine tune (in cents), to bend a single note slightly without changing the tuning (see section 12, "Tuning")
 - One to four effect / command columns (e.g. slide, vibrato, retrigger, cut). A pattern starts with one. "FX columns" in the panel of the pattern adds one and takes one away, for all its tracks, and there is always at least one. Each column of a row holds one effect, so one note can have several effects at once. The effects in a column that is taken away are lost (the step can be undone).
-- Parameter columns for any module parameter (so you can automate it from the pattern)
+- **Letter columns** for any module setting, so that it is automated from the pattern (asked for on 2026-12-27: section 19 has the words). They take the place of the parameter columns, which a pattern had before:
+  - The project has 26 letters, A to Z. A letter moves any number of settings of any modules. A pattern has a column for a letter or not. The columns stand after the tracks, in the order of the alphabet. A cell holds two digits, 00 to FF.
+  - Each setting of a letter has a minimum (where 00 puts it), a maximum (where FF puts it), a curve and an inverse switch (00 then gives the maximum). A setting with positions (a switch, a button, the type of a reverb) has a table that gives each position its values, and one position is the default for every value that the table does not hold.
+  - A setting is given to a letter in the menu of its knob. A click with Shift clears the letter first. A letter is edited on the tab "Letters": its name, its settings, a slider to try it, and its order of owners.
+  - Each letter has an order of the owners of patterns. While two patterns with a column of the letter play, the owner that is higher has the letter. The column of the other is grey and names the higher owner.
+  - An automation track of the song always has its setting before a letter (section 10). In Song mode a column is grey where automation tracks have all the settings of its letter.
+  - When play starts or jumps, the settings that letters moved go back to their knobs, and each playing pattern gives its last value above that place.
+  - A project from before the letters gets a letter for each setting that had a parameter column. With more than 26 such settings, the other columns stay as they were.
+  - The design, the corner cases and what the build decided are in [design/LETTERS.md](design/LETTERS.md).
 - **Chance** column: the note only plays some of the time (e.g. 50%). Good for drums that never sound quite the same twice.
 - **Condition** column: the note only plays on some loops (e.g. every 2nd time round, only the first time, only when a "fill" button is held). Very useful live.
 - **Sung** column, in a track of a VocalNoot (section 7): shows, dimmed, the syllable that is sung on each row. It is filled in by the program and is not typed.
@@ -885,10 +893,10 @@ Choosing an effect:
 | `Axx` speed, `Txx` tempo | Not wanted: the tempo and its changes are in the song editor, and the rows to the beat belong to the pattern. |
 | `Bxx`, `Cxx`, `SBx` jumps, breaks and loops of patterns | Not wanted: the song editor and the launcher place the patterns. |
 | `S6x`, `SEx` pattern delay | Not wanted: a row has no ticks. |
-| `Mxx`, `Nxy`, `Vxx`, `Wxy` channel and global volume | Not wanted: a parameter column moves the volume of a module, of a link or of the output. |
+| `Mxx`, `Nxy`, `Vxx`, `Wxy` channel and global volume | Not wanted: a letter column moves the volume of a module or of the output. |
 | `Yxy` panbrello, `S3x` to `S5x` wave shapes | Not wanted for now. |
 | `S1x`, `S2x`, `S7x`, `S9x` (but for `S9F`), `SAx` | Not wanted: they are about how Impulse Tracker plays samples. |
-| `SFx`, `Zxx`, `\xx` MIDI macros | Not wanted: parameter columns do this. |
+| `SFx`, `Zxx`, `\xx` MIDI macros | Not wanted: letter columns do this. |
 
 ### Editing
 
@@ -962,7 +970,7 @@ A variation is a version of a pattern that keeps the original and stores only wh
 - **Seeing them:** the tracker and the piano roll both show ghost notes. In the piano roll they must look different from the dashed "as written" outlines of the "as heard" view. A toggle hides the ghost notes to show only the overwrites.
 - Recording, capture, paste, transpose and humanise all work in a variation. Whatever they change becomes overwrites.
 - A group's combined pattern can have variations. An overwrite can be for any module inside the group.
-- Variations are for patterns made of rows and columns: notes, commands, parameter columns and recorded controller moves. Drawn curves on modulator lanes do not have variations for now.
+- Variations are for patterns made of rows and columns: notes, commands, letter columns and recorded controller moves. The cells of a letter column are the same in a pattern and in its variations. Drawn curves on modulator lanes do not have variations for now.
 
 ---
 
@@ -1052,6 +1060,7 @@ Where patterns are put in order to make the full song. It has two views: the **t
 - The head of the row has a button that deletes the track. A module that is deleted takes its tracks with it. Time that is put into the song or taken out of it moves the corners with it.
 - A track works where the song plays: in the timeline, in the launcher and in a render. It does nothing while patterns play by themselves. The song ends at the end of its last block, as before: what a track does after that is not played.
 - While the song plays, the track has the setting. A knob that is turned by hand goes back to the line at once. Pointing at the knob says that the track moves it.
+- A track has its setting before every letter (section 8). The row of the track shows the letters that move its setting too.
 - A setting that is a time held in beats has no track: its knob counts in lengths of notes.
 
 ### How blocks are drawn
@@ -1224,6 +1233,7 @@ A second view of the song editor (not its own workspace), for playing patterns l
 - Each variation of a pattern can be put in its own slot.
 - **Record the performance:** everything launched and every controller moved can be recorded into the timeline, so a jam can be turned into a finished song and tidied up later.
 - **Record in the launcher clears the song and writes a new one (asked for on 2026-12-22: "when pressing record on the launcher, it should clear the current song and overwrite - there should be a warning for this").**
+  - **The switch "Knobs to automation tracks" (asked for on 2026-12-27: "a way of switching on recording into song-level automation tracks when recording from the song editor (both timeline and launcher views)").** It stands in the tools of the song editor, in both views. It is off at first, and it is kept with the project. With it off, a recording keeps nothing of a knob that is turned, and a recording from the launcher leaves the automation tracks of the song. What this section says of knobs is with the switch on.
   - The record button, pressed while the launcher is the view of the song, first asks. The question says what goes: every block of the song and every automation track, with how many there are. It says what stays: the patterns, the scenes, the modules, the chords, the key, the changes of tempo and the markers. With nothing to clear, there is no question.
   - After "Clear the song and record", what plays is stopped, the song is cleared in one step that can be undone, and record is on. The first slot that is started is at bar 1.
   - The recording ends when the song is stopped or record is pressed again. Record is then off. To record again is to press record again, and to be asked again.
@@ -1894,6 +1904,8 @@ The folder for projects in the settings of the user pointed at a folder of the t
    - **The volume is not a letter.** It stays a column of each track, with the heading "VOL", and it goes to FF. V is a letter like the other 25.
    - **The choices that the design left open are decided as it proposed them:** a letter is edited on a tab of its own, "Letters". The words are "letter" and "letter column". The settings that letters moved go back to their knobs at each start of play. "Knobs to automation tracks" is off at first. A start in the song looks at the patterns that play there, and not at earlier ones, in the first build.
    - **A click with Shift on a letter in the menu of a knob clears the letter first.** Its other settings and its name go, and it then moves only that setting. Its columns stay in their patterns.
+5. **Then, on the same day, the build:** "Yes - please continue with the implementation until completion, then do a full build/tag and push to github"
+   - The letters are built as the design has them, steps 1 to 6 of its order of work, in version 0.0.6. Sections 8, 10 and 11 of this document say what they are. Section 10 of the design says where the build is not as the design first had it.
 
 ---
 

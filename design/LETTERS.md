@@ -1,6 +1,6 @@
 # Letters: automation from the rows of a pattern
 
-A design, with five mockups (G01 to G05 in [mockups/index.html](mockups/index.html#g01)). Nothing of it is built.
+A design, with five mockups (G01 to G05 in [mockups/index.html](mockups/index.html#g01)). Steps 1 to 6 of section 8 are built, in version 0.0.6. Section 10 says where the build is not as this text first had it.
 
 ## 1. What was asked
 
@@ -115,7 +115,7 @@ An assignment is for one setting of one module. A letter has a setting once at t
 Two patterns that play at the same time can both have a column of one letter. One of them has the letter, and only one.
 
 - Each letter has an **order of owners**. An owner comes into the order, at its end, when one of its patterns first gets a column of the letter. It leaves the order when its last column of the letter is taken away.
-- The order is set by dragging in the editor of the letter (G02).
+- The order is set in the editor of the letter (G02), with the buttons "up" and "down" beside each owner.
 - While more than one pattern with a column of the letter plays, the pattern whose owner is highest in the order has the letter. The cells of the others do nothing for that time.
 - The pattern that does not have the letter is drawn with the column grey, and its heading says who has it: "Bass has A now".
 - When the higher pattern ends, the lower column has the letter from its next cell on. The setting does not jump back.
@@ -230,7 +230,7 @@ The tab is only needed for the fine work. Two short ways do the common things wi
 | A plugin that is not found | Its assignments are kept, and drawn as missing |
 | A module is swapped for another version of itself | Its assignments follow its settings, as controllers and automation tracks do |
 | A module is copied | The copy is in no letter. A letter must not move twice as much without a word |
-| A module is frozen | It plays its recorded sound. Its assignments do nothing until it is thawed, and the editor says so |
+| A module is frozen | It plays its recorded sound. A letter that moves one of its settings cannot be changed until the module is unfrozen, and the cells of the columns of that letter cannot be. The status line says so. The name of the letter can be changed |
 | A module is bypassed or muted | Its settings are still moved |
 | The range of a setting is smaller in a newer program | Min and max are brought inside the range when the project is opened |
 | A switch has fewer positions in a newer program | The values of a position that is gone go to the default |
@@ -313,7 +313,7 @@ pub letters: BTreeMap<char, BTreeMap<u32, u8>>,
 pub knobs_to_tracks: bool,
 ```
 
-`Curve` and `ParamRef` are the ones that the controllers use. `ParamColumn` stays for the recorded moves of controllers, and for the old columns of 4.10.
+`min` and `max` are places along the travel of the knob, from 0 to 1, as a controller has them. `order` is what the user wants: the order that counts is `Document::owners_of(letter)`, which leaves out an owner with no column of the letter and puts a new owner at the end. `Curve` and `ParamRef` are the ones that the controllers use. `ParamColumn` stays for the recorded moves of controllers, and for the old columns of 4.10.
 
 In the engine:
 
@@ -358,3 +358,43 @@ The first form of this design left six choices open. The user answered on 2026-1
 | 6 | Whether the last value from earlier patterns is in the first build | Later |
 
 Nothing is open.
+
+## 10. As built
+
+Steps 1 to 6 of section 8 are built, in save format 47. The list after "Later, if wanted" is not built. What the build decided where this text left room, or does in another way:
+
+**In the project**
+
+- A letter with no setting, no name and no order is not kept in the project. A pattern can still have its column.
+- The table of a switch in an old project is made when the project is opened, not when the save format is changed: only the program knows the positions of a setting.
+- The steps of the history of an old project are not changed to letters. Their cell volumes are changed to the new scale. A step that does not fit the project any more ends the history there.
+- `AddParamColumn` is gone. `RemoveParamColumn` stays for the old columns of 4.10.
+
+**On the screen**
+
+- On the Letters tab, MIN and MAX are two dials on one line, with the value beside each. The curve and "Inverse" are on a second line.
+- "Clear the letter" stands beside "+ Setting", in the head of the list of settings. The slider to try the letter has the whole width of the card.
+- The order of owners is changed with "up" and "down", not by a drag.
+- The Letters tab has no keys of its own. The command "Letters" has no key.
+- The list of letters says "2 settings - no column" for a letter that moves something and has no column.
+- The card "AT THE CURSOR" in the panel of a pattern shows each setting on two lines: its name, then what 00 and FF give it.
+- The panel of a pattern scrolls where the window is too low for it.
+- A letter column is not drawn inside a block of the song or a slot of the launcher.
+
+**In the pattern editor**
+
+- Stretch, squash, "put a row in" and "take a row out" work in a letter column as in a track.
+- A paste of notes does not go into a letter column, and a paste of values does not go into a track.
+
+**While it plays**
+
+- With "Knobs to automation tracks" off, a knob that is turned during a recording is turned. Only the recording of it is left out.
+- A frozen module: the list of what a frozen sound is made of holds the letters that move a setting of the module (their settings and their order, not their names) and the patterns with their columns. A change that would alter the frozen sound is refused, as it is for every other thing in that list.
+- A value that is given by hand (the slider "TRY") to a module that has not made sound yet is lost: the first piece of sound of a module takes the values of the project.
+- A module with no link to the output reports no moved value, so its knob does not say what a letter gave it.
+
+**Limits**
+
+- A start in the middle of the song looks only at the patterns that play there (4.8).
+- The cells of a letter column are the same in a pattern and in all its variations.
+- Record in pattern mode does not write a knob into its letter column.

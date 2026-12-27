@@ -5,9 +5,9 @@ use crate::control::{Control as Worked, ControlCell, LearnCell, Learned};
 use crate::launcher;
 use crate::preview::Preview;
 use crate::{
-    Buffer, CHANNELS, Cell, Command, ControlLink, Engine, Events, Held, InBeats, LIVE_NOTES, Level, Line, Link,
-    LinkCell, LiveIn, MAX_CHUNK, MAX_EVENTS, Mark, MidiMessage, Moved, Node, PatternEvent, Plan, RecordFrom, Slots,
-    SongBlock, Stages, Telemetry, Write, changes_slot, only,
+    Buffer, CHANNELS, Cell, Command, ControlLink, Engine, Events, Held, InBeats, LIVE_NOTES, LetterCell, LetterMove,
+    Lettered, Level, Line, Link, LinkCell, LiveIn, MAX_CHUNK, MAX_EVENTS, Mark, MidiMessage, Moved, Node, PatternEvent,
+    Plan, RecordFrom, Slots, SongBlock, Stages, Telemetry, Write, changes_slot, only,
 };
 use noot_core::{Sample, SongClock, Tick, Tuning};
 use noot_doc::{
@@ -294,6 +294,7 @@ pub fn start(
     let (recorder, recorded) = crate::recorder::recorder(rate);
     let telemetry = Arc::new(Telemetry::default());
     telemetry.preview_at.store(-1, Relaxed);
+    telemetry.letter_values.iter().for_each(|value| value.store(crate::NO_CELL, Relaxed));
     let disk = crate::disk::ReadAhead::default();
     let empty = Plan {
         nodes: Box::new([]),
@@ -310,6 +311,7 @@ pub fn start(
         learned: Box::new([]),
         views: Box::new([]),
         automation: Box::new([]),
+        letters: Box::new([]),
         launcher: Box::new([]),
         fade: Box::new([]),
         back: Box::new([]),
@@ -341,6 +343,7 @@ pub fn start(
         tempo: 120.0,
         playing: false,
         moved: false,
+        letter_owners: [0; crate::LETTERS],
         tempo_turned: false,
         idle: 0,
         nudge: 1.0,
@@ -614,6 +617,7 @@ impl Cell {
             set: vec![f32::NAN; params].into(),
             base: vec![0.0; params].into(),
             given: vec![0.0; params].into(),
+            lettered: vec![false; params].into(),
         };
         Ok(Self {
             table,
@@ -679,7 +683,7 @@ fn events(pattern: &Pattern, swing: u8, chords: &[Harmony]) -> Option<Events> {
         for (&at, cell) in track.cells.range(..pattern.rows) {
             let part = |value: u32| pattern.row_tick(at, value, swing);
             let late = pattern.note_tick(at, cell, swing);
-            let velocity = cell.volume.map_or(1.0, |v| v.min(127) as f32 / 127.0);
+            let velocity = cell.volume.map_or(1.0, |v| v as f32 / noot_doc::FULL_VOLUME as f32);
             let bend = cell.tune.map_or(1.0, |cents| 2f64.powf(cents as f64 / 1200.0));
             let (chance, condition) = (cell.chance.map_or(100, |chance| chance.min(99)), cell.condition);
             let mut event = |tick, kind, step, velocity, heard| {
@@ -761,10 +765,20 @@ fn events(pattern: &Pattern, swing: u8, chords: &[Harmony]) -> Option<Events> {
     };
     let mut writes: Vec<Write> = pattern.columns.iter().flat_map(cells).collect();
     writes.sort_by_key(|write| write.tick);
+    let number = |letter: &char| (*letter as u8).wrapping_sub(b'A');
+    let of_letters = pattern.letters.iter().filter(|(letter, _)| (number(letter) as usize) < crate::LETTERS);
+    let letters = of_letters.clone().fold(0, |all, (letter, _)| all | 1 << number(letter));
+    let of_letter = |(letter, cells): (&char, &BTreeMap<u32, u8>)| {
+        let letter = number(letter);
+        let cell = move |(&at, &value): (&u32, &u8)| LetterCell { tick: pattern.row_tick(at, 0, swing), letter, value };
+        cells.range(..pattern.rows).map(cell).collect::<Vec<LetterCell>>()
+    };
+    let mut letter_cells: Vec<LetterCell> = of_letters.flat_map(of_letter).collect();
+    letter_cells.sort_by_key(|cell| (cell.tick, std::cmp::Reverse(cell.letter)));
     let words = events.iter().any(changes_slot);
-    let (events, writes) = (events.into(), writes.into());
-    let (module, lines) = (pattern.module, pattern.lines.clone().into());
-    (length > 0).then_some(Events { module, length, notes, events, writes, lines, words, heard: heard.into() })
+    let (events, writes, cells) = (events.into(), writes.into(), letter_cells.into());
+    let (module, lines, heard) = (pattern.module, pattern.lines.clone().into(), heard.into());
+    (length > 0).then_some(Events { module, length, notes, events, writes, letters, cells, lines, words, heard })
 }
 
 /// The blocks of a lane as the audio thread plays them. `compiled` gives the events of a pattern.
@@ -1432,6 +1446,18 @@ impl Controller {
         let node_of = |track: &Arc<noot_doc::Automation>| nodes.iter().position(|node| node.id == track.module);
         let automation =
             doc.automation.iter().filter_map(|track| Some((node_of(track)?, track.line.clone()))).collect();
+        // For each letter, the value of each setting that it moves, for each value of a cell.
+        let lettered = |letter: char| {
+            let moved = |assignment: &noot_doc::Assignment| {
+                let node = nodes.iter().position(|node| node.id == assignment.target.module)?;
+                let param = nodes[node].cell.table.descriptor.params.as_slice().get(assignment.target.param)?;
+                let values = (0..=u8::MAX).map(|cell| crate::letter_value(param, &assignment.how, cell)).collect();
+                Some(LetterMove { node, param: assignment.target.param, values })
+            };
+            let moves = doc.letters.get(&letter).into_iter().flat_map(|letter| &letter.moves).filter_map(moved);
+            Lettered { order: doc.owners_of(letter).into(), moves: moves.collect() }
+        };
+        let letters = noot_doc::LETTERS.map(lettered).collect();
         let mut lanes: BTreeMap<Id, Vec<launcher::Clip>> = BTreeMap::new();
         for scene in &doc.launcher.scenes {
             for (part, slot) in &scene.slots {
@@ -1499,6 +1525,7 @@ impl Controller {
             learned: doc.midi.iter().map(learned).collect(),
             views,
             automation,
+            letters,
             launcher,
             fade,
             back,
@@ -1733,6 +1760,22 @@ impl Controller {
     /// go of it, and has what it sets as it is there, at once.
     pub fn take_controller(&mut self, id: Id, at: [f32; 2]) {
         let _ = self.commands.push(Command::Take { id, at });
+    }
+
+    /// Gives a letter a value by hand, as a cell of its column does: `letter` is 0 for A.
+    pub fn set_letter(&mut self, letter: usize, value: u8) {
+        let _ = self.commands.push(Command::Letter { letter, value });
+    }
+
+    /// The owner of the pattern that has a letter now: `letter` is 0 for A. None while no
+    /// pattern with a column of the letter plays.
+    pub fn letter_owner(&self, letter: usize) -> Option<Id> {
+        Some(self.telemetry.letter_owners.get(letter)?.load(Relaxed)).filter(|owner| *owner != 0)
+    }
+
+    /// The value of the cell of a letter that was played last since play started.
+    pub fn letter_value(&self, letter: usize) -> Option<u8> {
+        u8::try_from(self.telemetry.letter_values.get(letter)?.load(Relaxed)).ok()
     }
 
     /// Where the audio thread has a controller, while it is taking it somewhere.

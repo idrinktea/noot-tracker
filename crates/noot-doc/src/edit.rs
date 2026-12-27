@@ -1,10 +1,10 @@
 //! Edits made of several operations, and the list of them that undo works through.
 
 use crate::{
-    Automation, Block, BlockDisplay, Cell, Change, ChangeTo, Controller, ControllerKind, Desk, Document, Follow,
-    FollowMode, GROUP_OUT, Group, Id, KeyChange, KeyZone, Lane, Launcher, Line, Link, LinkKind, MOST_IN_ORDER, Marker,
-    MidiLink, MidiTarget, Module, Op, ParamColumn, ParamRef, Pattern, Plays, Progression, SILENT, Scene, Slot,
-    SongChord, Track,
+    Assignment, Automation, Block, BlockDisplay, Cell, Change, ChangeTo, Controller, ControllerKind, Desk, Document,
+    Follow, FollowMode, GROUP_OUT, Group, How, Id, KeyChange, KeyZone, LETTERS, Lane, Launcher, Letter, Line, Link,
+    LinkKind, MOST_IN_ORDER, Marker, MidiLink, MidiTarget, Module, Op, ParamColumn, ParamRef, Pattern, Plays,
+    Progression, SILENT, Scene, Slot, SongChord, Track,
 };
 use noot_core::Tick;
 use noot_music::{Chord, Key};
@@ -655,6 +655,14 @@ impl Edit {
         }
         // The parameter columns of other patterns that set a parameter of this module go too.
         self.remove_columns_for(id)?;
+        // So does what the letters do with it, and its place in their orders of owners.
+        let mut letters = self.doc.letters.clone();
+        for letter in letters.values_mut() {
+            letter.moves.retain(|assignment| assignment.target.module != id);
+            letter.order.retain(|owner| *owner != id);
+        }
+        letters.retain(|_, letter| *letter != Letter::default());
+        self.set_letters(letters)?;
         // So do its tags for the controller editor, and what the controllers do with it.
         if self.doc.tagged.iter().any(|tag| tag.module == id) {
             self.set_tagged(self.doc.tagged.iter().filter(|tag| tag.module != id).copied().collect())?;
@@ -757,6 +765,14 @@ impl Edit {
                 }
             })?;
         }
+        // What the letters move: a setting that is gone leaves its letter.
+        let mut letters = self.doc.letters.clone();
+        for letter in letters.values_mut() {
+            let moves = std::mem::take(&mut letter.moves).into_iter();
+            letter.moves = moves.filter_map(|a| Some(Assignment { target: now(a.target)?, ..a })).collect();
+        }
+        letters.retain(|_, letter| *letter != Letter::default());
+        self.set_letters(letters)?;
         // The knobs on the boxes of groups, the tags for the controller editor, the
         // controllers, and what the MIDI hardware learned.
         let shows = |group: &&Group| group.shown.iter().any(|shown| shown.module == id);
@@ -1197,6 +1213,91 @@ impl Edit {
         self.apply(Op::SetTagged(tagged))
     }
 
+    fn set_letters(&mut self, letters: BTreeMap<char, Letter>) -> Result<(), String> {
+        if letters == self.doc.letters {
+            return Ok(());
+        }
+        self.apply(Op::SetLetters(letters))
+    }
+
+    /// Changes a letter. One that then has no name, no setting and no order is not kept.
+    pub fn change_letter(&mut self, letter: char, change: impl FnOnce(&mut Letter)) -> Result<(), String> {
+        if !LETTERS.contains(&letter) {
+            return Err(format!("there is no letter {letter}"));
+        }
+        let mut letters = self.doc.letters.clone();
+        let mut of = letters.remove(&letter).unwrap_or_default();
+        change(&mut of);
+        if of != Letter::default() {
+            letters.insert(letter, of);
+        }
+        self.set_letters(letters)
+    }
+
+    /// Gives a setting to a letter, or changes how the letter moves it.
+    pub fn assign_letter(&mut self, letter: char, target: ParamRef, how: How) -> Result<(), String> {
+        if self.doc.module(target.module).is_none() {
+            return Err(format!("there is no module {}", target.module));
+        }
+        self.change_letter(letter, |of| match of.moves.iter_mut().find(|assignment| assignment.target == target) {
+            Some(assignment) => assignment.how = how,
+            None => of.moves.push(Assignment { target, how }),
+        })
+    }
+
+    /// Takes a setting out of a letter.
+    pub fn unassign_letter(&mut self, letter: char, target: ParamRef) -> Result<(), String> {
+        self.change_letter(letter, |of| of.moves.retain(|assignment| assignment.target != target))
+    }
+
+    /// Takes every setting out of a letter, and its name. Its columns stay in their patterns
+    /// with their cells, and its order of owners stays.
+    pub fn clear_letter(&mut self, letter: char) -> Result<(), String> {
+        self.change_letter(letter, |of| (of.name, of.moves) = (String::new(), Vec::new()))
+    }
+
+    /// Gives a pattern a column of a letter, and its variations with it. An owner that had
+    /// no column of the letter comes into the order of the letter, at its end.
+    pub fn add_letter_column(&mut self, pattern: Id, letter: char) -> Result<(), String> {
+        if !LETTERS.contains(&letter) {
+            return Err(format!("there is no letter {letter}"));
+        }
+        let asked = self.doc.pattern(pattern).ok_or(format!("there is no pattern {pattern}"))?;
+        let owner = asked.module;
+        if self.doc.desk(owner).is_some() {
+            return Err("a pattern of recorded moves has no letter columns".into());
+        }
+        let before = self.doc.owners_of(letter);
+        self.change_pattern(pattern, |pattern| {
+            pattern.letters.entry(letter).or_default();
+        })?;
+        if before.contains(&owner) {
+            return Ok(());
+        }
+        self.change_letter(letter, |of| of.order = before.into_iter().chain([owner]).collect())
+    }
+
+    /// Takes the column of a letter out of a pattern and its variations, with its cells. An
+    /// owner whose last column of the letter this was leaves the order of the letter.
+    pub fn remove_letter_column(&mut self, pattern: Id, letter: char) -> Result<(), String> {
+        self.change_pattern(pattern, |pattern| drop(pattern.letters.remove(&letter)))?;
+        let have = self.doc.owners_of(letter);
+        self.change_letter(letter, |of| of.order.retain(|owner| have.contains(owner)))
+    }
+
+    /// The order of the owners of a letter, the highest first.
+    pub fn set_letter_order(&mut self, letter: char, order: Vec<Id>) -> Result<(), String> {
+        self.change_letter(letter, |of| of.order = order)
+    }
+
+    /// Whether a knob that is turned while the song editor records becomes an automation track.
+    pub fn set_knobs_to_tracks(&mut self, on: bool) -> Result<(), String> {
+        if on == self.doc.knobs_to_tracks {
+            return Ok(());
+        }
+        self.apply(Op::SetKnobsToTracks(on))
+    }
+
     /// The words that were put right, and the sounds of each.
     pub fn set_said(&mut self, said: BTreeMap<String, String>) -> Result<(), String> {
         self.apply(Op::SetSaid(said))
@@ -1342,6 +1443,7 @@ impl Edit {
             time_signature: (4, 4),
             swing: None,
             tracks: (0..tracks).map(|_| Arc::new(Track::default())).collect(),
+            letters: BTreeMap::new(),
             columns: Vec::new(),
             lines: Vec::new(),
             follow: Follow::default(),
@@ -1689,13 +1791,14 @@ impl Edit {
         self.apply(Op::RemoveAutomation(id))
     }
 
-    /// Empties the song: every block of every lane goes, and every automation track. The
-    /// patterns stay, and so do the chords, the markers and the changes of tempo.
-    pub fn clear_song(&mut self) -> Result<(), String> {
+    /// Empties the song: every block of every lane goes, and with `tracks` every automation
+    /// track. The patterns stay, and so do the chords, the markers and the changes of tempo.
+    pub fn clear_song(&mut self, tracks: bool) -> Result<(), String> {
         for lane in self.doc.lanes.clone().iter().filter(|lane| !lane.blocks.is_empty()) {
             self.put_lane(Lane { blocks: Vec::new(), ..Lane::clone(lane) })?;
         }
-        let tracks: Vec<Id> = self.doc.automation.iter().map(|track| track.id).collect();
+        let tracks = self.doc.automation.iter().filter(|_| tracks);
+        let tracks: Vec<Id> = tracks.map(|track| track.id).collect();
         tracks.into_iter().try_for_each(|track| self.remove_automation(track))
     }
 

@@ -213,12 +213,26 @@ impl App {
                 let (Some(pattern), Cursor { row, track, .. }) = (self.pattern().cloned(), self.view.cursor) else {
                     return Ok(());
                 };
-                if track >= pattern.tracks.len() || self.draws_lines() {
-                    self.status = "A row is put into a track of notes, or taken out of one".into();
+                let column = track.checked_sub(pattern.tracks.len()).filter(|c| *c < pattern.value_columns());
+                if self.draws_lines() || (track >= pattern.tracks.len() && column.is_none()) {
+                    self.status = "A row is put into a track or a column of values, or taken out of one".into();
                     return Ok(());
                 }
                 let (label, by) = if action == InsertRow { ("Put a row in", 1) } else { ("Take a row out", -1) };
-                self.edit(label, |e| e.shift_rows(pattern.id, track, row, by));
+                match column {
+                    None => self.edit(label, |e| e.shift_rows(pattern.id, track, row, by)),
+                    // The cells of a column of values move as those of a track do.
+                    Some(column) => self.edit(label, |e| {
+                        e.change_pattern(pattern.id, |p| {
+                            let rows = p.rows;
+                            let Some(cells) = p.value_cells_mut(column) else { return };
+                            let kept = std::mem::take(cells).into_iter().filter(|(at, _)| by > 0 || *at != row);
+                            let moved =
+                                kept.map(|(at, v)| (if at >= row { at.saturating_add_signed(by) } else { at }, v));
+                            *cells = moved.filter(|(at, _)| *at < rows).collect();
+                        })
+                    }),
+                };
                 self.view.anchor = None;
             }
             SetBlockOrder { id, order } => {

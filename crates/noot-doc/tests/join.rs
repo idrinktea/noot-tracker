@@ -63,6 +63,30 @@ fn the_tracks_of_each_module_stand_side_by_side_and_are_played_by_that_module_al
 }
 
 #[test]
+fn the_letter_columns_of_each_part_are_columns_of_the_joined_pattern() {
+    let (mut e, kick, bass, group) = two_in_a_group();
+    let beat = pattern(&mut e, kick, "Beat", (4, 4), &[0]);
+    let line = pattern(&mut e, bass, "Line", (8, 4), &[0]);
+    e.set_looped(kick, Some(beat)).unwrap();
+    e.set_looped(bass, Some(line)).unwrap();
+    let columns =
+        [(beat, 'A', [(0, 0x10), (2, 0x20)]), (line, 'A', [(1, 0x90), (6, 0xA0)]), (line, 'C', [(3, 3), (7, 7)])];
+    for (of, letter, cells) in columns {
+        e.add_letter_column(of, letter).unwrap();
+        e.change_pattern(of, |pattern| drop(pattern.letters.insert(letter, cells.into()))).unwrap();
+    }
+    e.join_parts(&[kick, bass], group).unwrap();
+
+    let doc = e.finish("").0;
+    let [joined] = &doc.patterns[..] else { panic!("there is one pattern") };
+    // The shorter pattern goes round, so its cells of A are there twice. Both had a cell of A
+    // on row 6: the cell of the first part is the one that counts.
+    assert_eq!(joined.letters[&'A'], [(0, 0x10), (1, 0x90), (2, 0x20), (4, 0x10), (6, 0x20)].into());
+    assert_eq!(joined.letters[&'C'], [(3, 3), (7, 7)].into());
+    assert_eq!(doc.owners_of('A'), [group], "the group has the letter now");
+}
+
+#[test]
 fn the_song_is_cut_where_a_block_of_either_starts_or_ends() {
     let (mut e, kick, bass, group) = two_in_a_group();
     let beat = pattern(&mut e, kick, "Beat", (16, 4), &[0]);

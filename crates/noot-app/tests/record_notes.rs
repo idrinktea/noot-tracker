@@ -216,7 +216,7 @@ fn how_hard_a_key_of_a_midi_keyboard_was_hit_goes_in_the_volume_column() {
     studio.live.midi(72, 64, true, 0);
     written(&mut studio);
     let cell = studio.cell(0, 4);
-    assert_eq!((cell.note, cell.volume), (Note::On(72), Some(64)));
+    assert_eq!((cell.note, cell.volume), (Note::On(72), Some(0x81)), "64 of 127 is 81 of FF");
 
     // A key of the computer is always at full level, and has no volume written.
     play_to(&mut studio, 6 * ROW + LATE);
@@ -390,9 +390,14 @@ fn notes_are_recorded_into_a_track_of_notes_of_a_pattern() {
     assert_eq!(studio.app.status, "To record notes, open a pattern and put the cursor in the track they are to go in");
     assert!(!studio.app.recording_notes() && !studio.app.playing());
 
-    // The cursor is in a parameter column.
+    // The cursor is in a letter column.
     let (mut studio, sine) = ready();
-    studio.run(Action::AddParamColumn { module: sine, param: 0 });
+    studio.run(Action::AssignLetter {
+        letter: 'A',
+        target: noot_doc::ParamRef { module: sine, param: 0 },
+        alone: false,
+    });
+    studio.run(Action::LetterColumn('A'));
     let column = studio.app.pattern().unwrap().tracks.len();
     studio.run(Action::SetCursor { cursor: Cursor { row: 0, track: column, part: 1 }, select: false });
     studio.run(Action::Record);
@@ -403,6 +408,7 @@ fn notes_are_recorded_into_a_track_of_notes_of_a_pattern() {
 fn in_song_mode_the_record_button_starts_the_song_and_records_into_it_and_not_into_the_pattern() {
     let (mut studio, _) = ready();
     studio.run(Action::SetSongMode(true));
+    studio.run(Action::SetKnobsToTracks(true));
     studio.run(Action::Record);
     assert!(studio.app.view.record && !studio.app.recording_notes() && studio.app.playing());
     assert_eq!(

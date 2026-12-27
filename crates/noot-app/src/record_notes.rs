@@ -112,9 +112,14 @@ impl App {
             self.engine.played();
             self.play(from);
         }
-        self.status = "Recording into the song: the knobs you turn, the notes you play and the moves of \
-                       controllers. Record again, or stop, ends it"
-            .into();
+        self.status = match self.doc.knobs_to_tracks {
+            true => "Recording into the song: the knobs you turn, the notes you play and the moves of \
+                     controllers. Record again, or stop, ends it"
+                .into(),
+            false => "Recording into the song: the notes you play and the moves of controllers. \
+                      Record again, or stop, ends it"
+                .into(),
+        };
     }
 
     pub(crate) fn end_note_take(&mut self) {
@@ -239,7 +244,8 @@ impl App {
                 let free = (take.track..MAX_TRACKS).find(|track| !take.held.iter().any(|(_, held)| held == track));
                 let Some(track) = free else { continue };
                 tracks = tracks.max(track + 1);
-                let volume = (note.velocity < 1.0).then(|| (note.velocity * 127.0).round() as u8);
+                let volume =
+                    (note.velocity < 1.0).then(|| (note.velocity * noot_doc::FULL_VOLUME as f32).round() as u8);
                 let cell = Cell { note: Note::On(note.step), delay, volume, ..cell_at(&writes, clear, track, row) };
                 writes.push((track, row, cell));
                 take.held.push((note.key, track));

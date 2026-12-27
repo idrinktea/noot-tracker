@@ -433,20 +433,33 @@ impl App {
     }
 
     /// The record button in the launcher: record goes on to write a new song. A song
-    /// that has something in it is asked about first, because it is cleared.
+    /// that has something in it is asked about first, because it is cleared. The automation
+    /// tracks go only if knobs are kept as automation tracks: the recording then writes them.
     fn record_from_launcher(&mut self, sure: bool) {
         let blocks: usize = self.doc.lanes.iter().map(|lane| lane.blocks.len()).sum();
-        let tracks = self.doc.automation.len();
+        let (kept, with_tracks) = (self.doc.automation.len(), self.doc.knobs_to_tracks);
+        let tracks = if with_tracks { kept } else { 0 };
         if !sure && blocks + tracks > 0 {
             let goes = [(blocks, "block"), (tracks, "automation track")];
             let goes: Vec<String> =
                 goes.into_iter().filter(|(n, _)| *n > 0).map(|(n, what)| counted(n, what)).collect();
+            let stay = match kept - tracks {
+                0 => String::new(),
+                kept => format!(
+                    "The {} because \"Knobs to automation tracks\" is off. ",
+                    if kept == 1 {
+                        "automation track stays,".into()
+                    } else {
+                        format!("{kept} automation tracks stay,")
+                    }
+                ),
+            };
             self.dialog = Some(Dialog {
                 title: "Clear the song and record a new one?".into(),
                 text: format!(
                     "A recording from the launcher writes a new song. It clears what the song holds now: {}. \
-                     The patterns, the scenes, the modules, the chords, the changes of tempo and the markers stay. \
-                     Undo brings the song back.",
+                     {stay}The patterns, the scenes, the modules, the chords, the changes of tempo and the markers \
+                     stay. Undo brings the song back.",
                     goes.join(" and ")
                 ),
                 choices: vec![
@@ -460,13 +473,18 @@ impl App {
         if self.playing {
             self.run(Action::Stop);
         }
-        if blocks + tracks > 0 && !self.edit("Clear the song to record", |e| e.clear_song()) {
+        if blocks + tracks > 0 && !self.edit("Clear the song to record", |e| e.clear_song(with_tracks)) {
             return;
         }
         self.view.record = true;
-        self.status = "Record is on. Start a slot: the song is written from bar 1, with what you start, the knobs \
-                       you turn and the notes you play. Stop, or record again, ends it"
-            .into();
+        self.status = match with_tracks {
+            true => "Record is on. Start a slot: the song is written from bar 1, with what you start, the knobs \
+                     you turn and the notes you play. Stop, or record again, ends it"
+                .into(),
+            false => "Record is on. Start a slot: the song is written from bar 1, with what you start and the \
+                      notes you play. Stop, or record again, ends it"
+                .into(),
+        };
     }
 
     /// Has the launcher play, if it does not yet.

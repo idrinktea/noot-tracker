@@ -125,9 +125,11 @@ fn a_column_of_a_pattern_flicks_the_switch_and_the_recording_is_kept_with_the_lo
     stage = stage.records_into(player, 1);
     stage.studio.run(Action::AddPattern(player));
     stage.studio.run(Action::ShowTab(Tab::Pattern));
-    stage.studio.run(Action::AddParamColumn { module: stage.recorder, param: RECORD });
+    let record = noot_doc::ParamRef { module: stage.recorder, param: RECORD };
+    stage.studio.run(Action::AssignLetter { letter: 'A', target: record, alone: false });
+    stage.studio.run(Action::LetterColumn('A'));
     let column = stage.studio.app.view.cursor.track;
-    // On at the first row, and off at the fifth.
+    // On at the first row, and off at the fifth: 00 is off, and every other value is on.
     for (row, typed) in [(0, "FF"), (4, "00")] {
         stage.studio.run(Action::SetCursor { cursor: Cursor { row, track: column, part: 1 }, select: false });
         typed.chars().for_each(|c| stage.studio.run(Action::Type(c)));

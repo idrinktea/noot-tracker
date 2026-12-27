@@ -65,7 +65,7 @@ fn the_file_is_a_database_that_any_sqlite_tool_can_read() {
     let json: String = db.query_row("SELECT json FROM document", [], |r| r.get(0)).unwrap();
 
     let text = |a: &str, b: &str| (a.to_string(), b.to_string());
-    assert_eq!(meta, [text("format", "46"), text("needs", "0.0.2"), text("written_by", "0.0.5")]);
+    assert_eq!(meta, [text("format", "47"), text("needs", "0.0.6"), text("written_by", "0.0.5")]);
     assert_eq!(json, r#"{"tempo":110.0}"#);
 }
 
@@ -413,7 +413,9 @@ fn what_moved_or_was_moved_by_a_random_modulator_goes_on_as_it_did() {
     assert_eq!(document["tagged"], json!([{"module": wobble, "param": SMOOTH}]));
     let patterns = document["patterns"].as_array().unwrap();
     let pattern_of = |module| patterns.iter().find(|pattern| &pattern["module"] == module).unwrap();
-    assert_eq!(pattern_of(lead)["columns"], json!([{"module": wobble, "param": SMOOTH, "cells": {"0": 64}}]));
+    // The parameter column for the smooth is the column of a letter that moves the smooth.
+    assert_eq!(document["letters"]["A"]["moves"][0]["target"], json!({"module": wobble, "param": SMOOTH}));
+    assert_eq!(pattern_of(lead)["letters"], json!({"A": {"0": 64}}));
     let lines = pattern_of(wobble)["lines"].as_array().unwrap();
     assert_eq!(lines[0], json!({"param": SMOOTH, "points": [[0, 0.25], [369_008_640, 0.5]]}));
 
@@ -475,7 +477,9 @@ fn what_named_a_setting_of_a_timpani_module_names_that_setting_of_the_tuned_perc
     let patterns = document["patterns"].as_array().unwrap();
     let pattern_of = |module| patterns.iter().find(|pattern| &pattern["module"] == module).unwrap();
     assert_eq!(pattern_of(kettle)["lines"], json!([{"param": MALLET, "points": [[0, 0.9f32], [1_476_034_560, 0.25]]}]));
-    assert_eq!(pattern_of(lead)["columns"], json!([{"module": kettle, "param": STRIKE_AT, "cells": {"0": 128}}]));
+    // The parameter column for "strike at" is the column of a letter that moves "strike at".
+    assert_eq!(document["letters"]["A"]["moves"][0]["target"], json!({"module": kettle, "param": STRIKE_AT}));
+    assert_eq!(pattern_of(lead)["letters"], json!({"A": {"0": 128}}));
     let track = &document["automation"][0];
     let up_the_ring = json!({"param": RING, "points": [[0, 0.0], [2_952_069_120u64, 0.5]]});
     assert_eq!((&track["module"], &track["line"]), (kettle, &up_the_ring));
@@ -960,4 +964,90 @@ fn a_muted_or_soloed_output_of_a_group_in_an_older_project_gives_that_to_its_gro
     // A bypassed output let its sound through, as it does now: the group is not bypassed.
     assert!(!on("groups", "Keys", "bypass") && !on("modules", "Out of keys", "bypass"));
     assert!(on("modules", "Lead", "mute"), "no other module is touched");
+}
+
+/// A project as format 46 saved it, from before the letters. A lead and a bass, each with a
+/// pattern, and the lane of the bass is above the lane of the lead in the song. The pattern
+/// of the lead has a parameter column for the cutoff of the lead and one for the level of the
+/// bass. The pattern of the bass has a column for the cutoff of the lead too, and a column
+/// of recorded moves, which names a controller and no module. One step of the history
+/// changed the volume of a note from 40 to 7F.
+fn from_before_the_letters(name: &str) -> PathBuf {
+    use noot_storage::{Steps, save_with};
+    let column =
+        |module: u64, param: u64, cells: serde_json::Value| json!({"module": module, "param": param, "cells": cells});
+    let notes = json!({"0": {"note": {"On": 60}, "volume": 127}, "4": {"note": {"On": 62}, "volume": 64}, "8": {"note": {"On": 64}}});
+    let document = json!({
+        "modules": [{"id": 1, "kind": "noot.out"}, {"id": 2, "kind": "noot.synth", "name": "Lead"},
+                    {"id": 3, "kind": "noot.synth", "name": "Bass"}],
+        "lanes": [{"module": 3}, {"module": 2}],
+        "patterns": [
+            {"id": 10, "module": 2, "tracks": [{"cells": notes}],
+             "columns": [column(2, 5, json!({"0": 128})), column(3, 0, json!({"2": 255}))]},
+            {"id": 11, "module": 3, "tracks": [{"cells": {"0": {"volume": 0}}}],
+             "columns": [column(2, 5, json!({"4": 16})), column(99, 0, json!({"0": 1}))]},
+        ],
+    });
+    let typed = |volume: u8| json!({"SetCells": {"pattern": 10, "track": 0, "cells": [[4, {"note": {"On": 62}, "volume": volume}]]}});
+    let step = json!({"label": "Enter volume", "ops": [typed(127)], "inverses": [typed(64)]}).to_string();
+    let path = scratch(name);
+    save_with(&path, &document, Parts { history: Some(Steps { kept: 0, new: &[step] }), ..Default::default() })
+        .unwrap();
+    Connection::open(&path).unwrap().execute("UPDATE meta SET value = '46' WHERE key = 'format'", []).unwrap();
+    path
+}
+
+#[test]
+fn a_parameter_column_in_an_older_project_is_the_column_of_a_letter_that_moves_its_setting() {
+    let document = open(&from_before_the_letters("old-columns")).unwrap().document;
+    // A letter for each setting, from A on, in the order of the patterns and their columns.
+    // It moves the setting across the whole travel of its knob, as a cell of the column did.
+    let whole = json!({"Range": {"min": 0.0, "max": 1.0, "curve": "Linear", "inverse": false}});
+    let moves = |module: u64, param: u64| json!([{"target": {"module": module, "param": param}, "how": whole}]);
+    // Both patterns had a column for the cutoff of the lead: the bass has A first, because
+    // its lane is the upper one.
+    let letters = json!({"A": {"moves": moves(2, 5), "order": [3, 2]}, "B": {"moves": moves(3, 0), "order": [2]}});
+    assert_eq!(document["letters"], letters);
+
+    let patterns = document["patterns"].as_array().unwrap();
+    assert_eq!(patterns[0]["letters"], json!({"A": {"0": 128}, "B": {"2": 255}}), "the cells are as they were");
+    assert_eq!(patterns[0]["columns"], json!([]));
+    assert_eq!(patterns[1]["letters"], json!({"A": {"4": 16}}));
+    let recorded = json!([{"module": 99, "param": 0, "cells": {"0": 1}}]);
+    assert_eq!(patterns[1]["columns"], recorded, "a column of recorded moves stays a column");
+}
+
+#[test]
+fn a_volume_in_an_older_project_is_as_loud_on_the_scale_that_goes_to_ff() {
+    let path = from_before_the_letters("old-volumes");
+    let document = open(&path).unwrap().document;
+    let cells = &document["patterns"][0]["tracks"][0]["cells"];
+    assert_eq!((&cells["0"]["volume"], &cells["4"]["volume"]), (&json!(255), &json!(129)), "7F is FF, and 40 is 81");
+    assert_eq!(cells["8"].get("volume"), None, "a note with no volume has none");
+    assert_eq!(document["patterns"][1]["tracks"][0]["cells"]["0"]["volume"], json!(0));
+
+    // The steps of the history too, so that undo puts back the volume that was heard.
+    let step: serde_json::Value = serde_json::from_str(&noot_storage::history(&path)[0]).unwrap();
+    assert_eq!(step["ops"][0]["SetCells"]["cells"][0][1]["volume"], json!(255));
+    assert_eq!(step["inverses"][0]["SetCells"]["cells"][0][1]["volume"], json!(129));
+}
+
+#[test]
+fn a_project_with_more_than_26_settings_in_parameter_columns_keeps_the_columns_of_the_others() {
+    let columns: Vec<_> = (0..28).map(|param| json!({"module": 2, "param": param, "cells": {"0": param}})).collect();
+    let document = json!({
+        "modules": [{"id": 2, "kind": "noot.synth"}],
+        "patterns": [{"id": 10, "module": 2, "tracks": [], "columns": columns}],
+    });
+    let path = scratch("many-columns");
+    save(&path, &document).unwrap();
+    Connection::open(&path).unwrap().execute("UPDATE meta SET value = '46' WHERE key = 'format'", []).unwrap();
+
+    let document = open(&path).unwrap().document;
+    let letters: Vec<&String> = document["letters"].as_object().unwrap().keys().collect();
+    assert_eq!((letters.len(), letters[0].as_str(), letters[25].as_str()), (26, "A", "Z"));
+    assert_eq!(document["letters"]["Z"]["moves"][0]["target"], json!({"module": 2, "param": 25}));
+    let pattern = &document["patterns"][0];
+    assert_eq!(pattern["letters"]["Z"], json!({"0": 25}));
+    assert_eq!(pattern["columns"], json!([columns[26], columns[27]]), "the last two are parameter columns still");
 }

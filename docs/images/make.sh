@@ -27,7 +27,9 @@ shot full-view-effects-loop effects-loop
 shot full-view-feedbacker feedbacker
 shot pattern-full pattern
 shot pattern-full dark dark
-shot pattern-params pattern-columns
+shot pattern-letters pattern-columns
+shot letters letters
+shot knob-letters knob-letters
 shot lines lines
 shot variation variation
 shot song-chords song

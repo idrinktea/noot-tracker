@@ -457,9 +457,9 @@ fn a_drag_up_or_down_on_a_volume_or_an_effect_changes_its_number_and_a_drag_on_a
     display.run(Action::SetCursor { cursor: cursor(8, 0, 0), select: false });
     let (row, volume, effect) = (display.find("C-4").y, display.all("VOL")[0].x, display.all("FX")[0].x);
 
-    // A note with no volume is at full volume, which is 7F. Down is less: a step for every 2 points.
+    // A note with no volume is at full volume, which is FF. Down is less: a step for every 2 points.
     display.drag(pos2(volume, row), pos2(volume, row + 20.0));
-    assert_eq!(cell(&display, 0, 0).volume, Some(0x7f - 10));
+    assert_eq!(cell(&display, 0, 0).volume, Some(0xff - 10));
     // Up is more.
     display.drag(pos2(effect, row), pos2(effect, row - 32.0));
     assert_eq!(cell(&display, 0, 0).effect, Some(Effect { command: 'C', value: 0x50 }));
@@ -468,7 +468,7 @@ fn a_drag_up_or_down_on_a_volume_or_an_effect_changes_its_number_and_a_drag_on_a
     // Each drag is one step to undo.
     display.press_with(common::CTRL, Key::Z);
     assert_eq!(cell(&display, 0, 0).effect, Some(Effect { command: 'C', value: 0x40 }));
-    assert_eq!(cell(&display, 0, 0).volume, Some(0x7f - 10));
+    assert_eq!(cell(&display, 0, 0).volume, Some(0xff - 10));
     display.press_with(common::CTRL, Key::Z);
     assert_eq!(cell(&display, 0, 0).volume, None);
 

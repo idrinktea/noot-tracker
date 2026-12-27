@@ -54,6 +54,27 @@ fn column_width(column: usize) -> f32 {
     COLUMNS[column].0 as f32 * CHAR + BETWEEN
 }
 
+/// How wide the letter of a letter column is in its heading, with the space round it.
+const LETTER_BADGE: f32 = 26.0;
+
+/// A small word beside the letter of a column: why its cells do nothing now.
+fn tag(painter: &egui::Painter, theme: &Theme, at: Pos2, word: &str) -> Rect {
+    let wide = theme::width(painter, word, CAPS.size(8.0));
+    let rect = Rect::from_min_size(pos2(at.x, at.y - 7.0), vec2(wide + 8.0, 14.0));
+    painter.rect_filled(rect, 3.0, theme.m[3]);
+    text(painter, rect.center(), Align2::CENTER_CENTER, word, CAPS.size(8.0), theme.ink[1]);
+    rect
+}
+
+/// The half mark beside the letter of a column: an automation track of the song has some
+/// of the settings of the letter, and the letter moves the others.
+fn half_mark(painter: &egui::Painter, theme: &Theme, centre: Pos2) {
+    painter.circle_stroke(centre, 4.5, Stroke::new(1.2, theme.ink[1]));
+    let turn = |step: usize| (step as f32 / 8.0 - 0.5) * std::f32::consts::PI;
+    let half = (0..=8).map(|step| centre + vec2(turn(step).cos(), turn(step).sin()) * 4.5).collect();
+    painter.add(egui::Shape::convex_polygon(half, theme.ink[1], Stroke::NONE));
+}
+
 /// How wide the Sung column of each track of a pattern is: nothing for a module that does
 /// not sing.
 fn sung_width(app: &App, pattern: &Pattern) -> f32 {
@@ -267,7 +288,7 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
             let columns = in_view(app);
             let track =
                 (0..COLUMNS.len()).filter(|c| columns[*c]).map(column_width).sum::<f32>() + sung_width(app, &pattern);
-            let (tracks, params) = (pattern.tracks.len() as f32, pattern.columns.len() as f32);
+            let (tracks, params) = (pattern.tracks.len() as f32, pattern.value_columns() as f32);
             let needs = NUMBERS + tracks * (track + TRACK_GAP) + params * 64.0 + ADD_TRACK + 12.0;
             let mut left = grid.left();
             ui.painter().rect_filled(grid, 0.0, theme.well);
@@ -306,7 +327,15 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
                 crate::helper::show(ui, app, theme, &pattern, panel);
             }
             if sides {
-                shape_panel(ui, app, theme, editing, &pattern, shape);
+                // The panel scrolls where the window is too low for all of it. It is as tall
+                // as it was drawn the last time.
+                let id = Id::unique("pattern panel height");
+                let tall = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or(shape.height());
+                crate::scrolled(ui, shape, "pattern panel", tall, |ui, origin| {
+                    let panel = Rect::from_min_size(origin, vec2(shape.width(), tall));
+                    let ends = shape_panel(ui, app, theme, editing, &pattern, panel);
+                    ui.data_mut(|data| data.insert_temp(id, ends));
+                });
             }
         }
         None => {
@@ -322,7 +351,7 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
 }
 
 /// The colour of a module, or of the first module in a group. A view has none of its own.
-fn colour_of(doc: &noot_doc::Document, theme: &Theme, owner: noot_doc::Id) -> Color32 {
+pub(crate) fn colour_of(doc: &noot_doc::Document, theme: &Theme, owner: noot_doc::Id) -> Color32 {
     let first = doc.module(owner).or(doc.members(owner).next());
     first.map_or(theme.accent, |module| theme::colour(module.colour))
 }
@@ -589,14 +618,30 @@ fn show_grid(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern) {
     let sung: Vec<_> = (0..pattern.tracks.len()).filter(|_| sung_wide > 0.0).map(|t| app.sung_in(pattern, t)).collect();
     let singer = app.singer(pattern.module).cloned();
     let track_width = columns().map(|(c, _)| column_width(c)).sum::<f32>() + sung_wide + TRACK_GAP;
-    // The parameter columns come after the tracks: for each, its heading, and where it starts
-    // and ends, counted from the end of the last track. Each is as wide as its heading needs.
+    // The columns of values come after the tracks, the letter columns first: for each, its
+    // heading, and where it starts and ends, counted from the end of the last track. Each is
+    // as wide as its heading needs.
     let note_tracks = pattern.tracks.len();
+    let letters: Vec<(char, noot_app::LetterColumn)> =
+        pattern.letters.keys().map(|letter| (*letter, app.letter_column(pattern, *letter))).collect();
     let mut params: Vec<(String, f32, f32)> = Vec::new();
-    for column in &pattern.columns {
-        let head = app.column_head(column).to_uppercase();
+    let heads = letters.iter().map(|(letter, state)| {
+        // The mark beside the letter says why the column is grey.
+        let mark = match &state.grey {
+            Some(noot_app::Grey::Song) => 44.0,
+            Some(noot_app::Grey::Owner(owner)) => {
+                theme::width(ui.painter(), &app.name_of(*owner).to_uppercase(), CAPS.size(8.0)).min(60.0) + 12.0
+            }
+            _ if state.half => 14.0,
+            _ => 0.0,
+        };
+        (app.letter_head(*letter).to_uppercase(), LETTER_BADGE + mark)
+    });
+    let heads: Vec<(String, f32)> =
+        heads.chain(pattern.columns.iter().map(|column| (app.column_head(column).to_uppercase(), 0.0))).collect();
+    for (head, least) in heads {
         let left = params.last().map_or(0.0, |before| before.2);
-        let wide = theme::width(ui.painter(), &head, CAPS.size(9.0)).max(2.0 * CHAR) + BETWEEN;
+        let wide = theme::width(ui.painter(), &head, CAPS.size(9.0)).max(2.0 * CHAR).max(least) + BETWEEN;
         params.push((head, left, left + wide));
     }
 
@@ -759,8 +804,11 @@ fn show_grid(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern) {
         }
     }
 
-    for (c, column) in pattern.columns.iter().enumerate() {
-        let (left, right) = (params_left + params[c].1, params_left + params[c].2);
+    for (c, place) in params.iter().enumerate() {
+        let Some(column) = pattern.value_cells(c) else { continue };
+        // The cells of a letter column that do nothing now are grey.
+        let grey = letters.get(c).is_some_and(|(_, state)| state.grey.is_some());
+        let (left, right) = (params_left + place.1, params_left + place.2);
         if let Some(block) = selection.as_ref().filter(|block| block.tracks.contains(&(note_tracks + c))) {
             let from = row_top((*block.rows.start()).max(first));
             let to = row_top((*block.rows.end()).min(rows.end.saturating_sub(1)).max(first)) + ROW;
@@ -778,9 +826,13 @@ fn show_grid(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern) {
                 cells.rect_filled(on.expand(2.0), 6.0, theme.sel2);
                 cells.rect_filled(on, 4.0, theme.sel);
             }
-            let knob = column.cells.get(&row);
+            let knob = column.get(&row);
             let written = knob.map_or("..".into(), |knob| format!("{knob:02X}"));
-            let ink = if knob.is_some() { theme.control } else { theme.empty_cell };
+            let ink = match (knob.is_some(), grey) {
+                (true, false) => theme.control,
+                (true, true) => mix(theme.control, 0.4, theme.empty_cell),
+                (false, _) => theme.empty_cell,
+            };
             if digit.is_none() {
                 text(&cells, centre, Align2::CENTER_CENTER, &written, CELL, ink);
                 continue;
@@ -796,9 +848,35 @@ fn show_grid(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern) {
 
     let heads = painter.with_clip_rect(area.with_min_x(area.left() + NUMBERS).with_max_y(top));
     painter.rect_filled(area.with_max_y(top), 0.0, theme.m[1]);
+    // Over a letter column, its letter, and why it is grey if it is. Under that, its name.
+    for (c, (letter, state)) in letters.iter().enumerate() {
+        let (left, right) = (params_left + params[c].1, params_left + params[c].2);
+        let group = Rect::from_min_max(pos2(left, area.top()), pos2(right, area.top() + GROUPS));
+        heads.rect_filled(group, 0.0, mix(theme.control, 0.10, theme.m[1]));
+        let badge = Rect::from_min_size(pos2(left + 4.0, group.center().y - 8.0), vec2(18.0, 17.0));
+        theme::letter_badge(&heads, theme, badge, *letter, state.grey.is_some());
+        let beside = badge.right_center() + vec2(5.0, 0.5);
+        match &state.grey {
+            Some(noot_app::Grey::Song) => drop(tag(&heads, theme, beside, "SONG")),
+            Some(noot_app::Grey::Owner(owner)) => {
+                let room = heads.with_clip_rect(group.with_max_x(right - 4.0).intersect(area));
+                tag(&room, theme, beside, &app.name_of(*owner).to_uppercase());
+            }
+            // The letter moves nothing: it is struck through.
+            Some(noot_app::Grey::Nothing) => {
+                heads.hline(badge.x_range().shrink(2.0), badge.center().y, Stroke::new(1.5, theme.rec));
+            }
+            None if state.half => half_mark(&heads, theme, beside + vec2(5.0, 0.0)),
+            None => {}
+        }
+        let centre = pos2((left + right) / 2.0, area.top() + GROUPS + HEADS / 2.0);
+        let ink = if state.grey.is_some() { theme.ink[2] } else { theme.control };
+        text(&heads, centre, Align2::CENTER_CENTER, &params[c].0, CAPS.size(9.0), ink);
+    }
     // Over the parameter columns, the name of the module they set: once for columns side by side.
     for (c, column) in pattern.columns.iter().enumerate() {
-        let (left, right) = (params_left + params[c].1, params_left + params[c].2);
+        let at = letters.len() + c;
+        let (left, right) = (params_left + params[at].1, params_left + params[at].2);
         // A column of recorded moves is for a controller, and its view is named over it.
         let module = app.doc().module(column.module);
         let view = app.doc().controller(column.module).map(|(view, _)| view);
@@ -814,7 +892,7 @@ fn show_grid(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern) {
         if c == 0 || !same_owner(&pattern.columns[c - 1]) {
             let same = pattern.columns[c..].iter().take_while(|other| same_owner(other)).count();
             // The name ends with the last of the columns of its module.
-            let end = params_left + params[c + same - 1].2;
+            let end = params_left + params[at + same - 1].2;
             let named = heads.with_clip_rect(group.with_max_x(end).intersect(area));
             let name = module.map(|m| m.name.as_str()).or(view.map(|view| view.name.as_str())).unwrap_or("");
             let (at, left, room) =
@@ -822,7 +900,7 @@ fn show_grid(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern) {
             theme::text_within(&named, at, left, name, STRONG, theme.ink[0], room, 1);
         }
         let centre = pos2((left + right) / 2.0, area.top() + GROUPS + HEADS / 2.0);
-        text(&heads, centre, Align2::CENTER_CENTER, &params[c].0, CAPS.size(9.0), theme.control);
+        text(&heads, centre, Align2::CENTER_CENTER, &params[at].0, CAPS.size(9.0), theme.control);
     }
     if let Some(last) = params.last() {
         cells.vline(params_left + last.2 + TRACK_GAP / 2.0, area.y_range(), Stroke::new(1.0, theme.line2));
@@ -925,11 +1003,16 @@ fn show_grid(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern) {
         // no volume is at full volume. Anywhere else it selects.
         let turning = ui.input(|i| i.pointer.press_origin()).and_then(|at| {
             let cursor = cell_at(at)?;
+            // A cell of a column of values that has a value is dragged as a volume is.
+            let of_column = cursor.track.checked_sub(note_tracks).and_then(|column| pattern.value_cells(column));
+            if let Some(from) = of_column.and_then(|cells| cells.get(&cursor.row)) {
+                return Some((cursor, *from, at.y));
+            }
             let cell = pattern.tracks.get(cursor.track)?.cells.get(&cursor.row)?;
             let sounds = cell.volume.is_some() || matches!(cell.note, Note::On(_));
             let from = match noot_app::effect_place(cursor.part) {
                 Some((column, _)) => cell.effect_at(column)?.value,
-                None if matches!(cursor.part, 1 | 2) && sounds => cell.volume.unwrap_or(0x7f),
+                None if matches!(cursor.part, 1 | 2) && sounds => cell.volume.unwrap_or(noot_doc::FULL_VOLUME),
                 None => return None,
             };
             Some((cursor, from, at.y))
@@ -939,8 +1022,7 @@ fn show_grid(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern) {
         && let Some(at) = grid.interact_pointer_pos().filter(|_| grid.dragged() || grid.drag_stopped())
     {
         // Up for more and down for less.
-        let most = if noot_app::effect_place(cursor.part).is_some() { 0xff } else { 0x7f };
-        let value = (from as i32 + ((pressed_at - at.y) / POINTS_A_STEP).round() as i32).clamp(0, most) as u8;
+        let value = (from as i32 + ((pressed_at - at.y) / POINTS_A_STEP).round() as i32).clamp(0, 0xff) as u8;
         app.run(Action::TurnCell { cursor, value, done: grid.drag_stopped() });
     } else if grid.dragged()
         && let (Some(mut held), Some(at)) = (held(ui), grid.interact_pointer_pos())
@@ -1011,7 +1093,7 @@ fn show_grid(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern) {
     }
 }
 
-/// The pattern's name, length and the rest of its shape.
+/// The pattern's name, length and the rest of its shape. Returns how tall all of it is.
 fn shape_panel(
     ui: &mut Ui,
     app: &mut App,
@@ -1019,7 +1101,7 @@ fn shape_panel(
     editing: &mut Option<(Id, String)>,
     pattern: &Pattern,
     panel: Rect,
-) {
+) -> f32 {
     let at = |x: f32, y: f32| panel.min + vec2(x, y);
     text(ui.painter(), at(16.0, 22.0), Align2::LEFT_CENTER, "PATTERN", CAPS, theme.ink[2]);
     if pattern.base.is_some() || app.doc().variations(pattern.id).next().is_some() {
@@ -1228,43 +1310,57 @@ fn shape_panel(
         }
         y += 24.0;
     }
-    // The columns of the pattern that set a knob of a module, row by row.
-    text(ui.painter(), at(16.0, y), Align2::LEFT_CENTER, "PARAMETER COLUMNS", CAPS, theme.ink[2]);
-    let add = Rect::from_min_size(at(panel.width() - 38.0, y - 11.0), vec2(22.0, 22.0));
-    let add = theme::button(ui, Id::unique("new parameter column"), add, "+", false, theme);
+    // The letters: a click gives the pattern a column of a letter, or takes that column away.
+    text(ui.painter(), at(16.0, y), Align2::LEFT_CENTER, "LETTERS", CAPS, theme.ink[2]);
+    y += 14.0;
     let mut chosen = None;
-    Popup::menu(&add).show(|ui| {
-        ui.set_min_width(240.0);
-        egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-            // The modules that play the pattern come first.
-            let doc = app.doc();
-            let others = doc.modules.iter().filter(|m| doc.part_of(m.id) != Some(pattern.module));
-            for module in doc.players(pattern.module).chain(others) {
-                let params = app.descriptor(&module.kind).map_or(&[][..], |d| d.params.as_slice());
-                if params.is_empty() {
-                    continue;
-                }
-                menu_heading(ui, theme, &module.name.to_uppercase());
-                for (param, about) in params.iter().enumerate() {
-                    let has = pattern.columns.iter().any(|c| (c.module, c.param) == (module.id, param));
-                    if menu_row(ui, theme, about.name.as_str(), if has { "has a column" } else { "" }, false) {
-                        chosen = Some(Action::AddParamColumn { module: module.id, param });
-                    }
-                }
-            }
-        });
-    });
-    y += 18.0;
-    if pattern.columns.is_empty() {
-        let how = ["None yet. + adds a column that sets a", "knob of a module from the rows."];
-        for (line, words) in how.into_iter().enumerate() {
-            text(ui.painter(), at(16.0, y + 8.0 + line as f32 * 16.0), Align2::LEFT_CENTER, words, BODY, theme.ink[2]);
+    let pitch = (panel.width() - 32.0) / 13.0;
+    for (i, letter) in noot_doc::LETTERS.enumerate() {
+        let corner = at(16.0 + (i % 13) as f32 * pitch, y + (i / 13) as f32 * 24.0);
+        let rect = Rect::from_min_size(corner, vec2(pitch - 2.0, 20.0));
+        let here = pattern.letters.contains_key(&letter);
+        let does = app.letter_head(letter);
+        let button = ui.interact(rect, Id::unique(("letter column", letter)), Sense::click());
+        // Filled: a column here. An outline: the letter moves something. Flat: a free letter.
+        let (fill, ink, line) = match (here, does.is_empty()) {
+            (true, _) => (theme.control, Color32::WHITE, theme.control),
+            (false, false) => (theme.m[1], theme.control, theme.control),
+            (false, true) => (theme.m[2], theme.ink[2], theme.m[4]),
+        };
+        let fill = if button.hovered() && !here { theme.m[3] } else { fill };
+        ui.painter().rect_filled(rect, 4.0, fill);
+        ui.painter().rect_stroke(rect, 4.0, Stroke::new(1.0, line), egui::StrokeKind::Inside);
+        text(ui.painter(), rect.center(), Align2::CENTER_CENTER, &letter.to_string(), STRONG.size(11.0), ink);
+        let tip = match (here, does.is_empty()) {
+            (true, true) => format!("Take the column of {letter} away, with its cells. {letter} moves nothing yet"),
+            (true, false) => format!("Take the column of {letter} ({does}) away, with its cells"),
+            (false, true) => format!("Give this pattern a column of {letter}. {letter} moves nothing yet"),
+            (false, false) => format!("Give this pattern a column of {letter}: {does}"),
+        };
+        if button.on_hover_text(tip).clicked() {
+            chosen = Some(Action::LetterColumn(letter));
         }
+    }
+    y += 62.0;
+    if pattern.letters.is_empty() && pattern.columns.is_empty() {
+        let how = ["A letter column moves settings of modules", "from the rows. Click a letter to add one."];
+        for (line, words) in how.into_iter().enumerate() {
+            text(ui.painter(), at(16.0, y - 6.0 + line as f32 * 16.0), Align2::LEFT_CENTER, words, BODY, theme.ink[2]);
+        }
+        y += 36.0;
+    }
+    if let Some(letter) = app.letter_at_cursor() {
+        y = letter_card(ui, app, theme, pattern, letter, panel, y, &mut chosen);
+    }
+    // The parameter columns of a project from before the letters, where it had more than 26.
+    if !pattern.columns.is_empty() {
+        text(ui.painter(), at(16.0, y), Align2::LEFT_CENTER, "OLD PARAMETER COLUMNS", CAPS, theme.ink[2]);
+        y += 14.0;
     }
     for (c, column) in pattern.columns.iter().enumerate() {
         let row = Rect::from_min_size(at(12.0, y), vec2(panel.width() - 24.0, 24.0));
         let name = ui.interact(row.with_max_x(row.right() - 28.0), Id::unique(("parameter column", c)), Sense::click());
-        let here = app.column_at_cursor() == Some(c);
+        let here = app.column_at_cursor() == Some(pattern.letters.len() + c);
         if here {
             ui.painter().rect_filled(row, 5.0, theme.sel2);
         } else if name.hovered() {
@@ -1275,8 +1371,8 @@ fn shape_panel(
         theme::text_within(ui.painter(), at, left, &app.column_name(column), kind, theme.ink[0], room, 1);
         // A click on the name puts the cursor in the column.
         if name.clicked() {
-            let cursor = Cursor { track: pattern.tracks.len() + c, part: 1, ..app.view.cursor };
-            chosen = Some(Action::SetCursor { cursor, select: false });
+            let track = pattern.tracks.len() + pattern.letters.len() + c;
+            chosen = Some(Action::SetCursor { cursor: Cursor { track, part: 1, ..app.view.cursor }, select: false });
         }
         let remove = Rect::from_min_size(pos2(row.right() - 24.0, row.top() + 1.0), vec2(22.0, 22.0));
         let remove = theme::button(ui, Id::unique(("remove parameter column", c)), remove, "x", false, theme);
@@ -1288,7 +1384,110 @@ fn shape_panel(
     if let Some(action) = chosen {
         app.run(action);
     }
-    follow_panel(ui, app, theme, pattern, panel, y + if pattern.columns.is_empty() { 58.0 } else { 22.0 });
+    follow_panel(ui, app, theme, pattern, panel, y + 14.0)
+}
+
+/// What the panel says of the letter whose column the cursor is in: what it moves, who has
+/// it, and its value now. Returns where the panel goes on.
+#[allow(clippy::too_many_arguments)]
+fn letter_card(
+    ui: &mut Ui,
+    app: &App,
+    theme: &Theme,
+    pattern: &Pattern,
+    letter: char,
+    panel: Rect,
+    mut y: f32,
+    chosen: &mut Option<Action>,
+) -> f32 {
+    let at = |x: f32, y: f32| panel.min + vec2(x, y);
+    let right = panel.width() - 16.0;
+    text(ui.painter(), at(16.0, y), Align2::LEFT_CENTER, "AT THE CURSOR", CAPS, theme.ink[2]);
+    y += 16.0;
+    let of = app.doc().letters.get(&letter).cloned().unwrap_or_default();
+    theme::letter_badge(ui.painter(), theme, Rect::from_min_size(at(16.0, y), vec2(18.0, 18.0)), letter, false);
+    let edit = Rect::from_min_size(at(right - 78.0, y - 2.0), vec2(78.0, 22.0));
+    let name = if of.name.is_empty() { "No name" } else { of.name.as_str() };
+    let ink = if of.name.is_empty() { theme.ink[2] } else { theme.ink[0] };
+    let room = edit.left() - panel.left() - 48.0;
+    theme::text_within(ui.painter(), at(42.0, y + 9.0), Align2::LEFT_CENTER, name, STRONG, ink, room, 1);
+    let button = theme::button(ui, Id::unique("edit letter"), edit, "Edit letter", false, theme);
+    if button.on_hover_text("Shows this letter on the Letters tab: its settings, ranges and order").clicked() {
+        *chosen = Some(Action::ShowLetter(letter));
+    }
+    y += 28.0;
+    // Each setting, and where 00 and FF put it.
+    let tracks = app.letter_tracks(letter);
+    const SHOWN: usize = 5;
+    for assignment in of.moves.iter().take(SHOWN) {
+        let target = assignment.target;
+        let says = match (app.assignment_value(assignment, 0x00), app.assignment_value(assignment, 0xff)) {
+            _ if tracks.contains(&target) => "automation track".to_string(),
+            (Some(low), Some(high)) if matches!(assignment.how, noot_doc::How::Range { .. }) => {
+                format!("{low} - {high}")
+            }
+            (Some(_), Some(_)) => "by position".into(),
+            _ => "rests".into(),
+        };
+        let rests = tracks.contains(&target) || app.assignment_rests(assignment);
+        let ink = if rests { theme.ink[2] } else { theme.ink[0] };
+        let name = app.setting_name(target.module, target.param);
+        let (left, room) = (Align2::LEFT_CENTER, right - 16.0);
+        theme::text_within(ui.painter(), at(16.0, y + 8.0), left, &name, BODY, ink, room, 1);
+        theme::text_within(ui.painter(), at(16.0, y + 25.0), left, &says, MONO, theme.ink[2], room, 1);
+        y += 38.0;
+    }
+    if of.moves.len() > SHOWN {
+        let more = format!("and {} more: see Edit letter", of.moves.len() - SHOWN);
+        text(ui.painter(), at(16.0, y + 8.0), Align2::LEFT_CENTER, &more, BODY, theme.ink[2]);
+        y += 20.0;
+    }
+    if of.moves.is_empty() {
+        let how = ["It moves nothing yet. The menu of a knob", "has a row Letter that gives it a setting."];
+        for (line, words) in how.into_iter().enumerate() {
+            text(ui.painter(), at(16.0, y + 8.0 + line as f32 * 16.0), Align2::LEFT_CENTER, words, BODY, theme.ink[2]);
+        }
+        y += 36.0;
+    }
+    y += 6.0;
+    // Who has the letter where two patterns with a column of it play at once.
+    let order: Vec<String> = app.doc().owners_of(letter).iter().map(|owner| app.name_of(*owner)).collect();
+    let order: Vec<String> = order.iter().enumerate().map(|(place, name)| format!("{} {name}", place + 1)).collect();
+    let head = format!("Who has {letter}");
+    let head = text(ui.painter(), at(16.0, y + 8.0), Align2::LEFT_CENTER, &head, BODY, theme.ink[2]);
+    let room = panel.left() + right - head.right() - 10.0;
+    let (place, side) = (at(right, y + 8.0), Align2::RIGHT_CENTER);
+    theme::text_within(ui.painter(), place, side, &order.join("  "), BODY, theme.ink[1], room, 1);
+    y += 20.0;
+    let owner = app.letter_owner(letter).filter(|_| app.playing());
+    let value = app.letter_now(letter).filter(|_| app.playing());
+    let now = match (owner, value) {
+        (Some(owner), Some(value)) => format!("{} has it. Its value is {value:02X}", app.name_of(owner)),
+        (Some(owner), None) => format!("{} has it. No cell was played yet", app.name_of(owner)),
+        (None, Some(value)) => format!("Its value is {value:02X}"),
+        (None, None) if app.playing() => "No pattern with its column plays".into(),
+        (None, None) => "Nothing plays".into(),
+    };
+    text(ui.painter(), at(16.0, y + 8.0), Align2::LEFT_CENTER, "Now", BODY, theme.ink[2]);
+    let room = right - 56.0;
+    theme::text_within(ui.painter(), at(right, y + 8.0), Align2::RIGHT_CENTER, &now, BODY, theme.ink[1], room, 1);
+    y += 26.0;
+    // Why the cells of the column do nothing now, if they do nothing.
+    let why = match app.letter_column(pattern, letter).grey {
+        Some(noot_app::Grey::Song) => {
+            "The song has automation tracks for all its settings: the cells do nothing in Song mode"
+        }
+        Some(noot_app::Grey::Owner(_)) => {
+            "A pattern of an owner that is higher in its order plays: the cells here do nothing now"
+        }
+        _ => "",
+    };
+    if !why.is_empty() {
+        let (place, wide) = (at(16.0, y), panel.width() - 32.0);
+        theme::text_within(ui.painter(), place, Align2::LEFT_TOP, why, BODY, theme.ink[2], wide, 3);
+        y += 52.0;
+    }
+    y + 12.0
 }
 
 /// The name of the module that plays a track alone. One that does not play the part of the
@@ -1338,7 +1537,7 @@ fn variation_panel(
     y + 172.0
 }
 
-fn follow_panel(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern, panel: Rect, mut y: f32) {
+fn follow_panel(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern, panel: Rect, mut y: f32) -> f32 {
     let at = |x: f32, y: f32| panel.min + vec2(x, y);
     let right = panel.width() - 16.0;
     let follow = &pattern.follow;
@@ -1355,7 +1554,7 @@ fn follow_panel(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern, pa
     };
     text(ui.painter(), at(16.0, y + 52.0), Align2::LEFT_CENTER, about, BODY, theme.ink[2]);
     if !follow.mode.changes_pitch() {
-        return;
+        return y + 72.0;
     }
     y += 78.0;
     let mut chosen = None;
@@ -1428,10 +1627,11 @@ fn follow_panel(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern, pa
     if let Some(action) = chosen {
         app.run(action);
     }
+    y + 28.0
 }
 
 /// The lines of the pattern of a modulator: one for each setting that follows a line.
-fn lines_list(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern, panel: Rect, mut y: f32) {
+fn lines_list(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern, panel: Rect, mut y: f32) -> f32 {
     let at = |x: f32, y: f32| panel.min + vec2(x, y);
     text(ui.painter(), at(16.0, y), Align2::LEFT_CENTER, "LINES", CAPS, theme.ink[2]);
     let add = Rect::from_min_size(at(panel.width() - 38.0, y - 11.0), vec2(22.0, 22.0));
@@ -1474,4 +1674,5 @@ fn lines_list(ui: &mut Ui, app: &mut App, theme: &Theme, pattern: &Pattern, pane
     if let Some(action) = chosen {
         app.run(action);
     }
+    y + 40.0
 }

@@ -319,7 +319,7 @@ fn write_cells(stretches: &mut [Stretch], notes: &[(Tick, Tick, MidiNote)], row:
             left_out += 1;
             continue;
         }
-        let volume = Some(note.velocity).filter(|velocity| *velocity < 127);
+        let volume = Some(note.velocity).filter(|velocity| *velocity < 127).map(noot_doc::volume_of);
         stretches[n].set(track, at, Cell { note: Note::On(note.key as i32), volume, delay, ..Default::default() });
         // One cell cannot start a note and end it too.
         let end = (*end).max(stretches[n].from + (at as Tick + 1) * row);

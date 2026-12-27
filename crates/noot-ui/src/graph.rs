@@ -804,6 +804,7 @@ fn module_box(
             let name = param.name.as_str().to_uppercase();
             let (under, middle) = (centre + vec2(0.0, 24.0), Align2::CENTER_CENTER);
             let all = theme::name_within(painter, under, middle, &name, names, theme.ink[2], each);
+            letter_marks(painter, app, theme, centre + vec2(9.0 * zoom, -17.0 * zoom), module.id, index);
             let hint = app.moved_by(module.id, index).or((!all).then(|| param.name.as_str().to_string()));
             if let Some(hint) = hint {
                 knob.on_hover_text(hint);
@@ -1571,7 +1572,9 @@ fn settings_rows(
         let value = module.params.get(index).copied().unwrap_or(param.default);
         let name = said(param).to_uppercase();
         let name = text(ui.painter(), at(0.0, y + SWITCH / 2.0), Align2::LEFT_CENTER, &name, CAPS, theme.ink[1]);
-        let beside = wide - name.width() - 12.0;
+        letter_marks(ui.painter(), app, theme, name.right_top() + vec2(4.0, -2.0), id, index);
+        let marks = app.letters_of(id, index).len().min(3) as f32 * 12.0;
+        let beside = wide - name.width() - 12.0 - marks;
         // A right-click on the name of a switch has the menu a knob has.
         let name = ui.interact(name.expand(4.0), Id::unique(("switch name", index)), Sense::click());
         let chosen = knob_menu(&name, app, theme, id, index, param);
@@ -1614,6 +1617,7 @@ fn settings_rows(
         let (name, under) = (said(param).to_uppercase(), centre + vec2(0.0, 25.0));
         let (middle, small, wide) = (Align2::CENTER_CENTER, CAPS.size(8.5), CELL.x - 4.0);
         let all = theme::text_within(ui.painter(), under, middle, &name, small, theme.ink[1], wide, 2);
+        letter_marks(ui.painter(), app, theme, centre + vec2(11.0, -19.0), id, index);
         let hint = app.moved_by(id, index).or((!all).then(|| param.name.as_str().to_string()));
         if let Some(hint) = hint {
             knob.on_hover_text(hint);
@@ -2155,6 +2159,8 @@ pub(crate) fn knob_menu(
             chosen.push(Action::AddAutomation { module: id, param: index });
         }
         ui.separator();
+        chosen.extend(letter_grid(ui, app, theme, id, index));
+        ui.separator();
         theme::menu_heading(ui, theme, &format!("MOVE {} WITH", param.name.as_str().to_uppercase()));
         let doc = app.doc();
         for modulator in doc.modules.iter().filter(|m| app.is_modulator(m)) {
@@ -2172,6 +2178,76 @@ pub(crate) fn knob_menu(
         }
     });
     chosen
+}
+
+/// The letters in the menu of a setting, as a grid. A click gives the setting to a letter, or
+/// takes it out of a letter that has it. A click with Shift clears the letter first, so
+/// that it moves only this setting. Gives what was chosen.
+fn letter_grid(ui: &mut Ui, app: &App, theme: &Theme, module: noot_doc::Id, param: usize) -> Option<Action> {
+    let target = noot_doc::ParamRef { module, param };
+    let doc = app.doc();
+    let free = ('A'..='Z').find(|letter| !doc.letters.contains_key(letter));
+    theme::menu_heading(ui, theme, "LETTER");
+    let wide = ui.available_width();
+    let (grid, _) = ui.allocate_exact_size(vec2(wide, 48.0), Sense::hover());
+    let pitch = (wide - 12.0) / 13.0;
+    let mut chosen = None;
+    for (i, letter) in noot_doc::LETTERS.enumerate() {
+        let corner = grid.min + vec2(6.0 + (i % 13) as f32 * pitch, (i / 13) as f32 * 24.0 + 2.0);
+        let rect = Rect::from_min_size(corner, vec2(pitch - 2.0, 20.0));
+        let of = doc.letters.get(&letter);
+        let has = of.is_some_and(|of| of.moves.iter().any(|assignment| assignment.target == target));
+        let button = ui.interact(rect, ui.scope_id().with(("letter", letter)), Sense::click());
+        // Filled: the letter has this setting. An outline: it is in use. Flat: it is free.
+        let (fill, ink, line) = match (has, of.is_some()) {
+            (true, _) => (theme.control, Color32::WHITE, theme.control),
+            (false, true) => (theme.m[1], theme.control, theme.control),
+            (false, false) => (theme.m[2], theme.ink[1], theme.m[4]),
+        };
+        let fill = if button.hovered() && !has { theme.hi } else { fill };
+        ui.painter().rect_filled(rect, 4.0, fill);
+        ui.painter().rect_stroke(rect, 4.0, Stroke::new(1.0, line), egui::StrokeKind::Inside);
+        text(ui.painter(), rect.center(), Align2::CENTER_CENTER, &letter.to_string(), STRONG.size(11.0), ink);
+        // The first free letter has a mark under it.
+        if free == Some(letter) {
+            ui.painter().hline(rect.x_range().shrink(4.0), rect.bottom() + 1.5, Stroke::new(1.5, theme.accent));
+        }
+        let does = app.letter_head(letter);
+        let tip = match (has, of.is_some()) {
+            (true, _) => format!("{letter} moves this setting. A click takes it out. Shift and a click: only this"),
+            (false, true) if does.is_empty() => format!("{letter} has a column and moves nothing yet"),
+            (false, true) => format!("{letter} moves {does}. Shift and a click clears it first"),
+            (false, false) => format!("{letter} is free"),
+        };
+        if button.on_hover_text(tip).clicked() {
+            let alone = ui.input(|i| i.modifiers.shift);
+            chosen = Some(Action::AssignLetter { letter, target, alone });
+            ui.close();
+        }
+    }
+    let how = match free {
+        Some(_) => "Click: give or take. Shift and click: only this setting",
+        None => "All 26 letters are in use. The setting can join one",
+    };
+    ui.label(egui::RichText::new(how).size(9.5).color(theme.ink[2]));
+    chosen
+}
+
+/// The letters that move a setting, as small marks from `at` on to the right.
+pub(crate) fn letter_marks(
+    painter: &egui::Painter,
+    app: &App,
+    theme: &Theme,
+    at: Pos2,
+    module: noot_doc::Id,
+    param: usize,
+) {
+    for (i, letter) in app.letters_of(module, param).into_iter().take(3).enumerate() {
+        let rect = Rect::from_min_size(at + vec2(i as f32 * 12.0, 0.0), vec2(11.0, 11.0));
+        painter.rect_filled(rect, 3.0, theme.control);
+        let kind = STRONG.size(8.0);
+        text(painter, rect.center(), Align2::CENTER_CENTER, &letter.to_string(), kind, Color32::WHITE);
+    }
 }
 
 /// The row of the menu of a setting that tags it for the controller editor, or takes the

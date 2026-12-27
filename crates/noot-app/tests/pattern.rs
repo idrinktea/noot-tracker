@@ -98,7 +98,7 @@ fn the_cursor_walks_through_the_parts_of_every_track_and_stops_at_the_edges() {
 }
 
 #[test]
-fn the_volume_is_typed_as_two_digits_from_00_to_7f() {
+fn the_volume_is_typed_as_two_digits_from_00_to_ff() {
     let (mut studio, _) = with_pattern();
     studio.run(Action::SetCursor { cursor: at(0, 0, 1), select: false });
     studio.run(Action::Type('4'));
@@ -106,9 +106,14 @@ fn the_volume_is_typed_as_two_digits_from_00_to_7f() {
     studio.run(Action::Type('c'));
     assert_eq!((studio.cell(0, 0).volume, studio.app.view.cursor), (Some(0x4c), at(1, 0, 1)), "then down a row");
 
-    studio.run(Action::Type('9'));
-    assert_eq!(studio.cell(0, 1).volume, None);
-    assert_eq!(studio.app.status, "The volume goes from 00 to 7F");
+    // FF is full volume, which is what a note with no volume has.
+    studio.run(Action::Type('f'));
+    studio.run(Action::Type('f'));
+    assert_eq!(studio.cell(0, 1).volume, Some(0xff));
+
+    studio.run(Action::Type('g'));
+    assert_eq!(studio.cell(0, 2).volume, None);
+    assert_eq!(studio.app.status, "The volume goes from 00 to FF");
     assert!(!studio.app.key("1"), "in this column 1 is a digit, not note off");
 }
 
@@ -616,7 +621,7 @@ fn humanise_changes_the_volume_and_the_timing_of_each_selected_note_a_little() {
     let cells: Vec<Cell> = (0..16).map(|row| studio.cell(0, row)).collect();
     for cell in &cells {
         let (volume, delay) = (cell.volume.unwrap(), cell.delay.unwrap());
-        assert!((0x40 - 10..=0x40 + 10).contains(&volume), "no more than 10 from where it was: {volume}");
+        assert!((0x40 - 20..=0x40 + 20).contains(&volume), "no more than 20 from where it was: {volume}");
         assert!(delay <= 25, "up to a tenth of a row late: {delay}");
     }
     let volumes: std::collections::HashSet<u8> = cells.iter().map(|cell| cell.volume.unwrap()).collect();

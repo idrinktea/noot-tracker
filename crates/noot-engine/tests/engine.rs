@@ -73,7 +73,7 @@ fn patterns_of_different_lengths_each_loop_at_their_own_length() {
     let mut rig = Rig::new();
     let (three, four) = (rig.add(table::<Clicks>()), rig.add(table::<Clicks>()));
     rig.pattern(three, 3, 1, &[(0, 0, note(60))]);
-    rig.pattern(four, 4, 1, &[(0, 0, Cell { volume: Some(64), ..note(60) })]);
+    rig.pattern(four, 4, 1, &[(0, 0, Cell { volume: Some(128), ..note(60) })]);
     rig.play();
     let sound = rig.run(12 * BEAT + 1);
     let loud_and_quiet_together: Vec<usize> = (0..=12 * BEAT).filter(|&i| sound[i] > 1.4).collect();
@@ -136,12 +136,12 @@ fn a_new_note_in_a_track_lets_the_last_one_go() {
 fn the_volume_column_sets_how_hard_a_note_is_played_and_can_change_it_later() {
     let mut rig = Rig::new();
     let sine = rig.add(table::<Sine>());
-    let half = Cell { volume: Some(64), ..Cell::default() };
-    rig.pattern(sine, 16, 4, &[(0, 0, Cell { volume: Some(127), ..note(69) }), (0, 8, half)]);
+    let half = Cell { volume: Some(0x80), ..Cell::default() };
+    rig.pattern(sine, 16, 4, &[(0, 0, Cell { volume: Some(0xFF), ..note(69) }), (0, 8, half)]);
     rig.play();
     let sound = rig.run(4 * BEAT);
     let (before, after) = (peak(&sound[BEAT..2 * BEAT]), peak(&sound[3 * BEAT..]));
-    assert!((after / before - 64.0 / 127.0).abs() < 0.01, "{before} then {after}");
+    assert!((after / before - 128.0 / 255.0).abs() < 0.01, "{before} then {after}");
 }
 
 #[test]
@@ -242,11 +242,11 @@ fn the_first_digit_of_a_retrigger_makes_the_note_louder_or_softer_each_time() {
         rig.play();
         heard(&rig.run(6000)).iter().map(|(_, hard)| *hard).collect::<Vec<f32>>()
     };
-    assert_eq!(hard(0x04, 127), [1.0; 4], "S04: as it is");
-    assert_eq!(hard(0x74, 127), [1.0, 0.5, 0.25, 0.125], "S74: half each time");
-    assert_eq!(hard(0x34, 127), [1.0, 0.9375, 0.875, 0.8125], "S34: softer by 4 of 64 each time");
-    let quiet = 32.0 / 127.0;
-    assert_eq!(hard(0xF4, 32), [quiet, 2.0 * quiet, 1.0, 1.0], "SF4: twice each time, and no more than full");
+    assert_eq!(hard(0x04, 0xFF), [1.0; 4], "S04: as it is");
+    assert_eq!(hard(0x74, 0xFF), [1.0, 0.5, 0.25, 0.125], "S74: half each time");
+    assert_eq!(hard(0x34, 0xFF), [1.0, 0.9375, 0.875, 0.8125], "S34: softer by 4 of 64 each time");
+    let quiet = 0x40 as f32 / 255.0;
+    assert_eq!(hard(0xF4, 0x40), [quiet, 2.0 * quiet, 1.0, 1.0], "SF4: twice each time, and no more than full");
 }
 
 #[test]

@@ -1,8 +1,8 @@
 use noot_core::TICKS_PER_BEAT as BEAT;
 use noot_doc::{
     Bar, BlockDisplay, Cell, ChangeTo, Condition, ControllerKind, Corners, Curve, Document, Edit, Effect, Follow,
-    FollowMode, GROUP_OUT, Gate, History, HistoryStep, Id, Line, LinkKind, MidiLink, MidiTarget, Note, Op, OwnMapping,
-    ParamColumn, ParamRef, Plays, Position, Way, over,
+    FollowMode, GROUP_OUT, Gate, History, HistoryStep, How, Id, Line, LinkKind, MidiLink, MidiTarget, Note, Op,
+    OwnMapping, ParamColumn, ParamRef, Plays, Position, Way, over,
 };
 use noot_music::{Chord, Key};
 use std::sync::Arc;
@@ -513,8 +513,8 @@ fn a_note_of_a_pattern_lasts_until_the_next_note_or_note_off_of_its_track() {
 
     let notes = doc.pattern(pattern).unwrap().notes();
     let notes: Vec<_> = notes.iter().map(|n| (n.track, n.start, n.length, n.step, n.volume)).collect();
-    let until_the_next_note = (0, 0.0, 4.0, 60, 127);
-    let until_the_note_off = (0, 4.0, 2.0, 62, 127);
+    let until_the_next_note = (0, 0.0, 4.0, 60, 255);
+    let until_the_note_off = (0, 4.0, 2.0, 62, 255);
     let half_a_row_late_and_until_the_end = (1, 60.5, 3.5, 67, 64);
     assert_eq!(notes, [until_the_next_note, until_the_note_off, half_a_row_late_and_until_the_end]);
 
@@ -590,6 +590,107 @@ fn another_number_of_rows_to_the_beat_keeps_the_cells_of_a_parameter_column_in_t
     let (coarse, moved, lost) = doc.pattern(pattern).unwrap().with_rows_per_beat(1);
     assert_eq!(coarse.columns[0].cells, [(1, 0x40), (2, 0x80)].into(), "row 6 goes to the nearest row that is free");
     assert_eq!((moved, lost), (1, 0));
+}
+
+// ---- Letters
+
+#[test]
+fn a_letter_has_the_settings_it_is_given_and_a_letter_with_nothing_is_not_kept() {
+    let (doc, synth, out, ..) = small_project();
+    let mut edit = Edit::new(&doc);
+    let (first, second) = (ParamRef { module: synth, param: 0 }, ParamRef { module: out, param: 0 });
+    edit.assign_letter('A', first, How::FULL).unwrap();
+    edit.assign_letter('A', second, How::FULL).unwrap();
+    // A setting that is given again is not there twice: how the letter moves it is changed.
+    let narrow = How::Range { min: 0.2, max: 0.4, curve: Curve::Exp, inverse: true };
+    edit.assign_letter('A', first, narrow.clone()).unwrap();
+    let moves: Vec<_> = edit.doc().letters[&'A'].moves.iter().map(|a| (a.target, a.how.clone())).collect();
+    assert_eq!(moves, [(first, narrow), (second, How::FULL)]);
+    assert_eq!(edit.doc().letters_of(first).collect::<Vec<_>>(), ['A']);
+
+    edit.unassign_letter('A', first).unwrap();
+    edit.change_letter('A', |letter| letter.name = "Sweep".into()).unwrap();
+    assert_eq!(edit.doc().letters[&'A'].moves.len(), 1);
+    edit.clear_letter('A').unwrap();
+    assert!(edit.doc().letters.is_empty(), "no name, no setting and no owner: the letter is free again");
+    assert!(edit.assign_letter('a', first, How::FULL).is_err(), "the letters are A to Z");
+}
+
+#[test]
+fn a_column_of_a_letter_is_in_the_variations_of_its_pattern_and_its_owner_is_in_the_order_of_the_letter() {
+    let (doc, synth, out, _, pattern) = small_project();
+    let mut edit = Edit::new(&doc);
+    let variation = edit.add_variation(pattern).unwrap();
+    let fades = edit.add_pattern(out, "Fades", 16, 4, 1).unwrap();
+    edit.add_letter_column(pattern, 'C').unwrap();
+    edit.add_letter_column(fades, 'C').unwrap();
+    let has = |edit: &Edit, pattern: Id| edit.doc().pattern(pattern).unwrap().letters.contains_key(&'C');
+    assert!(has(&edit, variation), "a variation has the columns of its original");
+    assert_eq!(edit.doc().owners_of('C'), [synth, out], "an owner comes into the order at its end");
+
+    edit.set_letter_order('C', vec![out, synth]).unwrap();
+    assert_eq!(edit.doc().owners_of('C'), [out, synth]);
+
+    edit.remove_letter_column(fades, 'C').unwrap();
+    assert_eq!(edit.doc().letters[&'C'].order, [synth], "an owner with no column of it left goes out of the order");
+    edit.remove_letter_column(pattern, 'C').unwrap();
+    assert!(!has(&edit, pattern) && !has(&edit, variation));
+    assert!(edit.doc().letters.is_empty());
+    assert!(edit.add_letter_column(pattern, 'c').is_err());
+}
+
+#[test]
+fn removing_a_module_takes_its_settings_out_of_the_letters_and_itself_out_of_their_orders() {
+    let (doc, synth, out, _, pattern) = small_project();
+    let mut edit = Edit::new(&doc);
+    let (of_out, of_synth) = (ParamRef { module: out, param: 0 }, ParamRef { module: synth, param: 1 });
+    edit.assign_letter('A', of_out, How::FULL).unwrap();
+    edit.assign_letter('A', of_synth, How::FULL).unwrap();
+    edit.assign_letter('B', of_out, How::FULL).unwrap();
+    let fades = edit.add_pattern(out, "Fades", 16, 4, 1).unwrap();
+    edit.add_letter_column(fades, 'A').unwrap();
+    edit.add_letter_column(pattern, 'A').unwrap();
+    edit.set_letter_order('A', vec![out, synth]).unwrap();
+
+    edit.remove_module(out).unwrap();
+    let letter = &edit.doc().letters[&'A'];
+    let moves: Vec<ParamRef> = letter.moves.iter().map(|assignment| assignment.target).collect();
+    assert_eq!((moves, &letter.order), (vec![of_synth], &vec![synth]));
+    assert!(!edit.doc().letters.contains_key(&'B'), "a letter that moved nothing else is free again");
+}
+
+#[test]
+fn another_number_of_rows_to_the_beat_keeps_the_cells_of_a_letter_column_in_time() {
+    let (doc, .., pattern) = small_project();
+    let mut edit = Edit::new(&doc);
+    edit.add_letter_column(pattern, 'A').unwrap();
+    edit.change_pattern(pattern, |p| drop(p.letters.insert('A', [(4, 0x40), (6, 0x80)].into()))).unwrap();
+    let doc = edit.finish("Add a column").0;
+
+    let (twice_as_fine, moved, lost) = doc.pattern(pattern).unwrap().with_rows_per_beat(8);
+    assert_eq!(twice_as_fine.letters[&'A'], [(8, 0x40), (12, 0x80)].into());
+    assert_eq!((moved, lost), (0, 0));
+
+    let (coarse, moved, lost) = doc.pattern(pattern).unwrap().with_rows_per_beat(1);
+    assert_eq!(coarse.letters[&'A'], [(1, 0x40), (2, 0x80)].into(), "row 6 goes to the nearest row that is free");
+    assert_eq!((moved, lost), (1, 0));
+}
+
+#[test]
+fn a_document_with_letters_is_written_and_read_back_as_it_was() {
+    let (doc, synth, .., pattern) = small_project();
+    let mut edit = Edit::new(&doc);
+    edit.assign_letter('A', ParamRef { module: synth, param: 0 }, How::positions(3)).unwrap();
+    edit.add_letter_column(pattern, 'A').unwrap();
+    edit.change_pattern(pattern, |p| drop(p.letters.insert('A', [(4, 0x40)].into()))).unwrap();
+    edit.set_knobs_to_tracks(true).unwrap();
+    let doc = edit.finish("Letters").0;
+    let text = serde_json::to_string(&doc).unwrap();
+    assert_eq!(serde_json::from_str::<Document>(&text).unwrap(), doc);
+
+    // A project from before the letters has none, and keeps no knobs as automation tracks.
+    let old: Document = serde_json::from_str(&serde_json::to_string(&Document::new("Old")).unwrap()).unwrap();
+    assert!(old.letters.is_empty() && !old.knobs_to_tracks);
 }
 
 #[test]
@@ -2084,11 +2185,16 @@ fn clearing_the_song_takes_out_every_block_and_every_automation_track_and_nothin
         e.add_marker(16 * BEAT, "Chorus").unwrap();
         e.add_change(16 * BEAT, ChangeTo::Tempo(140.0)).unwrap();
     });
-    let cleared = edit(&song, &mut history, "Clear", |e| e.clear_song().unwrap());
+    let cleared = edit(&song, &mut history, "Clear", |e| e.clear_song(true).unwrap());
     assert!(cleared.automation.is_empty() && cleared.lanes.iter().all(|lane| lane.blocks.is_empty()));
     assert!(cleared.pattern(pattern).is_some() && cleared.module(synth).is_some());
     assert_eq!((cleared.markers.len(), cleared.changes.len()), (1, 1), "the markers and the changes stay");
     assert_eq!(history.undo(&cleared).unwrap(), song);
+
+    // The automation tracks can be left where they are.
+    let blocks_only = edit(&song, &mut history, "Clear", |e| e.clear_song(false).unwrap());
+    assert!(blocks_only.lanes.iter().all(|lane| lane.blocks.is_empty()));
+    assert_eq!(blocks_only.automation, song.automation);
 }
 
 // ---- A module that becomes another version of itself
@@ -2112,6 +2218,8 @@ fn with_all_that_points_at_a_setting() -> (Document, Id, Id, Id) {
             pattern.lines.push(Line { param, points: vec![(0, param as f32)] });
         })
         .unwrap();
+        // The letter A moves the first setting, and B the second.
+        edit.assign_letter(['A', 'B'][param], target, How::FULL).unwrap();
     }
     let both = [0, 1].map(|param| ParamRef { module: synth, param });
     edit.set_tagged(both.to_vec()).unwrap();
@@ -2124,8 +2232,9 @@ fn with_all_that_points_at_a_setting() -> (Document, Id, Id, Id) {
 
 /// The numbers of the settings of a module that each kind of thing points at, in order:
 /// control links, automation tracks, columns and lines of patterns, tags, controllers,
-/// controls of MIDI hardware, the knobs on its box, and the settings held in beats.
-fn pointed_at(doc: &Document, module: Id) -> [Vec<usize>; 9] {
+/// controls of MIDI hardware, the knobs on its box, the settings held in beats, and the
+/// settings that letters move.
+fn pointed_at(doc: &Document, module: Id) -> [Vec<usize>; 10] {
     let of = |targets: Vec<ParamRef>| targets.iter().filter(|t| t.module == module).map(|t| t.param).collect();
     let control = |link: &&Arc<noot_doc::Link>| link.kind == LinkKind::Control && link.to == module;
     let learned = |link: &MidiLink| match link.target {
@@ -2143,6 +2252,7 @@ fn pointed_at(doc: &Document, module: Id) -> [Vec<usize>; 9] {
         of(doc.midi.iter().filter_map(learned).collect()),
         doc.module(module).unwrap().small.clone(),
         doc.module(module).unwrap().beats.keys().copied().collect(),
+        of(doc.letters.values().flat_map(|letter| letter.moves.iter().map(|assignment| assignment.target)).collect()),
     ]
 }
 
@@ -2150,7 +2260,8 @@ fn pointed_at(doc: &Document, module: Id) -> [Vec<usize>; 9] {
 fn a_module_that_becomes_another_version_keeps_what_points_at_a_setting_that_the_version_has() {
     let (doc, synth, ..) = with_all_that_points_at_a_setting();
     let both = || vec![0, 1];
-    assert_eq!(pointed_at(&doc, synth), [both(), both(), both(), both(), both(), both(), both(), both(), vec![1]]);
+    let before = [both(), both(), both(), both(), both(), both(), both(), both(), vec![1], both()];
+    assert_eq!(pointed_at(&doc, synth), before);
 
     // In the other version the two settings have changed places.
     let mut history = History::default();
@@ -2159,7 +2270,7 @@ fn a_module_that_becomes_another_version_keeps_what_points_at_a_setting_that_the
     });
     let other = || vec![1, 0];
     let at = pointed_at(&swapped, synth);
-    assert_eq!(at, [other(), other(), other(), other(), other(), other(), other(), other(), vec![0]]);
+    assert_eq!(at, [other(), other(), other(), other(), other(), other(), other(), other(), vec![0], other()]);
     // Each still holds what it held: the track of the first setting is now a track of the second.
     assert_eq!(swapped.automation[0].line, Line { param: 1, points: vec![(0, 0.25)] });
     assert_eq!(swapped.patterns[0].columns[0].cells, [(0, 9)].into());
@@ -2180,7 +2291,8 @@ fn what_points_at_a_setting_or_a_port_that_the_other_version_does_not_have_is_ta
     edit.use_kind(synth, "noot.synth.v2", vec![0.2], 2, [0, 0], &[None, Some(0)]).unwrap();
     let less = edit.finish("Use version 2").0;
     let one = || vec![0];
-    assert_eq!(pointed_at(&less, synth), [one(), one(), one(), one(), one(), one(), one(), one(), one()]);
+    assert_eq!(pointed_at(&less, synth), [one(), one(), one(), one(), one(), one(), one(), one(), one(), one()]);
+    assert_eq!(less.letters.keys().collect::<Vec<_>>(), [&'B'], "the letter of the setting that is gone is free");
     assert_eq!(less.automation[0].line, Line { param: 0, points: vec![(0, 0.75)] }, "the track of the second");
     assert_eq!(less.desks[0].controllers.len(), 1, "a knob for a setting that is gone goes too");
 

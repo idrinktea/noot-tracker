@@ -299,6 +299,10 @@ impl App {
                 })
                 .map_err(|e| format!("the project in it cannot be read ({e})"))
         });
+        let document = document.map(|(mut document, older)| {
+            self.settle_letters(&mut document);
+            (document, older)
+        });
         match document {
             Ok(document) => Some(document),
             Err(why) => {

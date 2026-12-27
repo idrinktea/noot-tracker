@@ -68,7 +68,7 @@ Sound goes out through ALSA. Choose the sound card, the block size and the sampl
 
 From the top:
 
-- **The top bar.** The name of the project (a dot after it means there are changes that are not saved), then New, Open, Save, Save as, Render, Undo, Redo, History and Browser. In the middle are the tabs of the four editors and the settings. At the right is the choice of a light or a dark look.
+- **The top bar.** The name of the project (a dot after it means there are changes that are not saved), then New, Open, Save, Save as, Render, Undo, Redo, History and Browser. In the middle are the tabs of the editors, the letters and the settings. At the right is the choice of a light or a dark look.
 - **The version.** A click on the name "noot" at the left of the top bar opens "About noot". It says which version of the program this is. The start screen says it too.
 - **The transport.** Play, stop and record. "Pattern" or "Song" says what Play plays: each module's own pattern round and round, or the song. The dark display shows the bar, beat and row, the time, the tempo, the time signature, the key, and the chord that sounds now. Then come the tempo buttons, "Tap", "Click" (the metronome) and "Capture". "KEYS PLAY" names the module that the note keys play, with the octave: click it to split the keys between modules. At the right are "Lock" and "Panic" for the stage, the load of the processor and the level of the main output. In a narrow window the things at the right are left out one by one, as in the picture: "KEYS PLAY", "Lock" and "Panic" (which keep their keys), then the load.
 - **The editor** fills the middle. Most editors have a panel at the right for whatever is selected.
@@ -86,9 +86,9 @@ Four things work everywhere:
 
 ![Command search](images/search.png)
 
-The tabs have keys too: F2 modules, F3 pattern, F4 song, F5 settings, F9 controllers.
+The tabs have keys too: F2 modules, F3 pattern, F4 song, F5 settings, F9 controllers. The Letters tab has no key: click it, or find "Letters" with Ctrl+K.
 
-A knob is turned by a drag up or down. Hold Shift to turn it finely. A double click puts it back to the value it starts with. A right click on a knob opens its menu: "Add an LFO here", "MIDI learn" and "Tag for the controller editor". Values are shown in real units: Hz, ms, dB, semitones.
+A knob is turned by a drag up or down. Hold Shift to turn it finely. A double click puts it back to the value it starts with. A right click on a knob opens its menu: "Tag for the controller editor", "MIDI learn", "Automation track in the song", the letters, and "Add an LFO here". Values are shown in real units: Hz, ms, dB, semitones.
 
 ---
 
@@ -142,6 +142,7 @@ A **note link** passes notes, not sound: every note that plays the module at its
 - "Move another setting" in the panel of a modulator links it to one more.
 - A knob that a modulator moves shows a ring that moves. Point at the knob to see what moves it.
 - To change one setting over the whole song, use an **automation track**: right click the knob and choose "Automation track in the song". See [the song editor](#automation-tracks). A drawn curve modulator is for a shape that repeats, or that moves more than one knob.
+- To set a setting from the rows of a pattern, give it to a **letter**: right click the knob and click a letter. See [Letters](#letters-settings-that-a-pattern-moves).
 
 ### Groups
 
@@ -271,7 +272,7 @@ The sound does not stay at home. "path" chooses how it moves by itself:
 **Slow on purpose.** Every time of the Drone is in beats, so it follows the tempo of the song:
 
 - "fade in" and "fade out" are how long a note takes to come and to go.
-- "travel" is how long the sound takes to get there when you change tension, light, unrest, grit or the far place while a note sounds. So a value in a parameter column of a pattern, or one turn of a knob, is a slow move and not a jump. With no note sounding a change is there at once.
+- "travel" is how long the sound takes to get there when you change tension, light, unrest, grit or the far place while a note sounds. So a value in a letter column of a pattern, or one turn of a knob, is a slow move and not a jump. With no note sounding a change is there at once.
 - "glide" is how long the pitch takes in a slide: `G` in the effect column of a note slides to it from the note before.
 
 **The ruler.** "HOW FAST THINGS MOVE" is a ruler of rates from 0.001 Hz to 100 Hz. Under it are the beats that one turn takes at the tempo of the song. Three settings are flags on it, and a flag is dragged along the ruler:
@@ -413,12 +414,14 @@ Moving and editing:
 | Shift and the cursor keys | Selects |
 | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+M | Copy, cut, paste, paste mixed in with what is there |
 | Ctrl+Up, Ctrl+Down | Transpose by a semitone. With Shift: by an octave |
-| Ctrl+I | Fills the volumes or the effect values between the first and the last selected row |
+| Ctrl+I | Fills the volumes, the effect values or the values of a letter column between the first and the last selected row |
 | Ctrl+E, Ctrl+Shift+E | Stretch and squash: the selection is made twice as long, or half as long |
 | Ctrl+H | Humanise: changes the volume and the timing of the selected notes a little, by chance |
 | Space, Shift+Space | Play or stop, play from the cursor |
 
-**With the mouse:** a drag that starts on a note selects, and scrolls at the edges. A drag up or down that starts on the number of a volume or of an effect turns that number up or down.
+**With the mouse:** a drag that starts on a note selects, and scrolls at the edges. A drag up or down that starts on the number of a volume, of an effect or of a letter column turns that number up or down.
+
+In a window that is too low for the whole panel, the panel scrolls with the mouse wheel.
 
 "Edit step" in the tools is how many rows the cursor goes down after a note. The panel at the right sets the length of the pattern, the rows to the beat, the time signature, the number of tracks, the swing, and the number of effect columns. Click a number there to type it. The buttons beside "Rows to the beat" are `/2` and `*2`: half and twice keep every note on a row, so they work on a pattern that has notes in it.
 
@@ -439,15 +442,94 @@ A letter that means nothing to the module of the pattern is not taken when it is
 
 **More than one effect on a note.** A pattern starts with one effect column for each track. "FX columns" in the panel of the pattern adds a second, third and fourth (FX2 to FX4), and takes them away again. There is always one. The effects in a column that is taken away are lost: undo brings them back.
 
-### Parameter columns and lines
+### Letters: settings that a pattern moves
 
-- **Parameter columns.** The + beside "PARAMETER COLUMNS" in the panel adds a column that sets a knob of a module from the rows: the cutoff of a filter, the switch of a sample recorder. The value is typed as two digits, 00 to FF, across the range of the knob.
+A **letter** moves settings of modules from the rows of a pattern: the cutoff of a filter opens over a bar, a reverb changes its type on a beat. The project has 26 letters, A to Z. A letter is the same letter in every pattern.
 
-  ![A pattern with parameter columns](images/pattern-columns.png)
+![A pattern with three letter columns](images/pattern-columns.png)
 
-- **Lines.** A line draws how a setting moves while the pattern plays, as corners that are dragged. The + beside "LINES" adds one.
+**1. Give a setting to a letter.** Right click the knob of the setting, on the box of the module or in its panel. The menu has the 26 letters under "LETTER".
 
-  ![Lines in a pattern](images/lines.png)
+![The menu of a knob, with the letters](images/knob-letters.png)
+
+- A click on a letter gives the setting to that letter. A second click takes it out again.
+- Shift and a click clears the letter first: the letter then moves this setting and no other.
+- The first letter that is free has a line under it. A letter that moves something has a coloured edge. A letter that moves this setting is filled.
+- A letter can move any number of settings, of any modules. A setting can be in more than one letter.
+- A knob that a letter moves has the letter beside it.
+- A time that is held in beats joins no letter.
+
+**2. Give the pattern a column of the letter.** The panel of the pattern has the 26 letters under "LETTERS". A click on a letter adds its column to the pattern. A second click takes the column away, with its cells. Undo brings them back.
+
+- The letter columns stand after the tracks, in the order of the alphabet.
+- The heading of a column is the letter and its name. A letter with no name shows its first setting.
+- A variation has the letter columns of its pattern, and the same cells.
+- The pattern of a modulator that is drawn as lines has no letter columns. A pattern of recorded moves has none.
+
+**3. Type values.** A cell holds two digits, 00 to FF. The status line says what the value does: "A is 80: Bass cutoff 900 Hz".
+
+- The setting stays where a cell put it until the next cell of the letter.
+- `.` empties a cell. Copy, cut, paste, stretch and squash work as in a track.
+- Ctrl+I fills the rows between the first and the last selected row: a sweep.
+- A drag up or down on a value turns it up or down.
+- The knob in the project is not turned. Point at the knob: it says "Moved by the letter A".
+- While the cursor is in a letter column, the panel shows "AT THE CURSOR": what the letter moves, who has it, and its value now.
+
+#### The Letters tab
+
+![The Letters tab](images/letters.png)
+
+The Letters tab lists the 26 letters. "Edit letter" in the panel of a pattern goes there too. For the letter that is chosen:
+
+- **NAME** is the heading of its columns.
+- **TRY** is a slider that moves the settings of the letter now, so that a range can be set by ear. Nothing is saved. The next cell of the letter takes the settings back.
+- **What the letter moves** lists its settings. "+ Setting" adds one from a list of every setting of every module. The **x** takes a setting out. "Clear the letter" takes every setting out, and the name. The columns of the letter stay in their patterns and move nothing.
+- A setting with a knob has a range. **MIN** is where 00 puts the setting, and **MAX** is where FF puts it. Turn the two dials: the values are beside them. A double click puts a dial back. MIN can be above MAX.
+- The **curve** is the way from MIN to MAX: Linear, Exp (slow at first), Log (fast at first) or S.
+- **Inverse** swaps the two ends: 00 gives MAX, and FF gives MIN.
+- A setting with positions (a switch, the type of a reverb) has a table. Each position has the values that choose it, typed as "00, 02, 40-7F". One position is the default: every value that chooses no other position chooses that one. A value chooses one position: if you give it to a second position, it leaves the first.
+- At first a switch with two positions takes 00 as the first position and every other value as the second. A setting with more positions takes 00, 01, 02 and so on, and every other value chooses the first.
+
+The panel at the right says who has the letter, which patterns have a column of it ("Open" shows the pattern with the cursor in the column), and what the letter does now.
+
+#### When two things want the same setting
+
+Two patterns that play at the same time can both have a column of one letter. Then one of them has the letter:
+
+- A letter has an **order of owners**. An owner is a module or a group whose pattern has a column of the letter. A new owner goes to the end of the order.
+- While both patterns play, the cells of the owner that is higher in the order count. The cells of the other do nothing for that time, and its column is grey with the name of the higher owner in its heading.
+- "WHO HAS" on the Letters tab shows the order. "up" and "down" change it.
+
+More than one thing can set a setting. The highest of these has it:
+
+| | Who | When |
+|---|---|---|
+| 1 | The automation track of the setting | While the song plays (Song mode) |
+| 2 | A line that is drawn in a pattern | While that pattern plays |
+| 3 | The letters | From each cell until the next thing that sets the setting |
+| 4 | Your hand on the knob, a controller, MIDI hardware | Until the next cell |
+
+- A modulator is not in this list. What it gives is added to the setting, whoever has it.
+- If two letters move the same setting, the cell that is played last has it. In the same row, the letter nearer to A has it.
+
+A column shows when its cells do nothing:
+
+| What you see | Why |
+|---|---|
+| The column is grey, with "SONG" in its heading | Song mode is on, and every setting of the letter has an automation track |
+| A half mark in the heading | Some settings of the letter have an automation track. The panel says which |
+| The column is grey, with the name of an owner | A pattern of a higher owner plays now |
+| The letter is struck through | The letter moves nothing yet |
+
+**Start and stop.** When play starts or jumps, each setting that a letter moved goes back to where its knob stands. Then each pattern that plays gives the last value above the place where play starts. So a song sounds the same each time from its start, and the same as a render. Stop changes nothing.
+
+**Older projects.** Before version 0.0.6 a pattern had a parameter column for each setting. When such a project is opened, each of those settings gets a letter, from A on, and each parameter column becomes the column of its letter. Every cell does what it did. If the project has parameter columns for more than 26 settings, the others stay as they were, under "OLD PARAMETER COLUMNS" in the panel: they play, they can be typed into and they can be taken away. A new one cannot be made.
+
+### Lines
+
+A line draws how a setting moves while the pattern plays, as corners that are dragged. The + beside "LINES" adds one. Lines are for the pattern of a modulator.
+
+![Lines in a pattern](images/lines.png)
 
 ### Variations
 
@@ -525,8 +607,9 @@ An automation track is a line across the whole song for one setting: for example
 - Time that is put into the song or taken out moves the corners, as it moves the blocks.
 - While the song plays, the track has the setting. If you turn the knob, it goes back. Point at the knob: it says "Moved by its automation track in the song". While patterns play alone (F7), the track does nothing.
 - A time that is held in beats has no automation track.
+- If a letter moves the setting too, the letter is shown at the left of the row. While the song plays, the track has the setting, and the letter does not move it. A letter column whose settings all have tracks is grey in Song mode.
 
-A recording makes automation tracks of the knobs you turn: see the next two parts.
+With "Knobs to automation tracks" on, a recording makes automation tracks of the knobs you turn: see the next two parts.
 
 ### Recording into the song
 
@@ -538,9 +621,15 @@ The red record button (F10) in the timeline starts the song and records what you
 4. Play: turn knobs in any view, play notes, move controllers.
 5. Press stop, or record again. After record again the song plays on. Record is off after both. Undo takes the whole recording back in one step.
 
+**"Knobs to automation tracks"** is a switch in the tools of the song editor, in the timeline and in the launcher. It is off at first, and it is kept with the project.
+
+- **Off:** a knob that you turn during a recording is turned, and nothing of the turn is kept. A setting that has an automation track stays with its track.
+- **On:** a knob that you turn during a recording becomes an automation track of its setting.
+- The reason for the switch: an automation track has its setting for the whole song, and takes it from every letter. So a track is not made by accident.
+
 What the recording keeps:
 
-- **The knobs you turn** become automation tracks at once. A knob that you let go of stays where you put it: until the next move that was recorded, or to the end of the loop, or to the place where you stop. A setting that had a track already keeps its line before your first move and after that place.
+- **The knobs you turn**, with the switch on, become automation tracks at once. A knob that you let go of stays where you put it: until the next move that was recorded, or to the end of the loop, or to the place where you stop. A setting that had a track already keeps its line before your first move and after that place.
 - **With a loop**, each time round plays what the times before recorded. A knob that you hold takes the place of the earlier moves that the song comes to. A knob that you turn and let go of leaves the later moves in. The moves of other knobs stay.
 - **The notes you play** go into a new variation of the pattern of the block that you play over, in a track of their own. That part of the block plays the variation, and the pattern itself is not changed. The next time round adds to the same variation. Where the lane has no block, the notes go into a new pattern called "Played", in whole bars.
 - The moves of controllers and the sound of a module are recorded as before (see [Recording](#9-recording)).
@@ -560,7 +649,7 @@ While record is on, the song does not stop at the end of its last block.
 
 **Recording a performance.** The red record button (F10) in the launcher clears the song and writes a new one from what you do.
 
-1. Press record. If the song holds blocks or automation tracks, the program asks first: "Clear the song and record a new one?". The question says how many blocks and tracks go. The patterns, the scenes, the modules, the chords, the changes of tempo and the markers stay. Undo brings the old song back.
+1. Press record. If the song holds something that the recording clears, the program asks first: "Clear the song and record a new one?". The blocks go. The automation tracks go only with "Knobs to automation tracks" on: with the switch off they stay, and the question says so. The patterns, the scenes, the modules, the chords, the changes of tempo and the markers stay. Undo brings the old song back.
 2. Start a slot. The song is written from bar 1.
 3. Play: start and stop slots, turn knobs, play notes.
 4. Press stop, or record again. The recording is in the timeline, and record is off. Undo takes the whole recording back in one step.
@@ -568,7 +657,7 @@ While record is on, the song does not stop at the end of its last block.
 What the recording keeps:
 
 - **The slots you start** become blocks.
-- **The knobs you turn** become automation tracks. This goes for a knob in any view (go to the module editor and turn it there), and for a control of the MIDI hardware that has learned a setting. The value from before you touched the knob is at the start of the song, so the song starts as it sounded.
+- **The knobs you turn**, with "Knobs to automation tracks" on, become automation tracks. This goes for a knob in any view (go to the module editor and turn it there), and for a control of the MIDI hardware that has learned a setting. The value from before you touched the knob is at the start of the song, so the song starts as it sounded.
 - **The notes you play** on the keys go into a new variation of the pattern that the lane plays, for that time round only, in a track of their own. The pattern itself is not changed, and the other times round play it as it was. Where the lane plays nothing, the notes go into a new pattern called "Played", in whole bars.
 - The moves of controllers and the sound of a module are recorded as before (see [Recording](#9-recording)).
 
@@ -710,7 +799,7 @@ The sample recorder (under "Outputs") records what comes into it straight into a
 2. In its panel, click the button under "RECORDS INTO" and choose a slot: any slot of a sample player, a clip player, a beat slicer, a granular synth, a wavetable synth or an AutoNoot.
 3. Flick the switch **on**: it records. Flick it **off**: the sample in the slot is replaced by the recording. One undo puts the old sample back.
 
-The switch is a setting like any other. By hand it is the "Record" button on the box, or "off | on" in the panel. In a pattern, give the pattern a parameter column for "record": `FF` in a row switches it on and `00` switches it off, exact to the row. A controller or a modulator can flick it too. It works with the stage lock on.
+The switch is a setting like any other. By hand it is the "Record" button on the box, or "off | on" in the panel. In a pattern, give "record" to a letter and give the pattern a column of that letter: `FF` in a row switches it on and `00` switches it off, exact to the row. A controller or a modulator can flick it too. It works with the stage lock on.
 
 A recording can be two minutes long. It arrives a moment after the switch goes off, a longer one a little later.
 
@@ -888,7 +977,10 @@ The [README](../README.md#what-is-still-to-do) lists what is not done. The ones 
 - An effects loop that is bypassed passes input A on and sends nothing out. Where an effect in its loop is late itself, input A then comes that much too early against the other sounds.
 
 - A setting with an automation track goes back to its track when you turn its knob while the song plays with record off. The song ends at the end of its last block: what an automation track does after that is not played.
-- A recording does not keep mute and solo, the faders of the mixer, or the tempo.
+- A recording does not keep mute and solo, the faders of the mixer, or the tempo. It keeps the knobs you turn only with "Knobs to automation tracks" on.
+- When play starts in the middle of the song, a letter column gives its last value above that place only in the patterns that play there. A value that an earlier pattern set is not there: start further back to hear it.
+- Record in pattern mode writes notes. It does not write a knob into the column of its letter.
+- The cells of a letter column are the same in a pattern and in all its variations.
 - In a recording into the song, a key that is down when the song goes round is let go on the last row of the loop.
 
 - Linux is the platform that is tested most. The program for Windows is a first attempt: of the plugins it hosts VST3 only.

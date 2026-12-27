@@ -219,6 +219,15 @@ pub static COMMANDS: &[Command] = &[
     command("view.modules", "Modules", "F2", Anywhere, Play, "Shows the module editor", Action::ShowTab(Tab::Modules)),
     command("view.pattern", "Pattern", "F3", Anywhere, Play, "Shows the pattern editor", Action::ShowTab(Tab::Pattern)),
     command("view.song", "Song", "F4", Anywhere, Play, "Shows the song", Action::ShowTab(Tab::Song)),
+    command(
+        "view.letters",
+        "Letters",
+        "",
+        Anywhere,
+        Play,
+        "Shows the letters: what each letter column of a pattern moves",
+        Action::ShowTab(Tab::Letters),
+    ),
     command("view.settings", "Settings", "F5", Anywhere, Play, "Shows the settings", Action::ShowTab(Tab::Settings)),
     command(
         "view.controllers",
@@ -289,7 +298,7 @@ pub static COMMANDS: &[Command] = &[
         "F10",
         Anywhere,
         Play,
-        "In pattern mode: plays the pattern in the editor round and round and writes what is played into the track at the cursor, until record again or stop. In song mode: starts the song at the cursor and records into it, until record again or stop. It keeps the knobs you turn as automation tracks, the notes you play, the moves of controllers, and the sound of the module that is chosen for that in its menu. With a loop set, the song goes round the loop, and each time round plays what the time before recorded. Shift and a click starts at the start of the loop, or of the song",
+        "In pattern mode: plays the pattern in the editor round and round and writes what is played into the track at the cursor, until record again or stop. In song mode: starts the song at the cursor and records into it, until record again or stop. It keeps the notes you play, the moves of controllers, and the sound of the module that is chosen for that in its menu. With \"Knobs to automation tracks\" on in the song editor, it also keeps the knobs you turn as automation tracks. With a loop set, the song goes round the loop, and each time round plays what the time before recorded. Shift and a click starts at the start of the loop, or of the song",
         Action::Record,
     ),
     command(

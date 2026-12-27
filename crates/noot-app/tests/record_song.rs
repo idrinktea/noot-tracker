@@ -29,6 +29,8 @@ struct Stage {
 impl Stage {
     fn new() -> Self {
         let mut studio = Studio::new();
+        // The switch of the song editor that keeps the knobs you turn while it records.
+        studio.run(Action::SetKnobsToTracks(true));
         let lead = studio.add_wired("noot.sine");
         studio.run(Action::AddPattern(lead));
         studio.run(Action::SetRows(16));

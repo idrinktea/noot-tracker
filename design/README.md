@@ -9,7 +9,7 @@ Everything that describes how NootTracker will look and how it will be built. Wh
 | [MODULES.md](MODULES.md) | How to write a module of your own, and how to put it in the modules folder |
 | [diagrams/](diagrams/) | The 12 diagrams used by the two documents, as SVG |
 | [DRONE.md](DRONE.md) | Research and design for the Drone module, with three ways to steer it. The user chose the map (A) with the displays of the field (C). It is built as S6.51, and section 3.9 says how |
-| [LETTERS.md](LETTERS.md) | A design for automation from the rows of a pattern: a letter, A to Z, moves settings of modules from a column of hex values. It has the corner cases, the order of work and what was decided. Nothing of it is built |
+| [LETTERS.md](LETTERS.md) | A design for automation from the rows of a pattern: a letter, A to Z, moves settings of modules from a column of hex values. It has the corner cases, the order of work, what was decided and how the build differs. Built in version 0.0.6 |
 | [mockups/index.html](mockups/index.html) | The 48 screen mockups (A01 to G05), with screenshots in `mockups/screenshots/`. D01 to D04 are VocalNoot ("Vocal synth" in the screenshots), whose design is in [../VOCAL_SYNTH.md](../VOCAL_SYNTH.md). F01 to F03 are the drafts of the drone module. G01 to G05 are the letters of [LETTERS.md](LETTERS.md) |
 
 ## Diagrams

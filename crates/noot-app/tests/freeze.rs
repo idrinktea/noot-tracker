@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use noot_app::{Action, Flag, Selected, Tab};
-use noot_doc::{Id, LinkKind, Plays};
+use noot_doc::{Curve, How, Id, LinkKind, ParamRef, Plays};
 use noot_modules::sine;
 
 /// A song of 16 beats: a sine that holds a note all the way through, into an echo, which
@@ -118,6 +118,44 @@ fn what_a_frozen_module_plays_cannot_be_changed() {
     studio.run(Action::Freeze(echo));
     studio.run(level(0.2));
     assert_eq!(studio.app.doc().module(sine).unwrap().params[sine::LEVEL], 0.2, "unfrozen, it can be changed");
+}
+
+#[test]
+fn a_letter_that_moves_a_setting_of_what_is_frozen_cannot_be_changed_and_its_cells_cannot() {
+    let (mut studio, sine, echo) = song();
+    // The letter A moves the level of the sine, which goes into the echo. A pattern of
+    // another module has the column of A.
+    let level = ParamRef { module: sine, param: sine::LEVEL };
+    studio.run(Action::AssignLetter { letter: 'A', target: level, alone: false });
+    let other = studio.add("noot.synth");
+    studio.run(Action::AddPattern(other));
+    studio.run(Action::ShowTab(Tab::Pattern));
+    studio.run(Action::LetterColumn('A'));
+    freeze(&mut studio, echo);
+
+    let refused = |studio: &mut Studio, what: &str, action: Action| {
+        let before = studio.app.doc().clone();
+        studio.run(action);
+        assert_eq!(*studio.app.doc(), before, "{what}");
+        assert_eq!(studio.app.status, "Delay is frozen, and that changes its sound. Unfreeze it first", "{what}");
+    };
+    let narrow = How::Range { min: 0.0, max: 0.5, curve: Curve::Linear, inverse: false };
+    refused(
+        &mut studio,
+        "how it moves the level",
+        Action::SetAssignment { letter: 'A', target: level, how: narrow, done: true },
+    );
+    refused(&mut studio, "the level taken out of it", Action::UnassignLetter { letter: 'A', target: level });
+    refused(&mut studio, "a cell of its column", Action::Type('8'));
+    refused(&mut studio, "its column taken away", Action::LetterColumn('A'));
+
+    // Its name changes no sound, and neither does a letter that moves something else.
+    studio.run(Action::NameLetter { letter: 'A', name: "Fade".into() });
+    assert_eq!(studio.app.doc().letters[&'A'].name, "Fade");
+    let of_the_other = ParamRef { module: other, param: 0 };
+    studio.run(Action::AssignLetter { letter: 'B', target: of_the_other, alone: false });
+    assert_eq!(studio.app.letters_of(other, 0), ['B']);
+    assert!(studio.app.is_frozen(echo));
 }
 
 #[test]

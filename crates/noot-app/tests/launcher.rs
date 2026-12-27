@@ -24,6 +24,8 @@ struct Stage {
 impl Stage {
     fn new() -> Self {
         let mut studio = Studio::new();
+        // The switch of the song editor that keeps the knobs you turn while it records.
+        studio.run(Action::SetKnobsToTracks(true));
         let [lead, bass] = [0, 1].map(|_| {
             let sine = studio.add_wired("noot.sine");
             for _ in 0..2 {
@@ -204,6 +206,46 @@ fn record_in_the_launcher_asks_before_it_clears_the_song() {
     stage.studio.run(Action::Undo);
     assert_eq!(stage.blocks(lead), [(1, 0, 4, 0)]);
     assert_eq!(stage.studio.app.doc().automation.len(), 1);
+}
+
+#[test]
+fn with_knobs_to_automation_tracks_off_a_recording_from_the_launcher_leaves_the_automation_tracks() {
+    let mut stage = Stage::new();
+    let lead = stage.lead;
+    stage.studio.run(Action::SetKnobsToTracks(false));
+    stage.studio.run(Action::AddAutomation { module: lead, param: sine::LEVEL });
+
+    // A song that holds only automation tracks is not asked about: nothing of it is cleared.
+    stage.studio.run(Action::ToggleRecord);
+    assert!(stage.studio.app.dialog.is_none() && stage.studio.app.view.record);
+    stage.studio.run(Action::ToggleRecord);
+    assert!(!stage.studio.app.view.record);
+
+    stage.studio.run(Action::AddBlock { pattern: stage.patterns(lead)[1], start: 0 });
+    stage.studio.run(Action::ToggleRecord);
+    let asked = stage.studio.app.dialog.clone().expect("a question");
+    assert!(asked.text.contains("It clears what the song holds now: 1 block. "), "{}", asked.text);
+    assert!(
+        asked.text.contains("The automation track stays, because \"Knobs to automation tracks\" is off. "),
+        "{}",
+        asked.text
+    );
+    stage.studio.run(asked.choices[0].1.clone());
+    assert!(stage.blocks(lead).is_empty());
+    assert_eq!(stage.studio.app.doc().automation.len(), 1, "the track is still there");
+    assert_eq!(
+        stage.studio.app.status,
+        "Record is on. Start a slot: the song is written from bar 1, with what you start and the notes you play. \
+         Stop, or record again, ends it"
+    );
+
+    // A knob that is turned in the recording is turned, and its turn is not written into the track.
+    stage.launch(0, lead);
+    stage.play(BEAT);
+    stage.studio.run(Action::SetParam { module: lead, param: sine::LEVEL, value: 0.9, done: true });
+    stage.play(BEAT);
+    stage.studio.run(Action::Stop);
+    assert_eq!(stage.corners(lead, sine::LEVEL), [(0.0, 50)], "as it was made: level at where the knob was");
 }
 
 #[test]

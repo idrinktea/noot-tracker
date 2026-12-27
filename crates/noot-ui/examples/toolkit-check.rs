@@ -950,7 +950,10 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
         ("freeze", small(), Tab::Modules, vec![Action::Select(Selected::Module(small().modules[2].id)), freeze()]),
         ("pattern-full", big(), Tab::Pattern, vec![cursor]),
         ("pattern-columns", small(), Tab::Pattern, every_column()),
-        ("pattern-params", small(), Tab::Pattern, parameter_columns(&small())),
+        ("pattern-letters", small(), Tab::Pattern, letter_columns(&small())),
+        ("letters", small(), Tab::Letters, letters_tab(&small())),
+        // The menu of a knob, with the letters in it.
+        ("knob-letters", small(), Tab::Modules, [vec![select_first(&small())], letter_columns(&small())].concat()),
         // The list of effects, open on the effect of a note.
         (
             "pattern-effects",
@@ -1467,13 +1470,16 @@ fn every_column() -> Vec<Action> {
     actions
 }
 
-/// Columns for two settings of the pad and one of the bass, with a sweep filled in between
-/// two of the rows.
-fn parameter_columns(doc: &Document) -> Vec<Action> {
+/// The letters A and B for two settings of the pad and C for one of the bass, each with a
+/// column in the pattern, and a sweep filled in between two of the rows.
+fn letter_columns(doc: &Document) -> Vec<Action> {
     let (bass, pad) = (&doc.modules[2], &doc.modules[3]);
-    let mut actions: Vec<Action> = [(pad, 0), (pad, 1), (bass, 0)]
-        .map(|(module, knob)| Action::AddParamColumn { module: module.id, param: module.small[knob] })
-        .into();
+    let mut actions = Vec::new();
+    for (letter, module, knob) in [('A', pad, 0), ('B', pad, 1), ('C', bass, 0)] {
+        let target = noot_doc::ParamRef { module: module.id, param: module.small[knob] };
+        actions.extend([Action::AssignLetter { letter, target, alone: false }, Action::LetterColumn(letter)]);
+    }
+    actions.push(Action::NameLetter { letter: 'A', name: "Sweep".into() });
     let at =
         |row: u32, track: usize, select: bool| Action::SetCursor { cursor: Cursor { row, track, part: 1 }, select };
     for (row, track, typed) in [(0, 4, "40"), (0, 5, "20"), (8, 4, "50"), (16, 4, "60"), (24, 4, "70"), (4, 6, "C0")] {
@@ -1481,6 +1487,22 @@ fn parameter_columns(doc: &Document) -> Vec<Action> {
         actions.extend(typed.chars().map(Action::Type));
     }
     actions.extend([at(16, 4, false), at(24, 4, true), Action::Interpolate]);
+    actions
+}
+
+/// The Letters tab on the letter A of `letter_columns`, which also moves a switch.
+fn letters_tab(doc: &Document) -> Vec<Action> {
+    let mut actions = letter_columns(doc);
+    let switch = doc.modules.iter().find_map(|module| {
+        let about = noot_modules::MODULES.iter().map(|m| m.descriptor).find(|d| d.id.as_str() == module.kind)?;
+        let params = about.params.as_slice();
+        let param = params.iter().position(|param| param.labels.as_slice().len() > 2)?;
+        Some(noot_doc::ParamRef { module: module.id, param })
+    });
+    actions.extend(switch.map(|target| Action::AssignLetter { letter: 'A', target, alone: false }));
+    actions.extend([Action::ShowLetter('A'), Action::ShowTab(Tab::Letters)]);
+    // The columns go into the pattern that the pattern editor shows.
+    actions.insert(0, Action::ShowTab(Tab::Pattern));
     actions
 }
 
@@ -1650,13 +1672,18 @@ fn shots(folder: &std::path::Path, only: Option<&str>, size: [u32; 2]) {
             let pointing = name == "block-preview";
             let moved = pointing.then_some(egui::Event::PointerMoved(egui::pos2(700.0, 330.0)));
             offscreen.events.extend(moved);
-            // The menu under "Keys play" is open. A click needs a frame to have been drawn.
-            if name == "keys-split" {
+            // A menu is open: the one under "Keys play", or the one of the knob for the mix
+            // in the panel. A click needs a frame to have been drawn.
+            let click = match name {
+                "keys-split" => Some((egui::pos2(1060.0, 66.0), egui::PointerButton::Primary)),
+                "knob-letters" => Some((egui::pos2(1133.0, 442.0), egui::PointerButton::Secondary)),
+                _ => None,
+            };
+            if click.is_some() {
                 offscreen.frame(|ui| screen.draw(ui, &mut app));
             }
-            for pressed in [true, false].into_iter().filter(|_| name == "keys-split") {
-                let (pos, button, modifiers) =
-                    (egui::pos2(1060.0, 66.0), egui::PointerButton::Primary, Default::default());
+            for (pressed, (pos, button)) in [true, false].into_iter().zip(click.into_iter().cycle()) {
+                let modifiers = Default::default();
                 offscreen.events.push(egui::Event::PointerMoved(pos));
                 offscreen.events.push(egui::Event::PointerButton { pos, button, pressed, modifiers });
                 audio.render(1024);

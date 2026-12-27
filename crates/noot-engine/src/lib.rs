@@ -12,7 +12,7 @@ use noot_module_api::{
 use std::cell::UnsafeCell;
 use std::ops::Range;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering::Relaxed};
 
 pub use noot_dsp::found;
 
@@ -138,6 +138,11 @@ enum Command {
         id: Id,
         at: [f32; 2],
     },
+    /// A letter is given a value by hand, as a cell of its column does.
+    Letter {
+        letter: usize,
+        value: u8,
+    },
     /// Notes that say when they were played are heard one block after that, to the frame,
     /// or else at the start of the next block.
     Even(bool),
@@ -209,7 +214,17 @@ pub struct Telemetry {
     pub(crate) preview: AtomicU32,
     /// The frame of its sample that the preview has got to, or -1 once it is over.
     pub(crate) preview_at: AtomicI64,
+    /// For each letter, the owner of the pattern that has it now, or 0 while no pattern
+    /// with a column of it plays.
+    pub(crate) letter_owners: [AtomicU64; LETTERS],
+    /// For each letter, the value of the cell that was played last, or `NO_CELL`.
+    pub(crate) letter_values: [AtomicU32; LETTERS],
 }
+
+/// How many letters a project has.
+pub const LETTERS: usize = 26;
+/// No cell of a letter was played since play started.
+const NO_CELL: u32 = u32::MAX;
 
 /// Memory for sound, taken once on a normal thread and used from the audio thread only.
 struct Buffer {
@@ -301,6 +316,9 @@ struct Slots {
     base: Box<[f32]>,
     /// What the module is given: the base value, moved by the control links.
     given: Box<[f32]>,
+    /// A cell of a letter column wrote the base value. Such a setting goes back to what the
+    /// project has when play starts or jumps.
+    lettered: Box<[bool]>,
 }
 
 // Everything behind an UnsafeCell or a pointer is touched by the audio thread alone.
@@ -673,6 +691,8 @@ pub struct Plan {
     views: Box<[SongBlock]>,
     /// The automation tracks of the song: the node whose setting each moves, and its line.
     automation: Box<[(usize, noot_doc::Line)]>,
+    /// The letters, A first: `LETTERS` of them, or none in a plan with no modules.
+    letters: Box<[Lettered]>,
     /// What the launcher has for each lane.
     launcher: Box<[launcher::Lane]>,
     /// The links of the plan before this one that this plan does not have. They are faded
@@ -709,6 +729,11 @@ struct Events {
     events: Box<[PatternEvent]>,
     /// What its parameter columns write, in order.
     writes: Box<[Write]>,
+    /// The letters it has a column of, as bits: bit 0 is A.
+    letters: u32,
+    /// The cells of its letter columns, in order of time. Of the cells of one row, that of
+    /// the letter nearest to A is last, so that it is the one that counts.
+    cells: Box<[LetterCell]>,
     /// The lines drawn in it, that settings of its module follow.
     lines: Box<[noot_doc::Line]>,
     /// An effect in it gives the notes of a track another text slot.
@@ -716,6 +741,58 @@ struct Events {
     /// For a pattern whose notes change with the chords: what each of its notes becomes
     /// under each chord of the song, note after note. Empty for one that plays as written.
     heard: Box<[Step]>,
+}
+
+/// A cell of a letter column: at this tick the letter gets a value.
+struct LetterCell {
+    tick: Tick,
+    /// 0 for A.
+    letter: u8,
+    value: u8,
+}
+
+/// A letter as the audio thread works it.
+struct Lettered {
+    /// The owners of the patterns that have a column of it, the highest first.
+    order: Box<[Id]>,
+    moves: Box<[LetterMove]>,
+}
+
+/// A setting that a letter moves: the node, the setting, and the value of the setting for
+/// each value of a cell.
+struct LetterMove {
+    node: usize,
+    param: usize,
+    values: Box<[f32]>,
+}
+
+impl Lettered {
+    /// The place of an owner in the order: the lowest number has the letter.
+    fn rank(&self, owner: Id) -> usize {
+        self.order.iter().position(|id| *id == owner).unwrap_or(usize::MAX)
+    }
+}
+
+/// The value that a cell of a letter column gives to a setting.
+pub fn letter_value(param: &noot_module_api::Param, how: &noot_doc::How, cell: u8) -> f32 {
+    match how.at(cell) {
+        noot_doc::Moved::Knob(at) => value_at(param, at),
+        noot_doc::Moved::Position(position) => (param.min + position as f32).min(param.max),
+    }
+}
+
+/// What is done with a pattern that plays in a chunk: its events, where it began, the part
+/// of the chunk that it plays, and whether it starts to play there.
+type Each<'a> = dyn FnMut(&Events, Tick, Range<Tick>, bool) + 'a;
+
+/// A letter gets a value: every setting that it moves goes where that value puts it.
+fn set_letter(plan: &Plan, letter: usize, value: u8, telemetry: &Telemetry) {
+    let Some(lettered) = plan.letters.get(letter) else { return };
+    for moved in lettered.moves.iter() {
+        let slots = unsafe { &mut *plan.nodes[moved.node].cell.slots.get() };
+        (slots.base[moved.param], slots.lettered[moved.param]) = (moved.values[value as usize], true);
+    }
+    telemetry.letter_values[letter].store(value as u32, Relaxed);
 }
 
 /// A cell of a parameter column: at this tick the knob of a parameter goes to a place.
@@ -821,6 +898,8 @@ pub struct Engine {
     idle: u64,
     /// The song has started or jumped, and the modules have yet to be told where it is.
     moved: bool,
+    /// The owner that has each letter, as the screen was last told.
+    letter_owners: [Id; LETTERS],
     /// The tempo has changed, and the modules have yet to be told.
     tempo_turned: bool,
     /// How many times as fast as the tempo says everything plays.
@@ -916,6 +995,7 @@ impl Engine {
                 },
                 Command::Control { id, at, frames } => control::start(&self.plan, id, at, frames, self.rate),
                 Command::Take { id, at } => control::take(&self.plan, id, at),
+                Command::Letter { letter, value } => set_letter(&self.plan, letter, value, &self.telemetry),
                 Command::Even(even) => self.even = even,
                 Command::Fill(fill) => self.luck.fill = fill,
                 Command::SoftTakeover(on) => self.soft_takeover = on,
@@ -1341,18 +1421,18 @@ impl Engine {
             }
         }
         control::step(plan, frames);
-        // While the song plays, a setting with an automation track is where the line of its
-        // track is in the middle of the chunk. What a pattern writes in this chunk comes after.
-        if let Some(ticks) = ticks.as_ref().filter(|_| self.song) {
-            let at = (ticks.first + (ticks.end - ticks.first) / 2).max(0);
-            for (node, line) in plan.automation.iter() {
-                let cell = &plan.nodes[*node].cell;
-                if let (Some(knob), Some(param)) =
-                    (line.at(at), cell.table.descriptor.params.as_slice().get(line.param))
-                {
-                    unsafe { (*cell.slots.get()).base[line.param] = value_at(param, knob) };
+        // When play starts or jumps, a setting that a letter moved goes back to where the
+        // project has it.
+        if moved {
+            for node in plan.nodes.iter() {
+                let slots = unsafe { &mut *node.cell.slots.get() };
+                for i in 0..slots.lettered.len() {
+                    if std::mem::take(&mut slots.lettered[i]) {
+                        slots.base[i] = slots.set[i];
+                    }
                 }
             }
+            self.telemetry.letter_values.iter().for_each(|value| value.store(NO_CELL, Relaxed));
         }
         // What each lane of the launcher does in this chunk. A lane is nearly always one that
         // has a pattern started, so this is short.
@@ -1367,32 +1447,74 @@ impl Engine {
                 if let Some(told) = turn.told {
                     let _ = self.launched.push(told);
                 }
-                let runs = turn.before.iter().chain(&turn.after);
-                runs.for_each(|(events, origin, part)| write(plan, events, *origin, part.clone()));
             }
         }
         let launched = |part: Option<Id>| {
             let at = self.lanes.iter().position(|state| Some(state.part) == part).filter(|_| self.launcher);
             at.map(|at| &turns[at])
         };
-        if let Some(ticks) = ticks.as_ref().filter(|_| !self.launcher) {
-            for node in plan.nodes.iter() {
-                if self.song {
-                    for block in node.blocks.iter() {
-                        let (from, to) = (block.start.max(ticks.first), block.end.min(ticks.end));
-                        if from < to {
-                            write(plan, &block.events, block.origin, from..to);
+        // Every pattern that plays in this chunk: its events, where it began, the part of
+        // the chunk that it plays, and whether it starts to play there.
+        let (in_song, by_launcher) = (self.song, self.launcher);
+        let playing = |each: &mut Each| {
+            let Some(ticks) = ticks.as_ref() else { return };
+            if by_launcher {
+                for turn in turns.iter() {
+                    for (run, starts) in [(&turn.before, false), (&turn.after, true)] {
+                        if let Some((events, origin, part)) = run {
+                            each(events, *origin, part.clone(), starts);
                         }
                     }
-                } else if let Some(pattern) = node.pattern.as_ref().filter(|_| ticks.end > 0) {
-                    // Before 0 the patterns are being counted in, and nothing of them plays.
-                    write(plan, pattern, 0, ticks.first.max(0)..ticks.end);
                 }
+                return;
             }
-            for block in plan.views.iter().filter(|_| self.song) {
+            let blocks = plan.nodes.iter().flat_map(|node| node.blocks.iter()).chain(plan.views.iter());
+            for block in blocks.filter(|_| in_song) {
                 let (from, to) = (block.start.max(ticks.first), block.end.min(ticks.end));
                 if from < to {
-                    write(plan, &block.events, block.origin, from..to);
+                    each(&block.events, block.origin, from..to, block.start >= ticks.first);
+                }
+            }
+            // Before 0 the patterns are being counted in, and nothing of them plays.
+            for pattern in
+                plan.nodes.iter().filter_map(|node| node.pattern.as_ref()).filter(|_| !in_song && ticks.end > 0)
+            {
+                each(pattern, 0, ticks.first.max(0)..ticks.end, false);
+            }
+        };
+        // Who has each letter: of the patterns that play and have a column of it, the one
+        // whose owner is highest in the order of the letter.
+        let mut has = [(usize::MAX, 0); LETTERS];
+        playing(&mut |events, _, _, _| {
+            for (letter, has) in has.iter_mut().enumerate().filter(|(letter, _)| events.letters & 1 << letter != 0) {
+                let rank = plan.letters[letter].rank(events.module);
+                if has.1 == 0 || rank < has.0 {
+                    *has = (rank, events.module);
+                }
+            }
+        });
+        for (letter, (_, owner)) in has.iter().enumerate() {
+            if std::mem::replace(&mut self.letter_owners[letter], *owner) != *owner {
+                self.telemetry.letter_owners[letter].store(*owner, Relaxed);
+            }
+        }
+        // The highest that applies has a setting: the cells of the columns first, then the
+        // lines that are drawn in the patterns, then the automation tracks of the song.
+        playing(&mut |events, origin, part, starts| {
+            write(plan, events, origin, part.clone());
+            write_letters(plan, events, origin, part, &has, moved || starts, &self.telemetry);
+        });
+        playing(&mut |events, origin, part, _| follow_lines(plan, events, origin, part));
+        // While the song plays, a setting with an automation track is where the line of its
+        // track is in the middle of the chunk.
+        if let Some(ticks) = ticks.as_ref().filter(|_| self.song) {
+            let at = (ticks.first + (ticks.end - ticks.first) / 2).max(0);
+            for (node, line) in plan.automation.iter() {
+                let cell = &plan.nodes[*node].cell;
+                if let (Some(knob), Some(param)) =
+                    (line.at(at), cell.table.descriptor.params.as_slice().get(line.param))
+                {
+                    unsafe { (*cell.slots.get()).base[line.param] = value_at(param, knob) };
                 }
             }
         }
@@ -1778,24 +1900,75 @@ fn give(node: &Node, tempo: f64) {
     }
 }
 
+/// A setting follows a line drawn in a pattern: for the whole chunk it is where the line is
+/// in the middle of the chunk. A chunk starts half a frame before its first frame, so its
+/// start may be just before the pattern's.
+fn follow_lines(plan: &Plan, pattern: &Events, origin: Tick, part: Range<Tick>) {
+    if pattern.lines.is_empty() {
+        return;
+    }
+    let Some(node) = plan.nodes.iter().find(|node| node.id == pattern.module) else { return };
+    let at = (part.start + (part.end - part.start) / 2 - origin).rem_euclid(pattern.length);
+    let params = node.cell.table.descriptor.params.as_slice();
+    for line in pattern.lines.iter() {
+        if let (Some(knob), Some(param)) = (line.at(at), params.get(line.param)) {
+            unsafe { (*node.cell.slots.get()).base[line.param] = value_at(param, knob) };
+        }
+    }
+}
+
+/// Plays the cells of the letter columns of a pattern, in the part of it that falls inside
+/// `part` of a chunk. Only the cells of a letter that the pattern has count: `has` says for
+/// each letter the place of the owner that has it. With `enters`, the pattern starts to
+/// play at the start of `part`, or the song has started or jumped: each column first gives
+/// the last value that it has above that place.
+fn write_letters(
+    plan: &Plan,
+    pattern: &Events,
+    origin: Tick,
+    part: Range<Tick>,
+    has: &[(usize, Id); LETTERS],
+    enters: bool,
+    telemetry: &Telemetry,
+) {
+    if pattern.letters == 0 {
+        return;
+    }
+    let counts =
+        |cell: &LetterCell| plan.letters[cell.letter as usize].rank(pattern.module) == has[cell.letter as usize].0;
+    if enters {
+        let before = pattern.cells.partition_point(|cell| cell.tick < (part.start - origin).rem_euclid(pattern.length));
+        // The last cell of each letter above the place, and then those in the order they have.
+        let (mut found, mut last) = (0, [usize::MAX; LETTERS]);
+        for (at, cell) in pattern.cells[..before].iter().enumerate().rev() {
+            if found & 1 << cell.letter == 0 {
+                (found, last[cell.letter as usize]) = (found | 1 << cell.letter, at);
+            }
+            if found == pattern.letters {
+                break;
+            }
+        }
+        last.sort_unstable();
+        for cell in last.iter().filter_map(|at| pattern.cells.get(*at)).filter(|cell| counts(cell)) {
+            set_letter(plan, cell.letter as usize, cell.value, telemetry);
+        }
+    }
+    let mut tick = part.start;
+    while tick < part.end {
+        let loop_start = origin + (tick - origin).div_euclid(pattern.length) * pattern.length;
+        let end = (part.end - loop_start).min(pattern.length);
+        let from = pattern.cells.partition_point(|cell| cell.tick < tick - loop_start);
+        for cell in pattern.cells[from..].iter().take_while(|cell| cell.tick < end).filter(|cell| counts(cell)) {
+            set_letter(plan, cell.letter as usize, cell.value, telemetry);
+        }
+        tick = loop_start + end;
+    }
+}
+
 /// Writes what the parameter columns of a pattern say, in the part of it that falls inside
 /// `part` of a chunk, into the slots they are for. The pattern begins at `origin` and goes
 /// round from there.
 fn write(plan: &Plan, pattern: &Events, origin: Tick, part: Range<Tick>) {
-    // A setting follows a line drawn in the pattern: for the whole chunk it is where the line
-    // is in the middle of the chunk. A chunk starts half a frame before its first frame, so
-    // its start may be just before the pattern's.
-    if !pattern.lines.is_empty()
-        && let Some(node) = plan.nodes.iter().find(|node| node.id == pattern.module)
-    {
-        let at = (part.start + (part.end - part.start) / 2 - origin).rem_euclid(pattern.length);
-        let params = node.cell.table.descriptor.params.as_slice();
-        for line in pattern.lines.iter() {
-            if let (Some(knob), Some(param)) = (line.at(at), params.get(line.param)) {
-                unsafe { (*node.cell.slots.get()).base[line.param] = value_at(param, knob) };
-            }
-        }
-    }
     if pattern.writes.is_empty() {
         return;
     }

@@ -566,8 +566,10 @@ fn opened_from_the_corpus(format: u32) -> Studio {
 /// sample, a synth, links, a pattern with a note, a volume and an effect, a song with two
 /// blocks, a loop, a marker, a change of tempo and one of time signature, a delay with its
 /// time held in beats, a link with a pan, a gate and a compressor, an LFO that moves the mix
-/// of the delay and has a line for its depth drawn in a pattern of its own, a column of the
-/// pattern of the synth that sets its cutoff, a key, two chords and a change of key that took
+/// of the delay and has a line for its depth drawn in a pattern of its own, a letter called
+/// Sweep that moves the cutoff of the synth over a part of its range with a column in the
+/// pattern of the synth, a letter that chooses the first wave of the synth, the switch that
+/// keeps knobs as automation tracks, a key, two chords and a change of key that took
 /// one of them with it, a chord progression, a pattern that follows the chords with a pinned
 /// note and a mapping of its own, a variation of that pattern, a block that plays the two in
 /// turn, a note with a chance and a condition, a group of two modules, a sample cut into
@@ -617,9 +619,17 @@ fn add_this_format_to_the_corpus() {
         studio.run(Action::SetCursor { cursor: Cursor { row: 0, track: 0, part }, select: false });
         typed.chars().for_each(|c| studio.run(Action::Type(c)));
     }
-    studio.run(Action::AddParamColumn { module: synth, param: synth::CUTOFF });
+    let cutoff = noot_doc::ParamRef { module: synth, param: synth::CUTOFF };
+    studio.run(Action::AssignLetter { letter: 'A', target: cutoff, alone: false });
+    studio.run(Action::NameLetter { letter: 'A', name: "Sweep".into() });
+    let narrow = noot_doc::How::Range { min: 0.25, max: 0.75, curve: Curve::Log, inverse: true };
+    studio.run(Action::SetAssignment { letter: 'A', target: cutoff, how: narrow, done: true });
+    let wave = noot_doc::ParamRef { module: synth, param: synth::WAVE_1 };
+    studio.run(Action::AssignLetter { letter: 'B', target: wave, alone: false });
+    studio.run(Action::LetterColumn('A'));
     studio.run(Action::SetCursor { cursor: Cursor { row: 0, track: 4, part: 1 }, select: false });
     "80".chars().for_each(|c| studio.run(Action::Type(c)));
+    studio.run(Action::SetKnobsToTracks(true));
     studio.run(Action::SetSwing(Some(16)));
     studio.run(Action::SetSongSwing(8));
     let lead = studio.app.pattern().unwrap().id;
@@ -983,7 +993,8 @@ fn a_project_saved_in_format_2_opens_with_everything_it_held() {
     let lead = doc.patterns.iter().find(|p| p.module == doc.modules[2].id).unwrap();
     assert_eq!((doc.modules[2].name.as_str(), lead.rows, lead.tracks.len()), ("Lead", 64, 4));
     let effect = Some(Effect { command: 'Q', value: 0x80 });
-    let written = Cell { note: Note::On(64), volume: Some(0x40), effect, ..Cell::default() };
+    // The volume was 40 of 7F in the file, which is 81 of FF.
+    let written = Cell { note: Note::On(64), volume: Some(0x81), effect, ..Cell::default() };
     assert_eq!(lead.tracks[0].cells.get(&0), Some(&written));
 
     assert_eq!(studio.app.undo_label(), None, "format 2 kept no history");
@@ -1484,6 +1495,25 @@ fn a_group_saved_before_format_39_does_nothing_to_its_sound_and_every_track_is_p
 }
 
 #[test]
+fn a_project_saved_in_format_47_opens_with_its_letters_and_the_switch_that_keeps_knobs() {
+    let studio = opened_from_the_corpus(47);
+    let doc = studio.app.doc();
+    let lead = doc.modules.iter().find(|module| module.name == "Lead").unwrap().id;
+    let sweep = &doc.letters[&'A'];
+    let narrow = noot_doc::How::Range { min: 0.25, max: 0.75, curve: Curve::Log, inverse: true };
+    assert_eq!((sweep.name.as_str(), sweep.moves.len()), ("Sweep", 1));
+    assert_eq!(sweep.moves[0].target, noot_doc::ParamRef { module: lead, param: synth::CUTOFF });
+    assert_eq!(sweep.moves[0].how, narrow);
+    assert_eq!(doc.owners_of('A'), [lead]);
+    assert_eq!(pattern_of_the_lead(&studio).letters[&'A'].get(&0), Some(&0x80));
+    // The first wave of the synth is a switch, so its letter has a table of positions.
+    let wave = &doc.letters[&'B'].moves[0];
+    assert_eq!(wave.target, noot_doc::ParamRef { module: lead, param: synth::WAVE_1 });
+    assert!(matches!(wave.how, noot_doc::How::Positions { default: 0, .. }), "{:?}", wave.how);
+    assert!(doc.knobs_to_tracks);
+}
+
+#[test]
 fn a_project_saved_in_format_38_opens_with_its_clip() {
     let studio = opened_from_the_corpus(38);
     let player = studio.app.doc().modules.iter().find(|module| module.kind == CLIP_PLAYER).unwrap();
@@ -1540,30 +1570,38 @@ fn a_project_saved_in_format_37_opens_with_the_take_of_its_looper_and_the_ways_o
 }
 
 /// What moves the settings of a project: its control links, each as (the kind of module it
-/// leaves, the setting it goes to, how it moves it), and the parameter columns of the pattern
-/// of the synth called Lead, each as (the setting, its cells).
+/// leaves, the setting it goes to, how it moves it), and the letter columns of the pattern
+/// of the synth called Lead, each as (the setting that its letter moves, its cells).
 type Moving = (Vec<(String, usize, Option<Control>)>, Vec<(usize, Vec<(u32, u8)>)>);
 
 fn what_moves_the_settings(studio: &Studio) -> Moving {
     let doc = studio.app.doc();
     let kind_of = |id| doc.module(id).unwrap().kind.clone();
     let links = doc.links.iter().filter(|link| link.kind == LinkKind::Control);
-    let columns = pattern_of_the_lead(studio).columns;
+    let moved = |letter: &char| doc.letters[letter].moves[0].target.param;
+    let columns = pattern_of_the_lead(studio).letters;
     (
         links.map(|link| (kind_of(link.from), link.to_port, link.control)).collect(),
         columns
             .iter()
-            .map(|column| (column.param, column.cells.iter().map(|(row, knob)| (*row, *knob)).collect()))
+            .map(|(letter, cells)| (moved(letter), cells.iter().map(|(row, value)| (*row, *value)).collect()))
             .collect(),
     )
 }
 
 #[test]
-fn a_project_saved_in_format_10_opens_with_its_control_link_and_its_parameter_column() {
-    let (links, columns) = what_moves_the_settings(&opened_from_the_corpus(10));
+fn a_project_saved_in_format_10_opens_with_its_control_link_and_a_letter_for_its_parameter_column() {
+    let studio = opened_from_the_corpus(10);
+    let (links, columns) = what_moves_the_settings(&studio);
     let control = Control { min: 0.1, max: 0.6, multiplier: 0.5, curve: Curve::Exp };
     assert_eq!(links, [("noot.lfo".to_string(), delay::MIX, Some(control))]);
+    // The column set the cutoff of the synth. Now the letter A moves the cutoff over its whole
+    // range, and the pattern has a column of A with the cells of the old column.
     assert_eq!(columns, [(synth::CUTOFF, vec![(0, 0x80)])]);
+    let doc = studio.app.doc();
+    assert_eq!(doc.letters.keys().collect::<Vec<_>>(), [&'A']);
+    assert_eq!(doc.letters[&'A'].moves[0].how, noot_doc::How::FULL);
+    assert!(pattern_of_the_lead(&studio).columns.is_empty(), "no parameter column is left");
 }
 
 #[test]
@@ -1723,8 +1761,9 @@ fn a_project_saved_in_format_19_opens_with_its_variation_following_the_pattern_i
 
     // The first note is the note of the original with a volume of its own, and the note on
     // the second beat is its own. Nothing else of the original was saved with it.
+    // Its volume was 20 of 7F in the file, which is 40 of FF.
     let first = variation.tracks[0].cells[&0];
-    assert_eq!(first, Cell { volume: Some(0x20), over: over::VOLUME, ..lead.tracks[0].cells[&0] });
+    assert_eq!(first, Cell { volume: Some(0x40), over: over::VOLUME, ..lead.tracks[0].cells[&0] });
     assert_eq!(variation.tracks[0].cells[&4], Cell { note: Note::On(67), over: over::NOTE, ..Cell::default() });
     assert_eq!(studio.app.overwrites(variation), 2);
     assert_eq!((variation.rows, variation.swing, &variation.follow), (lead.rows, lead.swing, &lead.follow));

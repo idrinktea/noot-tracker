@@ -37,6 +37,8 @@ mod history;
 mod keys;
 mod launcher;
 mod learn;
+mod letters;
+pub use letters::{Grey, LetterColumn, parse_values, show_values};
 mod live;
 mod long_file;
 mod loops;
@@ -326,6 +328,7 @@ pub enum Tab {
     Modules,
     Pattern,
     Song,
+    Letters,
     Controllers,
     Settings,
 }
@@ -390,6 +393,8 @@ pub struct View {
     pub full_screen: bool,
     /// The pattern in the pattern editor.
     pub pattern: Option<Id>,
+    /// The letter that the Letters tab shows.
+    pub letter: char,
     pub cursor: Cursor,
     /// Where the selection started. It runs from here to the cursor.
     pub anchor: Option<(u32, usize)>,
@@ -472,6 +477,7 @@ impl Default for View {
             help_page: None,
             full_screen: false,
             pattern: None,
+            letter: 'A',
             cursor: Cursor::default(),
             anchor: None,
             octave: 4,
@@ -515,9 +521,9 @@ pub enum Action {
     Stop,
     /// The record button. In pattern mode it starts the pattern in the editor playing and
     /// records what is played into the track at the cursor, or ends that. In song mode it
-    /// starts the song at the cursor and records into it: the knobs that are turned, the
-    /// notes that are played and the moves of controllers. In the launcher it writes a new
-    /// song.
+    /// starts the song at the cursor and records into it: the notes that are played, the
+    /// moves of controllers and, if the project keeps knobs as automation tracks, the knobs
+    /// that are turned. In the launcher it writes a new song.
     Record,
     /// As `Record`. In song mode the song starts at the start of the part that goes round,
     /// or at its own start where no part does.
@@ -1133,13 +1139,56 @@ pub enum Action {
     SetTracks(usize),
     /// One more track in the pattern in the editor, after the others. The cursor goes there.
     AddTrack,
-    /// Gives the pattern in the editor a column that sets a parameter of a module.
-    AddParamColumn {
-        module: Id,
-        param: usize,
-    },
     /// Takes a parameter column out of the pattern in the editor, counted from the first of them.
     RemoveParamColumn(usize),
+    /// Shows a letter on the Letters tab.
+    ShowLetter(char),
+    /// Gives the pattern in the editor a column of a letter, or takes that column away.
+    LetterColumn(char),
+    /// From the menu of a knob: gives a setting to a letter, or takes it out of a letter
+    /// that has it. With `alone`, the letter is cleared first and then moves only this setting.
+    AssignLetter {
+        letter: char,
+        target: noot_doc::ParamRef,
+        alone: bool,
+    },
+    /// How a letter moves a setting that it has.
+    SetAssignment {
+        letter: char,
+        target: noot_doc::ParamRef,
+        how: noot_doc::How,
+        done: bool,
+    },
+    /// The cell values that choose a position of a setting, as they are typed: "00, 40-7F".
+    SetPositionValues {
+        letter: char,
+        target: noot_doc::ParamRef,
+        position: usize,
+        text: String,
+    },
+    UnassignLetter {
+        letter: char,
+        target: noot_doc::ParamRef,
+    },
+    NameLetter {
+        letter: char,
+        name: String,
+    },
+    /// Takes every setting out of a letter, and its name.
+    ClearLetter(char),
+    /// Puts an owner at another place in the order of a letter: 0 is the highest.
+    OrderLetter {
+        letter: char,
+        owner: Id,
+        to: usize,
+    },
+    /// Moves the settings of a letter by hand, as a cell of its column does.
+    TryLetter {
+        letter: char,
+        value: u8,
+    },
+    /// A knob that is turned while the song editor records becomes an automation track, or not.
+    SetKnobsToTracks(bool),
     /// Tags a setting for the controller editor, or takes the tag off.
     TagParam {
         module: Id,
@@ -2376,7 +2425,7 @@ impl App {
             Tab::Song if self.view.launcher => vec![Context::Launcher, Context::Anywhere],
             Tab::Song => vec![Context::Song, Context::Anywhere],
             Tab::Controllers => vec![Context::Controllers, Context::Anywhere],
-            Tab::Settings => vec![Context::Anywhere],
+            Tab::Letters | Tab::Settings => vec![Context::Anywhere],
         };
         here.into_iter().flat_map(|context| COMMANDS.iter().filter(move |c| c.context == context))
     }
@@ -2649,7 +2698,7 @@ impl App {
                         self.send_to_midi();
                         self.find_setups();
                     }
-                    Tab::Modules | Tab::Controllers => {}
+                    Tab::Modules | Tab::Controllers | Tab::Letters => {}
                 }
             }
             SetDark(dark) => {
@@ -2964,6 +3013,7 @@ impl App {
                 if let Err(other) = self.song_action(other)
                     && let Err(other) = self.launch_action(other)
                     && let Err(other) = self.automation_action(other)
+                    && let Err(other) = self.letter_action(other)
                     && let Err(other) = self.split_action(other)
                     && let Err(other) = self.cue_action(other)
                     && let Err(other) = self.chord_action(other)
@@ -3144,11 +3194,11 @@ impl App {
             let part = self.doc.part_of(shown.module);
             self.show_pattern(part.and_then(|part| self.doc.looped(part).or(self.doc.first_pattern(part))));
         }
-        if let Some((rows, tracks, columns)) = self.pattern().map(|p| (p.rows, p.tracks.len(), p.columns.len())) {
+        if let Some((rows, tracks, columns)) = self.pattern().map(|p| (p.rows, p.tracks.len(), p.value_columns())) {
             let cursor = &mut self.view.cursor;
             let last = (tracks + columns).saturating_sub(1);
             (cursor.row, cursor.track) = (cursor.row.min(rows - 1), cursor.track.min(last));
-            // A parameter column has two places for the cursor: its two digits.
+            // A column of values has two places for the cursor: its two digits.
             if cursor.track >= tracks {
                 cursor.part = cursor.part.clamp(1, 2);
             }
@@ -3382,10 +3432,11 @@ impl App {
     /// track has the setting while the song plays.
     pub fn moved_by(&self, module: Id, param: usize) -> Option<String> {
         let linked = |l: &&Arc<Link>| l.kind == LinkKind::Control && (l.to, l.to_port) == (module, param);
-        let from = |link: &Arc<Link>| Some(self.doc.module(link.from)?.name.as_str());
-        let mut names: Vec<&str> = self.doc.links.iter().filter(linked).filter_map(from).collect();
+        let from = |link: &Arc<Link>| Some(self.doc.module(link.from)?.name.clone());
+        let mut names: Vec<String> = self.doc.links.iter().filter(linked).filter_map(from).collect();
+        names.extend(self.letters_of(module, param).into_iter().map(|letter| format!("the letter {letter}")));
         if self.doc.automation_of(module, param).is_some() {
-            names.push("its automation track in the song");
+            names.push("its automation track in the song".into());
         }
         (!names.is_empty()).then(|| format!("Moved by {}", names.join(" and ")))
     }

@@ -191,6 +191,8 @@ impl Join<'_> {
         }
 
         let (mut tracks, mut columns) = (Vec::new(), Vec::new());
+        // Where two parts have a column of the same letter, the cells of the first count.
+        let mut letters: BTreeMap<char, BTreeMap<u32, u8>> = BTreeMap::new();
         for ((pattern, module), wide) in scaled.iter().zip(self.modules).zip(&self.wide) {
             for n in 0..*wide {
                 let track = pattern.as_ref().and_then(|p| Some((p.tracks.get(n)?, p.rows)));
@@ -199,6 +201,14 @@ impl Join<'_> {
             }
             for (column, of) in pattern.iter().flat_map(|p| p.columns.iter().map(|column| (column, p.rows))) {
                 columns.push(crate::ParamColumn { cells: again(&column.cells, of, rows), ..column.clone() });
+            }
+            for (letter, cells, of) in
+                pattern.iter().flat_map(|p| p.letters.iter().map(|(l, cells)| (l, cells, p.rows)))
+            {
+                let into = letters.entry(*letter).or_default();
+                for (row, cell) in again(cells, of, rows) {
+                    into.entry(row).or_insert(cell);
+                }
             }
         }
         let mut name = names.clone();
@@ -212,8 +222,17 @@ impl Join<'_> {
         // As many effect columns as the part with the most of them.
         let more_effects = scaled.iter().flatten().map(|p| p.more_effects).max().unwrap_or(0);
         self.e.change_pattern(id, |pattern| {
-            *pattern =
-                Pattern { module: into, rows, rows_per_beat, tracks, columns, follow, more_effects, ..pattern.clone() }
+            *pattern = Pattern {
+                module: into,
+                rows,
+                rows_per_beat,
+                tracks,
+                letters,
+                columns,
+                follow,
+                more_effects,
+                ..pattern.clone()
+            }
         })?;
         self.made.push((together, id));
         Ok(id)

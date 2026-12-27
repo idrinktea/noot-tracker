@@ -12,9 +12,9 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 /// The save format this version writes. It goes up only when older versions could not read the result.
-pub const FORMAT: u32 = 46;
+pub const FORMAT: u32 = 47;
 /// The oldest NootTracker that reads `FORMAT`.
-const NEEDS: &str = "0.0.2";
+const NEEDS: &str = "0.0.6";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// `UPGRADES[n]` turns a format n document into a format n + 1 document.
@@ -65,6 +65,7 @@ const UPGRADES: [fn(&mut Value); FORMAT as usize] = [
     a_group_has_an_output,
     the_output_of_a_group_is_a_connector,
     the_timpani_are_a_type_of_tuned_percussion,
+    letters_move_settings_and_a_volume_goes_to_ff,
 ];
 
 fn tempo_was_called_bpm(document: &mut Value) {
@@ -491,6 +492,92 @@ const KETTLEDRUMS: f64 = 6.0;
 /// mallet, the place of the stroke, the ring, what letting go of the key does, and the volume.
 const OF_A_TIMPANI: [u64; 5] = [1, 2, 3, 7, 8];
 
+/// Before format 47 the volume of a cell went from 0 to 127. It goes to 255 now, so each is
+/// made that much greater: 127 becomes 255 and 64 becomes 129. This is for a document and
+/// for a step of the history. The cells of a track are kept by row, and those of a step as
+/// pairs of a row and a cell.
+fn a_volume_goes_to_ff(value: &mut Value) {
+    let object = match value {
+        Value::Array(items) => return items.iter_mut().for_each(a_volume_goes_to_ff),
+        Value::Object(object) => object,
+        _ => return,
+    };
+    let cells: Vec<&mut Value> = match object.get_mut("cells") {
+        Some(Value::Object(by_row)) => by_row.values_mut().collect(),
+        Some(Value::Array(pairs)) => pairs.iter_mut().filter_map(|pair| pair.get_mut(1)).collect(),
+        _ => Vec::new(),
+    };
+    for cell in cells.into_iter().filter_map(Value::as_object_mut) {
+        if let Some(volume) = number(cell, "volume") {
+            cell.insert("volume".into(), ((volume.min(127) * 255 + 63) / 127).into());
+        }
+    }
+    object.values_mut().for_each(a_volume_goes_to_ff);
+}
+
+/// In format 47 a pattern sets the settings of modules from letter columns: a letter of the
+/// project, A to Z, has the settings that it moves, and a pattern has a column of cells for
+/// a letter. Before that a pattern had a parameter column for each setting. Each such
+/// setting gets a letter that moves it across the whole travel of its knob, so that every
+/// cell does what it did, and the column becomes the column of that letter. The settings
+/// get their letters in the order of the patterns, and of the columns in each. A project
+/// with more than 26 such settings keeps the columns of the others. The columns of recorded
+/// moves are for controllers, and stay. The owners of a letter are in the order of the
+/// lanes of the song.
+fn letters_move_settings_and_a_volume_goes_to_ff(document: &mut Value) {
+    a_volume_goes_to_ff(document);
+    let Some(project) = document.as_object_mut() else { return };
+    let ids = |list: &str, key: &str| -> Vec<u64> {
+        let items = project.get(list).and_then(Value::as_array).into_iter().flatten();
+        items.filter_map(|item| item.get(key)?.as_u64()).collect()
+    };
+    let (modules, lanes) = (ids("modules", "id"), ids("lanes", "module"));
+    // The setting of each letter, from A on, and the owners of the patterns with its column.
+    let mut letters: Vec<((u64, u64), Vec<u64>)> = Vec::new();
+    for pattern in project.get_mut("patterns").and_then(Value::as_array_mut).into_iter().flatten() {
+        let Some(pattern) = pattern.as_object_mut() else { continue };
+        let owner = number(pattern, "module");
+        let Some(Value::Array(columns)) = pattern.remove("columns") else { continue };
+        let (mut kept, mut cells) = (Vec::new(), Map::new());
+        for column in columns {
+            let setting = column.as_object().and_then(|c| Some((number(c, "module")?, number(c, "param")?)));
+            let place = setting.filter(|(module, _)| modules.contains(module)).and_then(|setting| {
+                let had = letters.iter().position(|(of, _)| *of == setting);
+                had.or_else(|| {
+                    (letters.len() < 26).then(|| {
+                        letters.push((setting, Vec::new()));
+                        letters.len() - 1
+                    })
+                })
+            });
+            let Some(place) = place else {
+                kept.push(column);
+                continue;
+            };
+            let owners = &mut letters[place].1;
+            if let Some(owner) = owner.filter(|owner| !owners.contains(owner)) {
+                owners.push(owner);
+            }
+            let of_column = column.get("cells").cloned().unwrap_or_else(|| Map::new().into());
+            cells.insert(char::from(b'A' + place as u8).into(), of_column);
+        }
+        pattern.insert("columns".into(), kept.into());
+        if !cells.is_empty() {
+            pattern.insert("letters".into(), cells.into());
+        }
+    }
+    let mut all = Map::new();
+    for (place, ((module, param), mut owners)) in letters.into_iter().enumerate() {
+        owners.sort_by_key(|owner| lanes.iter().position(|lane| lane == owner).unwrap_or(usize::MAX));
+        let how = serde_json::json!({ "Range": { "min": 0.0, "max": 1.0, "curve": "Linear", "inverse": false } });
+        let moves = serde_json::json!([{ "target": { "module": module, "param": param }, "how": how }]);
+        all.insert(char::from(b'A' + place as u8).into(), serde_json::json!({ "moves": moves, "order": owners }));
+    }
+    if !all.is_empty() {
+        project.insert("letters".into(), all.into());
+    }
+}
+
 /// The ids of the Timpani modules of a project from before format 46.
 #[derive(Default)]
 struct Timpani(Vec<u64>);
@@ -832,8 +919,8 @@ pub fn snapshots(path: &Path) -> Vec<StoredSnapshot> {
 /// from an older format says of a module that has changed since: a Random modulator or the
 /// cycle of an LFO from before format 24, a reverb from before format 25, a drum synth from
 /// before format 31, whose part a module plays from before format 36, and the names of two
-/// kinds of module from before format 40, and a Timpani module from before format 46. Those
-/// are brought up to date. A history that cannot be read is an empty one: it never stops a
+/// kinds of module from before format 40, a Timpani module from before format 46, and the
+/// volume of a cell from before format 47. Those are brought up to date. A history that cannot be read is an empty one: it never stops a
 /// project opening.
 pub fn history(path: &Path) -> Vec<String> {
     let read = || -> rusqlite::Result<(Vec<String>, u32, String)> {
@@ -869,6 +956,9 @@ pub fn history(path: &Path) -> Vec<String> {
             two_modules_have_other_names(&mut step);
             a_singer_takes_breaths(&mut step);
             timpani.bring_up_to_date(&mut step);
+            if format < 47 {
+                a_volume_goes_to_ff(&mut step);
+            }
             step.to_string()
         }
         None => text,

@@ -17,7 +17,7 @@ static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 /// A click at a level of so many hundredths, to tell the patterns apart.
 fn at(level: u8) -> Cell {
-    Cell { volume: Some((level as u32 * 128 / 100) as u8), ..note(60) }
+    Cell { volume: Some((level as u32 * 255 / 100) as u8), ..note(60) }
 }
 
 /// The clicks in a sound, as (beat, level to the nearest five hundredths).

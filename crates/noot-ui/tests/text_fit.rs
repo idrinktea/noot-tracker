@@ -130,7 +130,12 @@ fn long_names_are_cut_off_before_what_is_beside_them_in_the_pattern_and_song_edi
     let synth = display.add("noot.synth", [300.0, 200.0]);
     let lfo = display.add("noot.lfo", [600.0, 200.0]);
     display.run(Action::AddPattern(synth));
-    display.run(Action::AddParamColumn { module: synth, param: 5 });
+    display.run(Action::AssignLetter {
+        letter: 'A',
+        target: noot_doc::ParamRef { module: synth, param: 5 },
+        alone: false,
+    });
+    display.run(Action::LetterColumn('A'));
     long_names(&mut display);
     // A variation says in its panel which pattern it follows.
     display.run(Action::AddVariationHere);

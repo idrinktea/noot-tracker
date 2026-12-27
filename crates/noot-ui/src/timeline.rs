@@ -122,7 +122,7 @@ pub(crate) fn draw_picture(
             painter.hline(area.x_range(), base, Stroke::new(1.0, ink.gamma_multiply(0.5)));
             for note in &picture.notes {
                 // Taller for a louder note.
-                let tall = most * (0.35 + 0.65 * note.volume as f32 / 127.0);
+                let tall = most * (0.35 + 0.65 * note.volume as f32 / noot_doc::FULL_VOLUME as f32);
                 let tick = Rect::from_x_y_ranges(x(note.start)..=x(note.start) + 1.8, base - tall..=base);
                 painter.rect_filled(tick, 0.9, ink);
             }
@@ -349,6 +349,17 @@ pub fn tools(ui: &Ui, app: &mut App, theme: &Theme, tools: Rect, state: &mut Sta
     let centre = tools.center().y;
     let x = crate::heading(ui, theme, tools, "Song editor") + 18.0;
     let mut x = crate::launcher::switch(ui, app, theme, pos2(x, centre)) + 16.0;
+    // In both views: whether a knob that is turned while record is on becomes an automation track.
+    let on = app.doc().knobs_to_tracks;
+    let label = "Knobs to automation tracks";
+    let rect = Rect::from_min_size(pos2(x, centre - 12.0), vec2(theme::width(painter, label, STRONG) + 22.0, 24.0));
+    let button = theme::button(ui, Id::unique("knobs to tracks"), rect, label, on, theme);
+    let tip = "Off: a knob that you turn while this records is not kept. On: it becomes an automation track of \
+               the song. That track then has its setting for the whole song, and no letter moves it there";
+    if button.on_hover_text(tip).clicked() {
+        app.run(Action::SetKnobsToTracks(!on));
+    }
+    x = rect.right() + 16.0;
     if app.view.launcher {
         return crate::launcher::tools(ui, app, theme, tools.with_min_x(x));
     }
@@ -971,8 +982,21 @@ fn automation_row(
     );
     let name = app.setting_name(track.module, track.line.param);
     let at = pos2(head.left() + 38.0, head.center().y);
-    let room = head.right() - 34.0 - at.x;
+    // The letters that the track takes its setting from while the song plays.
+    let letters = app.letters_of(track.module, track.line.param);
+    let marks = letters.len().min(3) as f32 * 12.0;
+    let room = head.right() - 34.0 - at.x - marks;
     theme::text_within(&painter, at, Align2::LEFT_CENTER, &name, BODY, theme.control, room, 1);
+    if !letters.is_empty() {
+        let from = pos2(head.right() - 30.0 - marks, head.center().y - 5.5);
+        crate::graph::letter_marks(&painter, app, theme, from, track.module, track.line.param);
+        let over = Rect::from_min_size(from, vec2(marks, 11.0)).expand(3.0);
+        let names: Vec<String> = letters.iter().map(char::to_string).collect();
+        let (of, does) = if names.len() == 1 { ("letter", "does") } else { ("letters", "do") };
+        let says =
+            format!("While the song plays, this track has {name}. The {of} {} {does} not move it.", names.join(", "));
+        ui.interact(over, Id::unique(("automation letters", track.id)), Sense::hover()).on_hover_text(says);
+    }
     let delete = Rect::from_center_size(pos2(head.right() - 18.0, head.center().y), vec2(18.0, 17.0));
     let button = theme::button(ui, Id::unique(("delete automation", track.id)), delete, "x", false, theme);
     if button.on_hover_text("Delete this automation track").clicked() {

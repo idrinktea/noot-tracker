@@ -334,10 +334,12 @@ fn a_link_from_a_modulator_moves_its_setting_at_once_however_it_is_made_and_what
 
     let (mut studio, bass) = kit();
     studio.run(Action::OpenPattern(bass));
-    studio.run(Action::AddParamColumn { module: bass, param: cutoff });
+    let target = noot_doc::ParamRef { module: bass, param: cutoff };
+    studio.run(Action::AssignLetter { letter: 'A', target, alone: false });
+    studio.run(Action::LetterColumn('A'));
     studio.keys(&["Space"]);
     studio.run(Action::AddLfoFor { module: bass, param: cutoff });
-    moves(&mut studio, bass, "with a column for the same setting in a pattern that plays");
+    moves(&mut studio, bass, "with a letter column for the same setting in a pattern that plays");
 }
 
 // ---- Linking made easy to find

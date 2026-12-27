@@ -382,6 +382,14 @@ pub fn well(painter: &Painter, rect: Rect, radius: f32, fill: Color32, theme: &T
     painter.hline(rect.x_range().shrink(radius), rect.bottom() + 0.5, Stroke::new(1.0, theme.hi));
 }
 
+/// The mark of a letter: the letter in a small square. Dim for a letter whose cells do
+/// nothing now.
+pub fn letter_badge(painter: &Painter, theme: &Theme, rect: Rect, letter: char, dim: bool) {
+    let fill = if dim { mix(theme.control, 0.4, theme.m[3]) } else { theme.control };
+    painter.rect_filled(rect, 4.0, fill);
+    text(painter, rect.center(), Align2::CENTER_CENTER, &letter.to_string(), STRONG.size(11.0), Color32::WHITE);
+}
+
 /// How wide a line of text is.
 pub fn width(painter: &Painter, line: &str, kind: Type) -> f32 {
     lay_out(painter, line, kind, Color32::TRANSPARENT).size().x

@@ -3,8 +3,8 @@
 use crate::{Action, App, Selected, from_knob, show_value, to_knob};
 use noot_core::Tick;
 use noot_doc::{
-    Cell, Condition, ControllerKind, Effect, Id, KNOB_TOP, Line, MORE_EFFECTS, MOST_SWING, Note, PAN_RIGHT,
-    ParamColumn, Pattern, Plays, Track,
+    Cell, Condition, ControllerKind, Effect, FULL_VOLUME, Id, KNOB_TOP, Line, MORE_EFFECTS, MOST_SWING, Note,
+    PAN_RIGHT, ParamColumn, Pattern, Plays, Track,
 };
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
@@ -16,9 +16,10 @@ use std::sync::Arc;
 /// (6 to 15). The effect columns after the first have the parts from `MORE_PARTS` on, three
 /// each, though they stand straight after the first effect column.
 ///
-/// The parameter columns of a pattern come after its tracks and are counted on from them:
-/// in a pattern of four tracks, `track` 4 is the first parameter column. A parameter column
-/// has two places for the cursor, its two digits, which are parts 1 and 2 as those of the
+/// The columns of values of a pattern come after its tracks and are counted on from them:
+/// its letter columns in the order of the alphabet, and then its parameter columns. In a
+/// pattern of four tracks, `track` 4 is the first column of values. A column of values has
+/// two places for the cursor, its two digits, which are parts 1 and 2 as those of the
 /// volume are.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Cursor {
@@ -92,7 +93,7 @@ impl App {
     pub fn selection(&self) -> Option<Block> {
         // With neither a track nor a column there is nothing to select: the moves of a view
         // whose controllers have all gone are like that.
-        self.pattern().filter(|pattern| pattern.tracks.len() + pattern.columns.len() > 0)?;
+        self.pattern().filter(|pattern| pattern.tracks.len() + pattern.value_columns() > 0)?;
         let (row, track) = self.view.anchor?;
         let cursor = self.view.cursor;
         Some(Block {
@@ -131,12 +132,26 @@ impl App {
         (0..6).chain(more).chain((6..MORE_PARTS).filter(|part| column_of(*part).is_some_and(|c| columns[c]))).collect()
     }
 
-    /// The parameter column the cursor is in, counted from the first of them.
+    /// The column of values the cursor is in, counted from the first after the tracks: the
+    /// letter columns come first, and then the parameter columns.
     pub fn column_at_cursor(&self) -> Option<usize> {
         let pattern = self.pattern()?;
         let column = self.view.cursor.track.checked_sub(pattern.tracks.len())?;
         // The moves of a view whose controllers have all gone have no column at all.
-        (column < pattern.columns.len()).then_some(column)
+        (column < pattern.value_columns()).then_some(column)
+    }
+
+    /// The letter of the column the cursor is in.
+    pub fn letter_at_cursor(&self) -> Option<char> {
+        self.pattern()?.letter_at(self.column_at_cursor()?)
+    }
+
+    /// What a column of values is called in the status line: "the letter A", or "Filter cutoff".
+    fn value_column_name(&self, pattern: &Pattern, column: usize) -> String {
+        match pattern.letter_at(column) {
+            Some(letter) => format!("the letter {letter}"),
+            None => self.column_name(&pattern.columns[column - pattern.letters.len()]),
+        }
     }
 
     /// The pattern in the editor is a modulator's: it has lines to draw in place of cells. The
@@ -209,12 +224,12 @@ impl App {
         let for_cells = matches!(
             action,
             EnterNote(_) | NoteOff | NoteCut | Type(_) | Clear | Cut | Paste | PasteMix | Transpose(_) | Interpolate
-        ) || matches!(action, Stretch | Squash | Humanise | AddParamColumn { .. });
+        ) || matches!(action, Stretch | Squash | Humanise);
         if for_cells && self.draws_lines() {
             self.status = "The pattern of a modulator has lines to draw, and no cells".into();
             return;
         }
-        if for_cells && self.view.as_heard && !matches!(action, AddParamColumn { .. }) {
+        if for_cells && self.view.as_heard {
             self.status = AS_HEARD.into();
             return;
         }
@@ -265,6 +280,26 @@ impl App {
             }
             TurnCell { cursor, value, done } => {
                 let Some(pattern) = self.pattern().cloned() else { return };
+                // A cell of a column of values that has a value.
+                let column = cursor.track.checked_sub(pattern.tracks.len());
+                let has = |column: &usize| pattern.value_cells(*column).is_some_and(|c| c.contains_key(&cursor.row));
+                if let Some(column) = column.filter(has) {
+                    self.drag("Drag a number".into(), done, |e| {
+                        e.change_pattern(pattern.id, |p| {
+                            if let Some(cells) = p.value_cells_mut(column) {
+                                cells.insert(cursor.row, value);
+                            }
+                        })
+                    });
+                    if let Some(letter) = pattern.letter_at(column) {
+                        let does = self.letter_does(letter, value);
+                        self.status = match does.is_empty() {
+                            true => format!("{letter} is {value:02X}. It moves nothing yet"),
+                            false => format!("{letter} is {value:02X}: {does}"),
+                        };
+                    }
+                    return;
+                }
                 let cell = pattern.tracks.get(cursor.track).and_then(|track| track.cells.get(&cursor.row));
                 let Some(mut cell) = cell.copied() else { return };
                 match effect_place(cursor.part) {
@@ -272,7 +307,7 @@ impl App {
                         Some(effect) => *cell.effect_in(column) = Some(Effect { value, ..effect }),
                         None => return,
                     },
-                    None => cell.volume = Some(value.min(0x7f)),
+                    None => cell.volume = Some(value),
                 }
                 let written = vec![(cursor.row, cell)];
                 self.drag("Drag a number".into(), done, |e| e.set_cells(pattern.id, cursor.track, written));
@@ -372,7 +407,6 @@ impl App {
                     self.view.cursor = Cursor { row: self.view.cursor.row, track: had, part: 0 };
                 }
             }
-            AddParamColumn { module, param } => self.add_column(module, param),
             AddLine(param) => self.add_line(param),
             RemoveLine(param) => {
                 let Some(pattern) = self.pattern().filter(|p| p.lines.iter().any(|l| l.param == param)) else { return };
@@ -403,12 +437,12 @@ impl App {
                 let Some(pattern) = self.pattern() else { return };
                 let (last_row, note_tracks) = (pattern.rows - 1, pattern.tracks.len());
                 // The moves of a view whose controllers have all gone leave nowhere to be.
-                let Some(last_lane) = (note_tracks + pattern.columns.len()).checked_sub(1) else { return };
+                let Some(last_lane) = (note_tracks + pattern.value_columns()).checked_sub(1) else { return };
                 let cursor = self.view.cursor;
                 self.view.anchor = if select { self.view.anchor.or(Some((cursor.row, cursor.track))) } else { None };
                 let row = (cursor.row as i64 + rows as i64).clamp(0, last_row as i64) as u32;
                 // Left and right walk through every part in view of every track in turn, and
-                // then through the two digits of every parameter column.
+                // then through the two digits of every column of values.
                 let in_view = self.parts_in_view();
                 let of_tracks = (0..note_tracks).flat_map(|track| in_view.iter().map(move |part| (track, *part)));
                 let places: Vec<(usize, usize)> =
@@ -435,7 +469,7 @@ impl App {
             }
             SelectAll => {
                 let Some(pattern) = self.pattern() else { return };
-                let (rows, lanes) = (pattern.rows, pattern.tracks.len() + pattern.columns.len());
+                let (rows, lanes) = (pattern.rows, pattern.tracks.len() + pattern.value_columns());
                 let Some(last_lane) = lanes.checked_sub(1) else { return };
                 self.view.anchor = Some((0, 0));
                 self.view.cursor = Cursor { row: rows - 1, track: last_lane, part: 0 };
@@ -541,24 +575,6 @@ impl App {
         }
     }
 
-    /// A parameter column for a setting of a module, after the ones the pattern has, with the
-    /// cursor in it. A setting has one column at the most.
-    fn add_column(&mut self, module: Id, param: usize) {
-        let Some(pattern) = self.pattern().cloned() else { return };
-        let column = ParamColumn { module, param, cells: BTreeMap::new() };
-        if self.column_param(&column).is_none() {
-            return;
-        }
-        let name = self.column_name(&column);
-        let had = pattern.columns.iter().position(|c| (c.module, c.param) == (module, param));
-        match had {
-            Some(_) => self.status = format!("{name} has a column already"),
-            None => self.shape(&format!("Add a column for {name}"), |p| p.columns.push(column)),
-        }
-        let track = pattern.tracks.len() + had.unwrap_or(pattern.columns.len());
-        (self.view.cursor, self.view.anchor) = (Cursor { track, part: 1, ..self.view.cursor }, None);
-    }
-
     /// A line for a setting of the module that plays the pattern in the editor. It starts
     /// level, at where the knob of the setting is.
     fn add_line(&mut self, param: usize) {
@@ -610,29 +626,47 @@ impl App {
         }
     }
 
-    /// A digit of a cell of a parameter column. The two digits say where the knob goes: 00 is
-    /// the bottom of its travel and FF the top.
+    /// A digit of a cell of a column of values: a letter column, or a parameter column. The
+    /// two digits go from 00 to FF.
     fn type_into_column(&mut self, column: usize, typed: char) {
         let Some(pattern) = self.pattern().cloned() else { return };
+        let letter = pattern.letter_at(column);
         let Some(digit) = typed.to_digit(16).map(|d| d as u8) else {
-            self.status = "A parameter column takes two digits: 00 is the bottom of the knob and FF the top".into();
+            self.status = match letter {
+                Some(_) => "A letter column takes two digits, from 00 to FF".into(),
+                None => "A parameter column takes two digits: 00 is the bottom of the knob and FF the top".into(),
+            };
             return;
         };
         let Cursor { row, part, .. } = self.view.cursor;
-        let (about, name) = (self.column_param(&pattern.columns[column]), self.column_name(&pattern.columns[column]));
-        let old = pattern.columns[column].cells.get(&row).copied().unwrap_or(0);
+        let name = self.value_column_name(&pattern, column);
+        let old = pattern.value_cells(column).and_then(|cells| cells.get(&row)).copied().unwrap_or(0);
         // The first digit is the sixteens, the second the ones.
         let knob = if part == 1 { digit << 4 | old & 0x0f } else { old & 0xf0 | digit };
         let write = |p: &mut Pattern| {
-            p.columns[column].cells.insert(row, knob);
+            if let Some(cells) = p.value_cells_mut(column) {
+                cells.insert(row, knob);
+            }
         };
         if !self.edit(&format!("Enter {name}"), |e| e.change_pattern(pattern.id, write)) {
             return;
         }
-        // In the unit of the setting, which the two digits do not show.
-        if let Some(about) = about {
-            let value = show_value(about, from_knob(about, knob as f32 / KNOB_TOP as f32));
-            self.status = format!("{name} goes to {value} on row {row}");
+        // In the units of the settings, which the two digits do not show.
+        match letter {
+            Some(letter) => {
+                let does = self.letter_does(letter, knob);
+                self.status = match does.is_empty() {
+                    true => format!("{letter} is {knob:02X}. It moves nothing yet"),
+                    false => format!("{letter} is {knob:02X}: {does}"),
+                };
+            }
+            None => {
+                let of = &pattern.columns[column - pattern.letters.len()];
+                if let Some(about) = self.column_param(of) {
+                    let value = show_value(about, from_knob(about, knob as f32 / KNOB_TOP as f32));
+                    self.status = format!("{name} goes to {value} on row {row}");
+                }
+            }
         }
         self.view.anchor = None;
         self.view.cursor.part = if part == 1 { 2 } else { 1 };
@@ -669,14 +703,14 @@ impl App {
         }
         let last = matches!(part, 2 | 7 | 9 | 11 | 13 | 15);
         let typed_in = match (part, digit) {
-            (1 | 2, Some(d)) if with_digit(0, d, part == 1) <= 0x7f => {
+            (1 | 2, Some(d)) => {
                 self.write("Enter volume", last, |cell| {
-                    cell.volume = Some(with_digit(cell.volume.unwrap_or(0), d, part == 1).min(0x7f))
+                    cell.volume = Some(with_digit(cell.volume.unwrap_or(0), d, part == 1))
                 });
                 true
             }
             (1 | 2, _) => {
-                self.status = "The volume goes from 00 to 7F".into();
+                self.status = "The volume goes from 00 to FF".into();
                 false
             }
             (6 | 7, Some(d)) if with_digit(0, d, part == 6) <= PAN_RIGHT => {
@@ -842,7 +876,7 @@ impl App {
     fn block(&self) -> Option<Block> {
         let pattern = self.pattern()?;
         let cursor = self.view.cursor;
-        if cursor.track >= pattern.tracks.len() + pattern.columns.len() {
+        if cursor.track >= pattern.tracks.len() + pattern.value_columns() {
             return None;
         }
         Some(self.selection().unwrap_or(Block { rows: cursor.row..=cursor.row, tracks: cursor.track..=cursor.track }))
@@ -854,8 +888,9 @@ impl App {
         let lane = |track: usize| match pattern.tracks.get(track) {
             Some(track) => Lane::Notes(track.cells.range(block.rows.clone()).map(|(row, c)| (row - top, *c)).collect()),
             None => {
-                let cells = &pattern.columns[track - note_tracks].cells;
-                Lane::Knobs(cells.range(block.rows.clone()).map(|(row, knob)| (row - top, *knob)).collect())
+                let cells = pattern.value_cells(track - note_tracks).into_iter().flatten();
+                let cells = cells.filter(|(row, _)| block.rows.contains(row));
+                Lane::Knobs(cells.map(|(row, knob)| (row - top, *knob)).collect())
             }
         };
         let lanes = block.tracks.clone().map(lane).collect();
@@ -873,7 +908,9 @@ impl App {
             lanes.clone().filter(|t| *t < note_tracks).try_for_each(|track| e.set_cells(id, track, empty.clone()))?;
             e.change_pattern(id, |p| {
                 for column in lanes.filter(|t| *t >= note_tracks) {
-                    p.columns[column - note_tracks].cells.retain(|row, _| !block.rows.contains(row));
+                    if let Some(cells) = p.value_cells_mut(column - note_tracks) {
+                        cells.retain(|row, _| !block.rows.contains(row));
+                    }
                 }
             })
         });
@@ -890,11 +927,11 @@ impl App {
         let rows = cursor.row..(cursor.row + clip.rows).min(pattern.rows);
         let note_tracks = pattern.tracks.len();
         let mut notes: Vec<(usize, Vec<(u32, Cell)>)> = Vec::new();
-        // What goes into the cells of parameter columns, as (column, row, value): no value
+        // What goes into the cells of columns of values, as (column, row, value): no value
         // takes the cell away.
         let mut knobs: Vec<(usize, u32, Option<u8>)> = Vec::new();
         let mut left_out = 0;
-        for (track, copied) in (cursor.track..note_tracks + pattern.columns.len()).zip(&clip.lanes) {
+        for (track, copied) in (cursor.track..note_tracks + pattern.value_columns()).zip(&clip.lanes) {
             match copied {
                 Lane::Notes(copied) if track < note_tracks => {
                     let cell = |row: u32| {
@@ -906,11 +943,12 @@ impl App {
                 }
                 Lane::Knobs(copied) if track >= note_tracks => {
                     let knob = |row: u32| copied.iter().find(|(at, _)| at + cursor.row == row).map(|c| c.1);
-                    let free = |row: &u32| !pattern.columns[track - note_tracks].cells.contains_key(row);
+                    let free =
+                        |row: &u32| pattern.value_cells(track - note_tracks).is_none_or(|c| !c.contains_key(row));
                     let rows = rows.clone().filter(|row| !mix || (free(row) && knob(*row).is_some()));
                     knobs.extend(rows.map(|row| (track - note_tracks, row, knob(row))));
                 }
-                // Notes do not go into a parameter column, nor the other way round.
+                // Notes do not go into a column of values, nor the other way round.
                 _ => left_out += 1,
             }
         }
@@ -918,17 +956,17 @@ impl App {
             notes.into_iter().try_for_each(|(track, cells)| e.set_cells(pattern.id, track, cells))?;
             e.change_pattern(pattern.id, |p| {
                 for (column, row, knob) in knobs {
+                    let Some(cells) = p.value_cells_mut(column) else { continue };
                     match knob {
-                        Some(knob) => drop(p.columns[column].cells.insert(row, knob)),
-                        None => drop(p.columns[column].cells.remove(&row)),
+                        Some(knob) => drop(cells.insert(row, knob)),
+                        None => drop(cells.remove(&row)),
                     }
                 }
             })
         });
         if pasted && left_out > 0 {
-            self.status = format!(
-                "{left_out} of what was copied was left out: notes go into tracks, values into parameter columns"
-            );
+            self.status =
+                format!("{left_out} of what was copied was left out: notes go into tracks, values into letter columns");
         }
     }
 
@@ -939,7 +977,7 @@ impl App {
         self.edit(label, |e| writes.into_iter().try_for_each(|(track, cells)| e.set_cells(id, track, cells)))
     }
 
-    /// The tracks of the selection, or of the cursor: the parameter columns are left out.
+    /// The tracks of the selection, or of the cursor: the columns of values are left out.
     fn note_block(&self) -> Option<Block> {
         let (block, last) = (self.block()?, self.pattern()?.tracks.len().checked_sub(1)?);
         (*block.tracks.start() <= last)
@@ -967,12 +1005,12 @@ impl App {
     }
 
     /// Fills the rows between the first and the last of the selection, in each selected
-    /// parameter column that has a value on both.
+    /// column of values that has a value on both.
     fn interpolate_columns(&mut self, block: &Block, pattern: &Pattern) {
         let (first, last, note_tracks) = (*block.rows.start(), *block.rows.end(), pattern.tracks.len());
         let mut filled: Vec<(usize, u8, u8)> = Vec::new();
         for column in block.tracks.clone().filter_map(|track| track.checked_sub(note_tracks)) {
-            let cells = &pattern.columns[column].cells;
+            let Some(cells) = pattern.value_cells(column) else { continue };
             if let (Some(from), Some(to)) = (cells.get(&first), cells.get(&last)) {
                 filled.push((column, *from, *to));
             }
@@ -987,13 +1025,16 @@ impl App {
         };
         let write = |p: &mut Pattern| {
             for &(column, from, to) in &filled {
-                p.columns[column].cells.extend((first + 1..last).map(|row| (row, between(from, to, row))));
+                if let Some(cells) = p.value_cells_mut(column) {
+                    cells.extend((first + 1..last).map(|row| (row, between(from, to, row))));
+                }
             }
         };
-        if self.edit("Fill parameter values", |e| e.change_pattern(pattern.id, write))
+        if self.edit("Fill values", |e| e.change_pattern(pattern.id, write))
             && let [(column, from, to)] = filled[..]
         {
-            let name = self.column_name(&pattern.columns[column]);
+            let name = self.value_column_name(pattern, column);
+            let name = name.strip_prefix("the letter ").unwrap_or(&name);
             self.status = format!("{name} filled from {from:02X} to {to:02X} over {} rows", last - first + 1);
         }
     }
@@ -1005,7 +1046,7 @@ impl App {
             self.status = "To fill a column, select more than two rows with the cursor in the column to fill".into();
             return;
         }
-        // With the cursor in a parameter column, it is the parameter columns that are filled.
+        // With the cursor in a column of values, it is the columns of values that are filled.
         if self.column_at_cursor().is_some() {
             return self.interpolate_columns(&block, &pattern);
         }
@@ -1074,13 +1115,30 @@ impl App {
     /// their order. What would go past the end of the pattern, or onto a row that is taken,
     /// is lost.
     fn change_speed(&mut self, stretch: bool) {
-        let (Some(block), Some(pattern)) = (self.note_block(), self.pattern().cloned()) else { return };
+        let (Some(block), Some(pattern)) = (self.block(), self.pattern().cloned()) else { return };
         let (top, length) = (*block.rows.start(), block.rows.end() - block.rows.start() + 1);
         let new_length = if stretch { (length * 2).min(pattern.rows - top) } else { length.div_ceil(2) };
+        let end = top + length.max(new_length);
+        let to = |row: u32| top + if stretch { (row - top) * 2 } else { (row - top) / 2 };
         let mut lost = 0;
+        // The columns of values in the selection: their cells move as the cells of tracks do.
+        let mut values: Vec<(usize, BTreeMap<u32, u8>)> = Vec::new();
+        for column in block.tracks.clone().filter_map(|track| track.checked_sub(pattern.tracks.len())) {
+            let Some(old) = pattern.value_cells(column) else { continue };
+            let mut cells: BTreeMap<u32, u8> = old.clone();
+            cells.retain(|row, _| !block.rows.contains(row));
+            let (even, odd): (Vec<_>, Vec<_>) =
+                old.range(block.rows.clone()).partition(|(row, _)| stretch || (*row - top).is_multiple_of(2));
+            for (row, value) in even.into_iter().chain(odd) {
+                match to(*row) < end && !cells.contains_key(&to(*row)) {
+                    true => drop(cells.insert(to(*row), *value)),
+                    false => lost += 1,
+                }
+            }
+            values.push((column, cells));
+        }
         let mut writes = Vec::new();
-        for track in block.tracks.clone() {
-            let end = top + length.max(new_length);
+        for track in self.note_block().into_iter().flat_map(|notes| notes.tracks) {
             let mut cells: BTreeMap<u32, Cell> = (top..end).map(|row| (row, Cell::default())).collect();
             // The rows under the selection keep what is on them: those rows are taken.
             cells.extend(pattern.tracks[track].cells.range(top + length..end).map(|(row, cell)| (*row, *cell)));
@@ -1088,15 +1146,28 @@ impl App {
             // When squashing, a cell that lands exactly on a row comes before one that does not.
             let (even, odd): (Vec<_>, Vec<_>) = old.partition(|(row, _)| stretch || (*row - top).is_multiple_of(2));
             for (row, cell) in even.into_iter().chain(odd) {
-                let to = top + if stretch { (row - top) * 2 } else { (row - top) / 2 };
-                match cells.get_mut(&to).filter(|taken| taken.is_empty()) {
+                match cells.get_mut(&to(*row)).filter(|taken| taken.is_empty()) {
                     Some(free) => *free = *cell,
                     None => lost += 1,
                 }
             }
-            writes.push((track, cells.into_iter().collect()));
+            writes.push((track, cells.into_iter().collect::<Vec<(u32, Cell)>>()));
         }
-        if self.rewrite(if stretch { "Stretch cells" } else { "Squash cells" }, writes) {
+        let id = pattern.id;
+        let changed = self.edit(if stretch { "Stretch cells" } else { "Squash cells" }, |e| {
+            writes.into_iter().try_for_each(|(track, cells)| e.set_cells(id, track, cells))?;
+            if values.is_empty() {
+                return Ok(());
+            }
+            e.change_pattern(id, |p| {
+                for (column, cells) in values {
+                    if let Some(of) = p.value_cells_mut(column) {
+                        *of = cells;
+                    }
+                }
+            })
+        });
+        if changed {
             // What was selected is still selected, at its new length.
             self.view.anchor = Some((top, *block.tracks.start()));
             self.view.cursor =
@@ -1124,9 +1195,9 @@ impl App {
                 .range(block.rows.clone())
                 .filter(|(_, cell)| matches!(cell.note, Note::On(_)));
             let changed = notes.map(|(row, cell)| {
-                let volume = cell.volume.unwrap_or(0x7f) as i32 + chance(20) as i32 - 10;
+                let volume = cell.volume.unwrap_or(FULL_VOLUME) as i32 + chance(40) as i32 - 20;
                 let late = cell.delay.unwrap_or(0) as u32 + chance(25);
-                (*row, Cell { volume: Some(volume.clamp(1, 0x7f) as u8), delay: Some(late.min(255) as u8), ..*cell })
+                (*row, Cell { volume: Some(volume.clamp(1, 0xff) as u8), delay: Some(late.min(255) as u8), ..*cell })
             });
             writes.push((track, changed.collect()));
         }
