@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="pat.css"><link rel="stylesheet" href="let.css"><script src="ui.js"></script><script src="pat.js"></script><script src="let.js"></script>
+<style>
+.ltab{grid-template-columns:minmax(190px,1.3fr) 92px 92px 176px 66px minmax(150px,1fr) 26px}
+.fx{justify-content:flex-end}
+</style></head><body><script>
+// ---- the 26 letters ----
+const row=(l,on)=>{const d=LET[l];
+  if(!d)return `<div class="lrow fr">${ltr(l,'free')}<span>free</span></div>`;
+  return `<div class="lrow ${on?'on':''}">${ltr(l)}<span>${d.n||`<span class="dim">${d.w}</span>`}</span><small>${d.n?d.w+' - ':''}${d.p}</small></div>`};
+const list=`<div class="side" style="width:340px"><div class="shead"><h4>Letters</h4><span class="grow"></span><span class="dim">5 of 26 in use</span></div>
+ <div class="sbody" style="gap:1px;padding:8px">${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(l=>row(l,l==='B')).join('')}</div></div>`;
+
+// ---- the letter B ----
+const at=0x80/255,log=x=>x*(2-x),exp=x=>x*x;
+const H=t=>`<span class="h">${t}</span>`;
+const set=(m,c,s)=>`<span class="c">${chip(m,c)}<b style="font-weight:500">${s}</b></span>`;
+const knobRow=(o)=>`${set(o.m,o.c,o.s)}<span class="c ${o.off?'off':''}">${field(o.min,{w:88,mono:1})}</span><span class="c ${o.off?'off':''}">${field(o.max,{w:88,mono:1})}</span><span class="c ${o.off?'off':''}">${seg(['Linear','Exp','Log','S'],o.curve)}</span><span class="c ${o.off?'off':''}">${sw(o.inv)}</span><span class="c ${o.off?'off':''}">${curveGraph(o.f,at)}<b class="mono">${o.now}</b></span><span class="c"><span class="btn sm sq ghost">${icon('x',11)}</span></span>`;
+const posRow=(o)=>`${set(o.m,o.c,o.s)}<span class="c" style="grid-column:2/6"><span class="dim">${o.kind}: a value chooses a position</span></span><span class="c"><b class="mono">${o.now}</b></span><span class="c"><span class="btn sm sq ghost">${icon('x',11)}</span></span>
+ <div class="wide"><div class="ptab"><span class="cap">Position</span><span class="cap">Values that choose it</span><span class="cap">Default</span>
+  ${o.rows.map(r=>`<span>${r[0]}</span>${r[2]?`<span class="dim" style="padding-left:9px">every other value</span>`:field(r[1],{w:200,mono:1})}<span class="rad ${r[2]?'on':''}"></span>`).join('')}</div></div>`;
+const table=`<div class="ltab">
+ ${H('Setting')}${H('Min, at 00')}${H('Max, at FF')}${H('Curve')}${H('Inverse')}${H('At 80')}${H('')}
+ ${knobRow({m:'Reverb',c:C.teal,s:'mix',min:'0 %',max:'60 %',curve:'Log',inv:false,f:log,now:'45 %',off:1})}
+ <div class="wide" style="padding-top:7px"><div class="row note" style="gap:7px;margin-left:28px">${icon('warn',13)}<span>The song has an automation track for Reverb mix. B does not move it while the song plays.</span><span class="btn sm">Show the track</span></div></div>
+ ${knobRow({m:'Reverb',c:C.teal,s:'size',min:'0.40 s',max:'6.00 s',curve:'Exp',inv:true,f:x=>exp(1-x),now:'0.78 s'})}
+ ${posRow({m:'Reverb',c:C.teal,s:'type',kind:'A list',now:'Spring',rows:[['Room','00'],['Hall','01'],['Plate','02, 12'],['Spring','',1]]})}
+ ${posRow({m:'Loop',c:C.pink,s:'cut/fx',kind:'A button',now:'pressed',rows:[['let go','00'],['pressed','',1]]})}
+</div>`;
+const mid=`<div class="col" style="flex:1;min-width:0;padding:16px;gap:14px;background:var(--well)">
+ <div class="card"><div class="row" style="gap:14px">${ltr('B','big')}<div class="col" style="gap:5px"><span class="cap">Name</span>${field('Space',{w:240})}</div>
+   <div class="col" style="gap:5px;margin-left:18px;flex:1"><span class="cap">Try</span><div class="row" style="gap:12px">${hfader(at,430,LC)}<b class="mono" style="font-size:15px">80</b></div></div>
+   <span class="btn sm">${icon('trash',11)}Clear the letter</span></div>
+  <div class="note" style="margin-top:9px">The slider moves the settings of B now, so that a range can be set by ear. Nothing is saved, and no pattern is changed. The next cell of B takes the settings back.</div></div>
+ <div class="card" style="padding:14px"><div class="row" style="margin-bottom:11px"><b>What B moves</b>${chip('4 settings')}<span class="grow"></span><span class="btn sm">${icon('plus',11)}Setting</span></div>
+  ${table}
+  <div class="note" style="margin-top:10px">A setting also comes here from the menu of its knob in the module editor: right-click the knob and choose "Letter".</div></div>
+</div>`;
+
+// ---- who has it, and where it is ----
+const ord=(n,t,c,x)=>`<div class="ord"><span class="dim">${icon('grip',12)}</span><b>${n}</b>${chip(t,c)}<span class="grow"></span><span class="dim" style="font-size:10.5px">${x}</span></div>`;
+const use=(o,c,p,n)=>`<div class="kv"><span class="row" style="gap:6px">${chip(o,c)}${p}</span><span class="row" style="gap:8px"><span class="dim mono" style="font-size:11px">${n}</span><span class="btn sm">Open</span></span></div>`;
+const right=`<div class="side r" style="width:360px;border-right:0;border-left:1px solid var(--m4)"><div class="sbody" style="gap:14px;padding:14px">
+ <div class="sec"><span class="cap">Who has B</span>
+  <div class="note">Two patterns that play at once can both have a column of B. The highest owner here has the letter. The cells of the others do nothing for that time.</div>
+  ${ord(1,'Drums',C.orange,'2 patterns')}${ord(2,'Bass',C.blue,'1 pattern')}${ord(3,'Pad',C.violet,'1 pattern')}
+  <div class="note">Drag an owner to change the order.</div></div>
+ <div class="sec"><span class="cap">Columns of B</span>
+  ${use('Drums',C.orange,'Beat','14 cells')}${use('Drums',C.orange,'Fill','3 cells')}${use('Bass',C.blue,'Intro','3 cells')}${use('Pad',C.violet,'Verse','2 cells')}</div>
+ <div class="sec"><span class="cap">Now</span>
+  <div class="card" style="padding:10px"><div class="kv"><span class="dim">The song plays</span><span>${chip('Drums',C.orange)} has B</span></div>
+   <div class="kv"><span class="dim">Its last cell</span><b class="mono">40</b></div>
+   <div class="kv"><span class="dim">Reverb mix</span><span class="row" style="gap:4px">${icon('lock',10)}the song has it</span></div></div></div>
+ <div class="sec"><span class="cap">Also moved by</span>
+  <div class="note">Loop cut/fx is in the letter C too. The cell that is played last has it.</div></div>
+</div></div>`;
+app({ws:'pattern',project:'Low Tide',title:'G02',
+ t:{playing:true,pos:'9.3.2',time:'0:17.4',bpm:'124.00',chord:'Am',cpu:14,head:.2,mL:.6,mR:.58,db:'-6.0',mode:'Song'},
+ body:`<div class="wbar"><span class="ttl">Letters</span><span class="dim">A letter moves settings of modules from the rows of a pattern. It is the same letter in every pattern of the project.</span><span class="grow"></span><span class="mono dim">B - Space</span></div>
+ <div class="wbody">${list}${mid}${right}</div>`,
+ help:{ctx:'Letters - B',keys:[['Up, Down','the letter before, the next'],['Drag','the slider tries the letter'],['Del','takes a setting out of the letter']],tip:'00 gives min and FF gives max. With Inverse on it is the other way round.'},
+ status:{msg:'B: the curve of Reverb size is Exp',undo:'Change the curve of B for Reverb size',midiOn:true}
+});
+lettersTab(true);
+</script></body></html>

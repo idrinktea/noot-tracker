@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="mod.css"><link rel="stylesheet" href="pat.css"><link rel="stylesheet" href="let.css"><script src="ui.js"></script><script src="mod.js"></script><script src="pat.js"></script><script src="let.js"></script>
+<style>
+.full{width:1010px;display:flex;flex-direction:column;gap:12px}
+.full .pbody{justify-content:flex-start;gap:14px}
+.full .pcell{width:84px}
+.say{display:grid;grid-template-columns:auto 1fr;gap:9px 10px;align-items:center}
+.say small{display:block;font-size:10.5px;color:var(--ink2);line-height:1.4}
+</style></head><body><script>
+const c=C.blue;
+const P=(label,v,text,o)=>param(label,v,text,Object.assign({size:46,color:c},o||{}));
+const A=' '+ltr('A'),E=' '+ltr('E');
+const panel=`<div class="full">
+ <div class="card" style="padding:10px 14px;border-top:3px solid ${c}"><div class="row">${chip('Bass',c)}<b>Acid synth</b><span class="dim">full view</span><span class="grow"></span><span class="btn sm">Presets</span><span class="btn sm sq ghost">${icon('x',11)}</span></div></div>
+ <div class="row" style="gap:12px;align-items:stretch">
+  ${pcard('Oscillator',`${P('tune',.5,'0 st',{bi:1})}${P('detune'+E,.32,'12 ct')}${P('sub',.4,'-8 dB')}`)}
+  ${pcard('Filter',`${P('cutoff'+A,.36,'320 Hz',{hot:1})}${P('resonance'+A,.58,'55 %')}${P('env mod',.62,'62 %')}${P('decay'+E,.3,'180 ms')}`)}
+  ${pcard('Amp',`${P('accent',.7,'70 %')}${P('drive',.25,'25 %')}${P('volume',.75,'-6 dB')}`)}
+ </div>
+ <div class="card" style="padding:14px;margin-top:316px"><div class="cap" style="margin-bottom:10px">From the knob to a pattern, in two clicks</div>
+  <div class="say">
+   <b class="mono dim">1</b><span><b>Right-click a knob and choose "Letter".</b><small>The letters come as a small grid. A click on a letter gives the setting to that letter, with the full range of the knob. A second click takes it out again. The first free letter is ringed. A click with Shift clears the letter first, so that it moves only this setting.</small></span>
+   <b class="mono dim">2</b><span><b>In the pattern editor, click the letter in the panel.</b><small>The pattern has a column of the letter. Type values from 00 to FF.</small></span>
+   <b class="mono dim">+</b><span><b>The Letters tab is for the fine work.</b><small>Min, max, the curve, inverse, the values of a switch, and who has the letter when two patterns play it.</small></span>
+  </div></div>
+ <div class="card" style="padding:14px"><div class="cap" style="margin-bottom:8px">Seen on the knobs</div>
+  <div class="note">A knob that a letter moves has the letter beside its name: here cutoff and resonance are in A, and detune and decay are in E. Pointing at the knob says what has it now. A hand on the knob has it until the next cell of the letter.</div></div>
+</div>`;
+const menu=`<div class="menu" style="left:742px;top:330px;width:270px">
+  <div class="mi" style="font-weight:500">cutoff<span class="sub mono">320 Hz</span></div><hr>
+  <div class="mi">${icon('tag',13)}Tag for the controller editor</div>
+  <div class="mi">${icon('midi',13)}MIDI learn</div>
+  <div class="mi">${icon('sine',13)}Automation track in the song</div>
+  <div class="mi on">${ltr('A')}Letter<span class="sub row" style="color:#fff;gap:4px">in A${icon('chevR',11)}</span></div><hr>
+  <div class="cap" style="padding:5px 8px 3px">Move cutoff with</div>
+  <div class="mi">${icon('sine',13)}LFO 1<span class="sub">linked</span></div></div>
+ <div class="pop" style="left:1016px;top:414px;width:356px;z-index:41">
+  <div class="cap" style="margin-bottom:8px">Letter for Bass cutoff</div>
+  ${letterGrid({A:'on',B:'has',C:'has',D:'has',E:'has',F:'free pick'})}
+  <div class="col" style="gap:6px;margin-top:10px">
+   <div class="row sm" style="gap:7px">${ltr('A')}<span>Sweep has this setting. A click takes it out.</span></div>
+   <div class="row sm" style="gap:7px">${ltr('E','has')}<span>In use. A click adds this setting to it.</span></div>
+   <div class="row sm" style="gap:7px">${ltr('F','free')}<span>The first free letter.</span></div>
+   <div class="row sm" style="gap:7px;align-items:flex-start;border-top:1px solid var(--line2);padding-top:7px;margin-top:2px">${kbd('Shift')}<span>With Shift, the letter is cleared first. Its other settings and its name go, and it moves only Bass cutoff. Its columns stay.</span></div></div>
+  <div class="note" style="margin-top:9px;border-top:1px solid var(--line2);padding-top:8px">Pointing at a letter says what it moves: "E - Detune: Bass detune, Bass decay".</div></div>
+ ${tooltip(1030,358,'The letter A moves resonance. Bass has A now: its last cell is 40.')}${tooltip(1384,444,'Shift+click: E is cleared. Detune and decay go out of it, and E moves only Bass cutoff.<br>The column of E is in no pattern yet.')}${cursor(1136,462)}`;
+app({ws:'modules',project:'Low Tide',title:'G04',
+ t:{playing:true,pos:'9.3.2',time:'0:17.4',bpm:'124.00',chord:'Am',cpu:14,head:.2,mL:.6,mR:.58,db:'-6.0',mode:'Song'},
+ body:`<div class="wbar"><span class="ttl">Module editor</span>${seg(['Graph','Mixer'],0)}<span class="sep"></span><span class="btn sm">${icon('plus',12)}Add module ${kbd('Tab')}</span><span class="grow"></span><span class="dim">9 modules - 10 links</span></div>
+ <div class="wbody" style="background:var(--well);justify-content:center;padding-top:26px">${panel}</div>`,
+ overlay:menu,
+ help:{ctx:'Bass - cutoff - letter',keys:[['Click','a letter: give it this setting, or take it out'],['Shift+click','a letter: clear it first'],['Esc','close']],tip:'A letter moves settings from the rows of a pattern.'},
+ status:{msg:'Bass cutoff is in the letter A (Sweep)',undo:'Give Bass cutoff to the letter A',midiOn:true}
+});
+lettersTab(false);
+</script></body></html>

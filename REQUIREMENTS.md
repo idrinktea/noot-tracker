@@ -1879,6 +1879,22 @@ What was found in use:
 
 The folder for projects in the settings of the user pointed at a folder of the tests. It is the home folder again.
 
+**Asked for on 2026-12-27: the wording about Windows, and automation from the rows of a pattern**
+
+"Can you remove the parts that say it's never been ran on Windows, as it has now been tested. Next up to consider is automation tracks that can be added to patterns. Please consider deeply all of the ramifications, as there are going to be a lot of corner cases. Basically, I'd like to have tracks assigned project-wide to each letter of the alphabet, and can be added to any pattern, displayed as volume is currently - hex values from 00 to FF. Volume should be a specially assigned to 'V' (non-removably). Each letter can be associated with any number of controllers, the following will be configurable per association: min value, max value, gradient curve, inverse switch (if set, 00 will trigger max) - switches/buttons and anything with nominal values (e.g. reverb type) will be able to assign values individually (with one being the default for values not assigned). There should be a way of assigning ordered priorities per assigned pattern owner, however song-level automation tracks will always take precedence, and if these are currently playing, the track will be greyed out in the interface. There should be a way of switching on recording into song-level automation tracks when recording from the song editor (both timeline and launcher views). Please spend some time considering how all this would work - would we want another editor window for configuring this? Produce a design with mockups. If there any questions, raise an alert."
+
+1. **The program for Windows has been tested on Windows by the user.** The README, the manual and the text in the downloads no longer say that it never ran there.
+2. **Letters.** A design was asked for, not a build. It is in [design/LETTERS.md](design/LETTERS.md), with the mockups G01 to G05. The sections 8, 10 and 11 of this document change when it is built, and not before.
+3. **Four answers of the user, given on the same day:**
+   - With the switch for song-level automation tracks off, a recording keeps nothing of a knob that is turned.
+   - Letters replace the parameter columns of a pattern. An old project is converted when it is opened.
+   - Each letter has its own order of pattern owners.
+   - The volume goes from 00 to FF. It went to 7F, and old patterns are converted.
+4. **Later on the same day, after the first form of the design:** "Can you remove the requirement that 'V' is volume, as it doesn't make sense because volume is per track, but the letters are per-pattern. Keep the change that the maximum volume will be FF, and rename the volume column to 'vol' instead of 'V'. Past that, the defaults on the choices are fine. Can you also add a shift-click option in the assignation in the module editor (mockup G04) that will clear the letter before adding"
+   - **The volume is not a letter.** It stays a column of each track, with the heading "VOL", and it goes to FF. V is a letter like the other 25.
+   - **The choices that the design left open are decided as it proposed them:** a letter is edited on a tab of its own, "Letters". The words are "letter" and "letter column". The settings that letters moved go back to their knobs at each start of play. "Knobs to automation tracks" is off at first. A start in the song looks at the patterns that play there, and not at earlier ones, in the first build.
+   - **A click with Shift on a letter in the menu of a knob clears the letter first.** Its other settings and its name go, and it then moves only that setting. Its columns stay in their patterns.
+
 ---
 
 ## 20. Open questions

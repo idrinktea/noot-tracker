@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="pat.css"><link rel="stylesheet" href="let.css"><script src="ui.js"></script><script src="pat.js"></script><script src="let.js"></script>
+<style>
+.leg{display:grid;grid-template-columns:74px 1fr;gap:10px 12px;align-items:center}
+.leg .s{display:flex;align-items:center;gap:4px;justify-content:center;height:26px;border-radius:5px;background:var(--m1);border:1px solid var(--line2)}
+.leg small{display:block;font-size:10.5px;color:var(--ink2);line-height:1.4}
+</style></head><body><script>
+const c=C.blue;
+const cols=[{k:'note',l:'Note'},{k:'vol',l:'Vol'},{k:'fx',l:'FX'},{k:'gap'},{k:'note',l:'Note'},{k:'vol',l:'Vol'},{k:'fx',l:'FX'},{k:'gap'},{k:'note',l:'Note'},{k:'vol',l:'Vol'},{k:'fx',l:'FX'},{k:'gap'},
+ {k:'par',ch:6,L:'A',l:'Sweep'},{k:'par',ch:6,L:'B',l:'Space',st:'part'},{k:'par',ch:6,L:'C',l:'Repeat'},{k:'par',ch:6,L:'D',l:'Pitch 2',st:'grey',mk:'song'}];
+const T1={0:['A-2','E0'],2:['A-2','90'],3:['A-3','C0','G20'],4:['OFF'],6:['A-2','E0'],8:['C-3','D0'],10:['A-2','90'],11:['G-2','B0','G20'],12:['A-2','FF'],14:['A-2','90'],15:['A-3','C0'],16:['A-2','E0'],18:['A-2','90'],19:['A-3','C0','G20'],20:['OFF'],22:['A-2','E0'],24:['C-3','D0'],26:['D-3','A0'],27:['E-3','B0','G20'],28:['A-2','FF'],30:['A-2','90'],31:['E-3','C0']};
+const T2={0:['A-1','FF'],16:['A-1','FF'],28:['E-1','D0']};
+const T3={8:['E-4','60','Q40'],24:['G-4','60']};
+const one=(o)=>{const r={};Object.keys(o).forEach(k=>r[k]=[o[k]]);return r};
+const LA=one({0:'20',4:'30',8:'40',12:'58',16:'80',17:'88',18:'90',19:'98',20:'A0',21:'A8',22:'B0',23:'B8',24:'C0',28:'FF',31:'40'});
+const LB=one({0:'00',16:'02',24:'40'}),LCc=one({14:'FF',16:'00',30:'FF',32:'00'}),LD=one({0:'60',8:'68',16:'70',24:'78'});
+const data=pmerge([{at:0,rows:T1},{at:4,rows:T2},{at:8,rows:T3},{at:12,rows:LA},{at:13,rows:LB},{at:14,rows:LCc},{at:15,rows:LD}]);
+const g=lgrid({cols,data,from:0,to:33,rpb:4,rh:24,fs:15,cur:[16,12],play:9,
+ groups:[{name:'Track 1',n:3,c},{name:'',n:1,c:'transparent'},{name:'Track 2',n:3,c},{name:'',n:1,c:'transparent'},{name:'Track 3',n:3,c}]});
+const L=(s,t)=>`<span class="s">${s}</span><span>${t}</span>`;
+const legend=`<div class="col" style="flex:1;min-width:0;padding:74px 14px 14px;gap:12px;border-left:1px solid var(--line2);background:var(--m1)">
+ <div class="card"><div class="cap" style="margin-bottom:9px">What the heading of a letter column says</div><div class="leg">
+  ${L(ltr('A'),'<b>The letter moves its settings.</b><small>Each cell is 00 to FF. An empty cell changes nothing: the letter holds its last value.</small>')}
+  ${L(ltr('B')+'<i class="half"></i>','<b>The song has some of its settings.</b><small>An automation track of the song has one setting of B. The letter moves the others. The panel says which.</small>')}
+  ${L(ltr('D','grey')+'<i class="mk">song</i>','<b>The song has all its settings.</b><small>The cells do nothing while the song plays. They can still be typed. In pattern mode the column is not grey.</small>')}
+  ${L(ltr('A','grey')+'<i class="mk">Bass</i>','<b>Another pattern has the letter now.</b><small>Seen in a pattern of Drums: a pattern of Bass plays A at this moment, and Bass is higher in the order of A.</small>')}
+  ${L(ltr('F','dead'),'<b>The letter moves nothing yet.</b><small>It has no setting. Its cells are kept.</small>')}</div></div>
+ <div class="card"><div class="cap" style="margin-bottom:7px">The volume column</div>
+  <div class="note">The volume is not a letter: it is a column of each track, and a letter column is one for the pattern. It keeps its heading VOL. It goes from 00 to FF now, as a letter column does. Until now it went to 7F.</div></div>
+ <div class="card"><div class="cap" style="margin-bottom:7px">Typed as a volume is</div>
+  <div class="note">Two digits. The full stop empties a cell. Ctrl+I fills between the first and the last selected row. A drag up or down on a value changes it. The status line says what a value does to each setting.</div></div>
+</div>`;
+const left=`<div class="side" style="width:232px"><div class="sbody">
+ ${patList('Drums - patterns',[{n:'Beat',m:'4 bars',c:C.orange},{n:'Fill',m:'1 bar',c:C.orange}])}
+ ${patList('Bass - patterns',[{n:'Intro',m:'4 bars',c,on:1},{n:'Chorus',m:'8 bars',c}])}
+ ${patList('Pad - patterns',[{n:'Intro swell',m:'8 bars',c:C.violet},{n:'Verse',m:'4 bars',c:C.violet}])}
+</div></div>`;
+const props=`<div class="side r" style="width:330px"><div class="shead"><h4>Pattern</h4>${chip('Intro',c)}<span class="grow"></span><span class="dim">used 3 times</span></div><div class="sbody">
+ <div class="sec"><span class="cap">Pattern</span>
+  <div class="kv"><span>Length in rows</span>${stepper('64',40)}</div><div class="kv"><span>Rows to the beat</span>${stepper('4',40)}</div><div class="kv"><span>Tracks</span>${stepper('3',40)}</div><div class="kv"><span>FX columns</span>${stepper('1',40)}</div></div>
+ <div class="sec"><span class="cap">Letters</span>
+  ${letterGrid({A:'on',B:'on',C:'on',D:'on',E:'has'})}
+  <div class="note">A click gives this pattern a column of the letter, or takes it away.</div>
+  <div class="row" style="gap:12px;font-size:10.5px;color:var(--ink2)"><span class="row" style="gap:5px">${ltr('A')}a column here</span><span class="row" style="gap:5px">${ltr('E','has')}moves something</span><span class="row" style="gap:5px">${ltr('F','free')}free</span></div></div>
+ <div class="sec"><span class="cap">At the cursor</span>
+  <div class="card" style="padding:10px"><div class="row" style="margin-bottom:7px">${ltr('A')}<b>Sweep</b><span class="grow"></span><span class="btn sm">Edit letter</span></div>
+   ${mv('Bass',C.blue,'cutoff','200 Hz - 4.00 kHz')}${mv('Bass',C.blue,'resonance','20 - 65 %')}${mv('Filter',C.teal,'cutoff','8.00 kHz - 800 Hz')}
+   <div class="kv" style="margin-top:6px;border-top:1px solid var(--line2);padding-top:6px"><span class="dim">Who has A</span><span class="row" style="gap:5px"><b class="mono dim">1</b>${chip('Bass',C.blue)}<b class="mono dim">2</b>${chip('Drums',C.orange)}</span></div>
+   <div class="kv"><span class="dim">Now</span><span>Bass has it. Its value is <b class="mono">40</b></span></div></div>
+  <span class="btn sm">${icon('trash',11)}Take the column of A away</span></div>
+</div></div>`;
+app({ws:'pattern',project:'Low Tide',title:'G01',
+ t:{playing:true,pos:'9.3.2',time:'0:17.4',bpm:'124.00',chord:'Am',cpu:14,head:.2,mL:.6,mR:.58,db:'-6.0',mode:'Song'},
+ body:`<div class="wbar"><span class="ttl">Pattern editor</span>${chip('Bass',c)}${field('Intro',{w:150,dd:1})}<span class="btn sm">${icon('plus',11)}Variation</span>${seg(['Tracker','Piano roll'],0)}<span class="sep"></span><span class="btn sm on">Follow</span><span class="row" style="gap:5px"><span class="dim">Edit step</span>${stepper('1',30)}</span><span class="row" style="gap:5px"><span class="dim">Octave</span>${stepper('2',30)}</span><span class="grow"></span><span class="mono dim">row 16 of 64</span></div>
+ <div class="wbody">${left}<div class="pr"><div style="flex:1;min-height:0;display:flex;overflow:hidden;position:relative">${g.html}${legend}
+  ${tooltip(694,24,'The song has an automation track for Pad pitch 2.<br>D moves nothing while the song plays.')}${cursor(668,30)}</div></div>${props}</div>`,
+ help:{ctx:'Pattern editor - letter column',keys:[['0 - 9, A - F','type a value'],['.','empty the cell'],['Ctrl+I','fill between two rows'],['Drag','up or down changes the value']],tip:'An empty cell changes nothing. The letter holds its last value.'},
+ status:{msg:'A is 80 at row 16: Bass cutoff 900 Hz, Bass resonance 43 %, Filter cutoff 2.5 kHz',undo:'Enter A',midiOn:true}
+});
+lettersTab(false);
+</script></body></html>

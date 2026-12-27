@@ -1,0 +1,35 @@
+/* Letters family (G01 to G05). Loaded after app.css and pat.css. */
+.ltr{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;background:#7448bd;color:#fff;font:600 12.5px/1 var(--mono);flex:none}
+.ltr.big{width:44px;height:44px;border-radius:10px;font-size:27px}
+.ltr.free{background:var(--m3);color:var(--ink4)}
+.ltr.has{background:var(--m0);color:#7448bd;box-shadow:inset 0 0 0 1.5px #7448bd}
+.ltr.grey{background:var(--m4);color:var(--ink3)}
+.ltr.dead{background:var(--m3);color:var(--ink3);text-decoration:line-through;text-decoration-color:var(--rec);text-decoration-thickness:2px}
+.ltr.pick{box-shadow:0 0 0 2px var(--m0),0 0 0 4px var(--accent)}
+.lgrid{display:grid;grid-template-columns:repeat(13,20px);gap:4px}
+/* headings of letter columns in the pattern grid */
+.pgroups span.lh{justify-content:center;gap:4px;padding:0 2px;border-top-color:#7448bd;background:color-mix(in srgb,#7448bd 12%,var(--m1))}
+.pgroups span.lh.grey,.pgroups span.lh.dead{border-top-color:var(--m5);background:var(--m2)}
+.mk{font:500 8.5px/1 Montserrat;font-style:normal;letter-spacing:.04em;text-transform:uppercase;color:var(--ink2);background:var(--m4);border-radius:3px;padding:2px 3px}
+.half{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--ink3);background:linear-gradient(90deg,var(--ink3) 50%,transparent 50%);flex:none}
+.pc.par.grey{color:#a9b0b8}
+.pc.par.grey.e{color:#cdd2d7}
+.lcolbg{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,transparent 0 6px,rgba(120,130,140,.08) 6px 7px);pointer-events:none}
+/* the editor of a letter */
+.ltab{display:grid;gap:0 12px;align-items:center}
+.ltab>.h{font:500 9.5px/1 Montserrat;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);padding-bottom:7px;border-bottom:1px solid var(--line2)}
+.ltab>.c{min-height:40px;display:flex;align-items:center;gap:7px;border-bottom:1px solid var(--line2)}
+.ltab>.c.off{opacity:.5}
+.ltab>.wide{grid-column:1/-1;border-bottom:1px solid var(--line2);padding:0 0 9px 0}
+.note{font-size:10.5px;color:var(--ink2);line-height:1.45}
+.ptab{display:grid;grid-template-columns:110px 200px auto;gap:5px 12px;align-items:center;margin-left:28px}
+.rad{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--m5);background:var(--m0);flex:none;display:inline-block}
+.rad.on{border-color:var(--accent);box-shadow:inset 0 0 0 3px var(--m0);background:var(--accent)}
+.ord{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:6px;background:var(--m0);border:1px solid var(--m4)}
+.ord b{font:600 11px var(--mono);color:var(--ink3);width:12px}
+.lrow{display:flex;align-items:center;gap:9px;height:29px;padding:0 8px;border-radius:6px;white-space:nowrap}
+.lrow.on{background:var(--sel2);box-shadow:inset 0 0 0 1px var(--sel)}
+.lrow small{color:var(--ink3);font-size:10.5px;margin-left:auto;display:flex;align-items:center;gap:4px}
+.lrow.fr span{color:var(--ink4)}
+.knob .ltr,.sm .ltr{width:15px;height:15px;border-radius:4px;font-size:10px}
+.knob .kl{display:flex;align-items:center;gap:4px}

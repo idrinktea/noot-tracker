@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="pat.css"><link rel="stylesheet" href="let.css"><script src="ui.js"></script><script src="pat.js"></script><script src="let.js"></script>
+<style>
+.as{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-bottom:1px solid var(--line2)}
+.as .ptab{grid-template-columns:74px 1fr 16px;margin-left:0;gap:4px 8px}
+.alt{position:absolute;left:14px;bottom:14px;width:520px}
+</style></head><body><script>
+const c=C.orange;
+const cols=[{k:'note',l:'Note'},{k:'vol',l:'Vol'},{k:'fx',l:'FX'},{k:'gap'},{k:'note',l:'Note'},{k:'vol',l:'Vol'},{k:'fx',l:'FX'},{k:'gap'},{k:'note',l:'Note'},{k:'vol',l:'Vol'},{k:'fx',l:'FX'},{k:'gap'},{k:'note',l:'Note'},{k:'vol',l:'Vol'},{k:'fx',l:'FX'},{k:'gap'},
+ {k:'par',ch:6,L:'A',l:'Sweep',st:'grey',mk:'Bass'},{k:'par',ch:6,L:'B',l:'Space',st:'part'}];
+const hit=(n,rows,v)=>{const r={};rows.forEach((x,i)=>r[x]=[n,(v&&v[i])||'C0']);return r};
+const K=hit('C-4',[0,6,8,14,16,22,24,27,30],['FF','A0','FF','A0','FF','A0','FF','90','E0']);
+const S=hit('D-4',[4,12,20,28,31],['E0','E0','E0','FF','80']);
+const Hh=hit('F#4',[0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30],['90','50','90','50','90','50','90','60','90','50','90','50','90','50','90','70']);
+Hh[14][2]='S02';Hh[30][2]='S03';
+const P={3:['G-4','70'],11:['G-4','70'],19:['A-4','70'],27:['G-4','80','Q40']};
+const one=(o)=>{const r={};Object.keys(o).forEach(k=>r[k]=[o[k]]);return r};
+const LA=one({0:'40',8:'60',16:'80',24:'A0'}),LB=one({0:'00',12:'01',16:'00',24:'40',28:'02',31:'80'});
+const data=pmerge([{at:0,rows:K},{at:4,rows:S},{at:8,rows:Hh},{at:12,rows:P},{at:16,rows:LA},{at:17,rows:LB}]);
+const g=lgrid({cols,data,from:0,to:33,rpb:4,rh:24,fs:15,cur:[24,17],play:9,
+ groups:[{name:'Kick',n:3,c},{name:'',n:1,c:'transparent'},{name:'Snare',n:3,c},{name:'',n:1,c:'transparent'},{name:'Hats',n:3,c},{name:'',n:1,c:'transparent'},{name:'Perc',n:3,c}]});
+const left=`<div class="side" style="width:232px"><div class="sbody">
+ ${patList('Drums - patterns',[{n:'Beat',m:'4 bars',c,on:1},{n:'Fill',m:'1 bar',c}])}
+ ${patList('Bass - patterns',[{n:'Intro',m:'4 bars',c:C.blue},{n:'Chorus',m:'8 bars',c:C.blue}])}
+ ${patList('Pad - patterns',[{n:'Intro swell',m:'8 bars',c:C.violet},{n:'Verse',m:'4 bars',c:C.violet}])}
+</div></div>`;
+// the whole editor of the letter at the cursor, in the panel
+const kn=(m,cc,s,min,max,curve,inv,off)=>`<div class="as" style="${off?'opacity:.55':''}"><div class="row" style="gap:6px">${chip(m,cc)}<b style="font-weight:500">${s}</b><span class="grow"></span><span class="btn sm sq ghost">${icon('x',11)}</span></div>
+ <div class="row" style="gap:6px">${field(min,{w:78,mono:1})}<span class="dim">to</span>${field(max,{w:78,mono:1})}${field(curve,{w:76,dd:1})}<span class="grow"></span><span class="dim" style="font-size:10.5px">Inv</span>${sw(inv)}</div>
+ ${off?`<div class="note row" style="gap:5px">${icon('lock',10)}The song has it while the song plays.</div>`:''}</div>`;
+const ps=(m,cc,s,rows)=>`<div class="as"><div class="row" style="gap:6px">${chip(m,cc)}<b style="font-weight:500">${s}</b><span class="grow"></span><span class="btn sm sq ghost">${icon('x',11)}</span></div>
+ <div class="ptab">${rows.map(r=>`<span>${r[0]}</span>${r[2]?'<span class="dim" style="padding-left:9px">every other value</span>':field(r[1],{mono:1,style:'width:100%'})}<span class="rad ${r[2]?'on':''}"></span>`).join('')}</div></div>`;
+const ord=(n,t,cc)=>`<div class="ord" style="height:26px"><span class="dim">${icon('grip',12)}</span><b>${n}</b>${chip(t,cc)}</div>`;
+const props=`<div class="side r" style="width:400px"><div class="shead"><h4>Pattern</h4>${chip('Beat',c)}<span class="grow"></span><span class="btn sm ghost">${icon('chevR',11)}Pattern settings</span></div><div class="sbody" style="gap:9px">
+ <div class="sec"><span class="cap">Letters</span>
+  ${letterGrid({A:'on',B:'pick',C:'has',D:'has',E:'has'}).replace('class="ltr pick"','class="ltr pick" style="background:#7448bd;color:#fff"')}
+  <div class="note">A click gives this pattern a column of the letter, or takes it away.</div></div>
+ <div class="sec" style="gap:0"><div class="row" style="gap:9px;padding-bottom:7px;border-bottom:1px solid var(--line2)">${ltr('B')}${field('Space',{w:130})}<span class="grow"></span><span class="dim">Try</span>${hfader(.25,110,LC)}<b class="mono">40</b></div>
+  ${kn('Reverb',C.teal,'mix','0 %','60 %','Log',false,1)}
+  ${kn('Reverb',C.teal,'size','0.40 s','6.00 s','Exp',true)}
+  ${ps('Reverb',C.teal,'type',[['Room','00'],['Hall','01'],['Plate','02, 12'],['Spring','',1]])}
+  ${ps('Loop',C.pink,'cut/fx',[['let go','00'],['pressed','',1]])}
+  <div class="row" style="padding-top:8px"><span class="btn sm">${icon('plus',11)}Setting</span><span class="grow"></span><span class="btn sm">${icon('trash',11)}Take the column away</span></div></div>
+ <div class="sec"><span class="cap">Who has B</span>${ord(1,'Drums',C.orange)}${ord(2,'Bass',C.blue)}${ord(3,'Pad',C.violet)}</div>
+</div></div>`;
+const alt=`<div class="card alt"><div class="cap" style="margin-bottom:7px">The other way: no new tab</div>
+ <div class="note">The whole editor of a letter is in the panel of the pattern editor, for the letter at the cursor. The column stays in view while its range is set.<br><br>What it costs: the settings of the pattern move behind a button. The panel is long, and it scrolls for a letter with many settings. A letter is only reached through a pattern that has its column. There is no place that shows all 26 letters with what they move and where they are used.</div></div>`;
+app({ws:'pattern',project:'Low Tide',title:'G03',
+ t:{playing:true,pos:'9.3.2',time:'0:17.4',bpm:'124.00',chord:'Am',cpu:14,head:.2,mL:.6,mR:.58,db:'-6.0',mode:'Song'},
+ body:`<div class="wbar"><span class="ttl">Pattern editor</span>${chip('Drums',c)}${field('Beat',{w:150,dd:1})}<span class="btn sm">${icon('plus',11)}Variation</span>${seg(['Tracker','Piano roll'],0)}<span class="sep"></span><span class="btn sm on">Follow</span><span class="row" style="gap:5px"><span class="dim">Edit step</span>${stepper('1',30)}</span><span class="grow"></span><span class="mono dim">row 24 of 64</span></div>
+ <div class="wbody">${left}<div class="pr"><div style="flex:1;min-height:0;display:flex;overflow:hidden;position:relative">${g.html}
+  <div style="flex:1;min-width:0;position:relative;border-left:1px solid var(--line2);background:var(--m1)">${alt}</div>
+  ${tooltip(696,24,'A pattern of Bass plays A now, and Bass is higher in the order of A.<br>The cells of this column do nothing until that pattern ends.')}${cursor(672,30)}</div></div>${props}</div>`,
+ help:{ctx:'Pattern editor - letter column',keys:[['0 - 9, A - F','type a value'],['.','empty the cell'],['Ctrl+I','fill between two rows']],tip:'The panel shows the letter at the cursor.'},
+ status:{msg:'B is 40 at row 24: Reverb size 1.8 s, Reverb type Spring, Loop cut/fx pressed',undo:'Enter B',midiOn:true}
+});
+</script></body></html>

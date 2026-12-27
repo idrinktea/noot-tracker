@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="song.css"><link rel="stylesheet" href="pat.css"><link rel="stylesheet" href="let.css"><script src="ui.js"></script><script src="song.js"></script><script src="pat.js"></script><script src="let.js"></script>
+<style>
+.tlh .ltr{width:15px;height:15px;border-radius:4px;font-size:10px}
+.from{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--ink3);flex:none}
+</style></head><body><script>
+const A=lowTide({playing:true,sel:false,lane:{Drums:{h:60},Vox:{h:46},'LFO 1':{h:46},'Controllers: Mix':{h:46}}});
+// an automation track: a line across the whole song for one setting
+const line=(pts,h,c)=>{const x=b=>((b-1)*A.bar).toFixed(1),y=v=>(h-6-v*(h-12)).toFixed(1);
+  const all=[[1,pts[0][1]],...pts,[65,pts[pts.length-1][1]]];
+  return `<svg width="${64*A.bar}" height="${h}" style="position:absolute;left:0;top:0"><path d="${all.map((p,i)=>(i?'L':'M')+x(p[0])+' '+y(p[1])).join('')}" fill="none" stroke="${c}" stroke-width="1.8"/>${pts.map(p=>`<circle cx="${x(p[0])}" cy="${y(p[1])}" r="3" fill="var(--m0)" stroke="${c}" stroke-width="1.6"/>`).join('')}</svg>`};
+const track=(name,c,from,pts)=>lane({name,c,h:36,icon:'sine',indent:14,ms:false,blocks:[],
+  hx:`<span class="from">${icon('lock',10)}${ltr(from,'grey')}</span><span class="btn sm sq ghost">${icon('x',11)}</span>`,html:line(pts,36,c)});
+const rows=A.rows.slice();
+rows.splice(8,0,track('pitch 2',C.violet,'D',[[9,.3],[17,.55],[25,.55],[29,.9],[37,.4],[53,.8]]));
+rows.push(track('Reverb mix',C.teal,'B',[[40,.2],[41,.75],[43,.75],[44,.2]]));
+const ask=`<div class="pop" style="left:1180px;top:662px;width:470px">
+ <div class="cap" style="margin-bottom:8px">The question of the launcher, with the switch off</div>
+ <b>Clear the song and record?</b>
+ <div class="note" style="margin:6px 0 10px">59 blocks go. The 2 automation tracks stay, because "Knobs to automation tracks" is off. The patterns, the scenes, the modules, the chords, the key, the changes of tempo and the markers stay.</div>
+ <div class="row"><span class="btn sm red">Clear the song and record</span><span class="btn sm">Cancel</span></div></div>`;
+const why=`<div class="pop" style="left:250px;top:662px;width:560px">
+ <div class="cap" style="margin-bottom:8px">An automation track and the letters</div>
+ <div class="note">An automation track is a line across the whole song. While the song plays it has its setting, also where the line is level. The letters do not move that setting then: the head of the track shows them, with a lock. Here Reverb mix was turned once, in bar 40, with the switch on. Since then the letter B does not move Reverb mix anywhere in the song. B still moves its other settings.<br><br>So the switch is off at first. A knob that is turned during a recording is then not kept, and no track is made by accident.</div></div>`;
+app({ws:'song',project:'Low Tide',title:'G05',
+ t:{playing:true,rec:true,loop:false,pos:'31.3.1',time:'0:58.9',bpm:'126.00',chord:'G',cpu:31,head:.34,mL:.78,mR:.74,db:'-2.4',mode:'Song'},
+ body:songBar({zoom:'64 bars',right:`<span class="row" style="gap:8px"><span class="led rec"></span><span>Knobs to automation tracks</span>${sw(false)}</span>`})+
+ `<div class="wbody">${timeline({bar:A.bar,rows,foot:A.foot,phead:31.5,extra:why+ask})}</div>`,
+ overlay:tooltip(1318,140,'Off: a knob that you turn while this records is not kept.<br>On: it becomes an automation track of the song, as before.')+tooltip(232,466,'While the song plays, this track has Pad pitch 2.<br>The letter D does not move it.')+cursor(1668,124),
+ help:{ctx:'Song editor - recording',keys:[['F10','record'],['Shift+F10','record from the start of the loop'],['Drag','a corner of a line']],tip:'An automation track has its setting for the whole song.'},
+ status:{msg:'Recording. Knobs are not kept: "Knobs to automation tracks" is off',kind:'rec',undo:'',midiOn:true}
+});
+lettersTab(false);
+</script></body></html>
