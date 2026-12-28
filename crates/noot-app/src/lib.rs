@@ -3355,6 +3355,7 @@ impl App {
         // A slot of saved settings that plays is not changed. The settings take what it holds,
         // its switch goes to off, and the change is made to the settings.
         let taken = self.taken_from_slot(module, param);
+        let taken_now = taken.is_some();
         // A setting that is put where it is already is no step of the history.
         let same = taken.is_none() && m.params.get(param) == Some(&value);
         self.knob_turned(module, param, to_knob(p, value), !done);
@@ -3372,6 +3373,13 @@ impl App {
                 *value_of(m, params, param) = value
             })
         });
+        // The slot plays on where the hand cannot put its switch to off.
+        if !taken_now && let Some((slot, _)) = self.slot_now(module).filter(|_| self.saved_at(module, param).is_some())
+        {
+            let name = self.module_name(module);
+            self.status =
+                format!("Slot {} of {name} plays: the change is kept, and is heard when no slot plays", slot + 1);
+        }
     }
 
     fn set_params(&mut self, module: Id, sets: [(usize, f32); 2], done: bool) {

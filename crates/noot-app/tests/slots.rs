@@ -153,6 +153,33 @@ fn a_letter_moves_the_switch_of_the_slots_and_so_changes_the_whole_grid_in_one_s
 }
 
 #[test]
+fn a_change_to_the_grid_while_a_letter_selects_a_slot_is_kept_in_the_grid_and_the_slot_plays_on() {
+    let (mut studio, ways) = a_sine_through_a_matrix();
+    // The sine is heard from the eighth slot, and not from the grid. A letter selects the slot.
+    studio.run(Action::SaveSlot { module: ways, slot: 7 });
+    set(&mut studio, ways, TO_A, 0.0);
+    assert!(!heard(&mut studio));
+    let slot = ParamRef { module: ways, param: matrix::SLOT };
+    studio.run(Action::AssignLetter { letter: 'A', target: slot, alone: false });
+    studio.run(Action::TryLetter { letter: 'A', value: 0x08 });
+    assert!(heard(&mut studio));
+
+    // Two squares are changed by hand, one after the other. The hand cannot put the switch
+    // to off, because the letter has it. So both changes go into the grid as it is.
+    set(&mut studio, ways, TO_B, 50.0);
+    assert_eq!(
+        studio.app.status,
+        "Slot 8 of Routing matrix plays: the change is kept, and is heard when no slot plays"
+    );
+    set(&mut studio, ways, TO_B + 1, 75.0);
+    let grid = [TO_A, TO_B, TO_B + 1].map(|square| setting(&studio, ways, square));
+    assert_eq!(grid, [0.0, 50.0, 75.0], "the first change is still there after the second");
+    assert_eq!(saved(&studio, ways, 7), Some([100.0, 0.0]), "the slot is as it was saved");
+    assert!(heard(&mut studio), "and the slot plays on");
+    assert_eq!(studio.app.saved_at(ways, TO_B), Some(0.0), "the grid shows the slot that plays");
+}
+
+#[test]
 fn the_slots_of_a_matrix_are_kept_with_the_project() {
     let (mut studio, ways) = a_sine_through_a_matrix();
     set(&mut studio, ways, TO_B, 25.0);

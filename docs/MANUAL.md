@@ -838,6 +838,8 @@ The grid of a routing matrix can be saved to eight numbered slots. The knob "slo
 - **Save over a slot:** hold Shift and click it. A right click on a slot offers "Save to slot" and "Clear slot".
 - **What is saved** is what the grid shows. So while a slot plays, Shift and a click on another slot copies it.
 - **An empty slot** changes nothing: while "slot" stands at it, the grid plays.
+- **While a slot plays**, the slot has every square. A modulator, a letter or an automation track that moves a square is not heard until "slot" is at "off" again.
+- **If a letter, an automation track or a modulator selects the slot**, your hand cannot put "slot" to "off". A square that you change then changes in the grid, and the slot plays on. The status line says so.
 - **From a pattern:** give "slot" to a letter (a right click on the knob). In the letter column the value is the number of the slot: 03 plays the third slot, and 00 plays the grid.
 - **From a controller:** "slot" is a knob like any other. It takes a control of your hardware, a place on a view of the controller editor, an automation track and a modulator. The dot beside it puts it on the box of the module.
 

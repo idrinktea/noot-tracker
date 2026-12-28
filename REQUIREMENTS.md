@@ -1930,6 +1930,8 @@ And a little later: "Once you're free, can you create a file "GLOSSARY.md", and 
    - A click on an empty slot saves the grid to it. A click on a saved slot plays it. A click with Shift saves over a slot. The menu of a slot saves to it or clears it.
    - What is saved is what the grid shows. So with a slot playing, a save to another slot copies that slot.
    - In a letter column the value of a cell is the number of the slot: 03 plays the third slot, and 00 plays the grid.
+   - While a slot plays, it has every square. What else moves a square is not heard until "slot" is at "off".
+   - Where a letter, an automation track or a modulator selects the slot, a change by hand to a square goes into the grid as it is, and the slot plays on. The status line says so.
    - The save format is 48. A project of version 0.0.6 opens with its grid and nothing saved. Version 0.0.6 does not open a project that this version saved.
 3. **Chords are edited in place** (section 10, "Chords"). The user chose all four ways that were offered: type a new name on the card, select a card and pick a chord from the key or the circle, drag a card to another place, and type a new name on a chord of the song.
    - A selected card stays selected after a chord is put in its place, so that another chord can be tried there. A click on the selected card lets it go.

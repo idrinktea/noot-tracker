@@ -38,9 +38,14 @@ impl App {
     }
 
     /// For a change by hand to a setting that a slot keeps, while a slot plays: the switch of
-    /// the slots, and what each setting takes from the slot before the change is made.
+    /// the slots, and what each setting takes from the slot before the change is made. None
+    /// where a letter, a track or a modulator selects the slot: the hand cannot put that
+    /// switch to off, so the slot plays on and the change is to the settings alone.
     pub(crate) fn taken_from_slot(&self, module: Id, param: usize) -> Option<(usize, Vec<(usize, f32)>)> {
         let (switch, keeps) = self.slots_of(&self.doc.module(module)?.kind)?;
+        if self.moved_by(module, switch).is_some() {
+            return None;
+        }
         let (_, saved) = self.slot_now(module)?;
         let taken = keeps.iter().map(|kept| *kept as usize).zip(saved.iter().copied());
         keeps.contains(&(param as u32)).then(|| (switch, taken.collect()))
