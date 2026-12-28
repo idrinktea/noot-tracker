@@ -1147,6 +1147,11 @@ The chord track and everything that depends on it (keys, chord following, the ch
 - Patterns that are set to follow chords "lock" to them. Moving a chord moves every pattern locked to it.
 - Set the song's key, and show it on the chord track (see "Keys and scales" below).
 - The chord progression editor has a **circle-of-fifths wheel** that can be clicked. It is turned so that the home note of the song's key is at the top (C when the song has no key). Clicking a chord on the wheel puts it into the progression.
+- **A chord of a progression is changed where it stands.** Its place and its length stay as they are.
+  - A click on the name of its card puts a field over the name. The new name is typed there.
+  - A click on the card selects it. A chord that is then clicked in the key or on the circle of fifths goes in its place, and does not go on the end.
+  - A card is dragged to another place in the progression.
+- **A chord of the song is named where it stands**: a double click on it in the chord track puts a field over it, and the new name is typed there.
 - Save and load chord progressions, and include some common ones.
 - Play a chord progression on its own to hear it (using a simple built-in sound).
 
@@ -1926,6 +1931,11 @@ And a little later: "Once you're free, can you create a file "GLOSSARY.md", and 
    - What is saved is what the grid shows. So with a slot playing, a save to another slot copies that slot.
    - In a letter column the value of a cell is the number of the slot: 03 plays the third slot, and 00 plays the grid.
    - The save format is 48. A project of version 0.0.6 opens with its grid and nothing saved. Version 0.0.6 does not open a project that this version saved.
+3. **Chords are edited in place** (section 10, "Chords"). The user chose all four ways that were offered: type a new name on the card, select a card and pick a chord from the key or the circle, drag a card to another place, and type a new name on a chord of the song.
+   - A selected card stays selected after a chord is put in its place, so that another chord can be tried there. A click on the selected card lets it go.
+   - A chord that is typed in the place for a new chord goes on the end, also while a card is selected.
+   - A card that is let go away from the cards stays where it was.
+   - What is typed that is not a chord changes nothing, and the status line says how a chord is typed. Escape leaves the chord as it was.
 
 ---
 

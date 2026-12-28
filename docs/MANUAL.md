@@ -580,6 +580,11 @@ The rows at the top of the song hold the **key** and the **chords**. Patterns ca
 ![The chord progression editor](images/chords.png)
 
 - "Chord editor" opens the progression editor at the bottom. Build a progression from the chords of the key, from the circle of fifths, or by typing names ("C minor 7", "F add6", "G/B"). "Put in the song at bar N" writes it into the chord track.
+- To change a chord of the progression, work on its card. The chord keeps its place and its length.
+  - **Type another chord:** click the name on the card, type the new name and press Enter. Escape leaves the chord as it was.
+  - **Pick another chord:** click the card to select it. Then click a chord of the key or of the circle of fifths: it goes in the place of the chord of the card. The card stays selected, so you can try one chord after another. Click the card again to let it go.
+  - **Move a chord:** drag its card to another card. A line shows the side of that card that it will be on.
+- To change a chord of the song, double-click it in the chord track, type the new name and press Enter. The panel on the right has the same name field for the selected chord.
 - How a pattern follows the chords is chosen in its panel, under "FOLLOW CHORDS":
 
   | Choice | What happens | Good for |

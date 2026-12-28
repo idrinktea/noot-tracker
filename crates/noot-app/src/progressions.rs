@@ -58,6 +58,9 @@ pub fn numerals(key: Key, chords: impl Iterator<Item = Chord>) -> String {
     chords.map(|chord| key.numeral(chord)).collect::<Vec<_>>().join(" - ")
 }
 
+/// How a chord is typed, for the status line when what was typed is not a chord.
+pub(crate) const TYPED_AS: &str = "A chord is typed as E major, C minor 7, Cm7, F add6 or G/B";
+
 /// The frames in a second of the built-in sound.
 const RATE: f64 = 48_000.0;
 
@@ -114,15 +117,56 @@ impl App {
         use Action::*;
         match action {
             ToggleChordEditor => self.view.chord_editor ^= true,
-            SetProgression(progression) => self.view.progression = progression,
-            AddToProgression(chord) => self.add_to_progression(chord),
+            SetProgression(progression) => {
+                // A card stays selected for as long as the cards are the same in number.
+                if progression.chords.len() != self.view.progression.chords.len() {
+                    self.view.progression_chord = None;
+                }
+                self.view.progression = progression;
+            }
+            AddToProgression(chord) => match self.view.progression_chord {
+                Some(card) => self.view.progression.chords[card].chord = chord,
+                None => self.add_to_progression(chord),
+            },
             TypeChord(name) => match name.parse::<Chord>() {
                 Ok(chord) => self.add_to_progression(chord),
-                Err(why) => self.status = format!("{why}. A chord is typed as E major, C minor 7, Cm7, F add6 or G/B"),
+                Err(why) => self.status = format!("{why}. {TYPED_AS}"),
             },
+            SelectProgressionChord(card) => {
+                let card = card.filter(|card| *card < self.view.progression.chords.len());
+                self.view.progression_chord = card;
+                if let Some(card) = card {
+                    let name = self.view.progression.chords[card].chord.name(self.key_at_cursor());
+                    self.status = format!(
+                        "{name} is selected. A chord that is clicked in the key or on the circle takes its place"
+                    );
+                }
+            }
+            NameProgressionChord { at, name } => {
+                match (name.parse::<Chord>(), self.view.progression.chords.get_mut(at)) {
+                    (Ok(chord), Some(step)) => step.chord = chord,
+                    (Err(why), _) => self.status = format!("{why}. {TYPED_AS}"),
+                    (Ok(_), None) => {}
+                }
+            }
+            MoveProgressionChord { from, to } => {
+                let chords = &mut self.view.progression.chords;
+                if from != to && from < chords.len() && to < chords.len() {
+                    let moved = chords.remove(from);
+                    chords.insert(to, moved);
+                    // The card that was selected stays selected, wherever it is now.
+                    self.view.progression_chord = self.view.progression_chord.map(|card| match card {
+                        card if card == from => to,
+                        card if from < card && card <= to => card - 1,
+                        card if to <= card && card < from => card + 1,
+                        card => card,
+                    });
+                }
+            }
             LoadCommon(which) => {
                 let home = self.key_at_cursor().map_or(0, |key| key.home);
                 self.view.progression = COMMON[which].on(home, self.bar());
+                self.view.progression_chord = None;
             }
             SaveProgression => {
                 let progression = self.view.progression.clone();

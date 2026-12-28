@@ -152,7 +152,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 ### Song editor
 
 - Lanes of blocks, sections, tempo changes, a loop, time signatures, and a choice of how blocks are drawn.
-- A chord track, keys and key changes, and a chord progression editor with the circle of fifths.
+- A chord track, keys and key changes, and a chord progression editor with the circle of fifths. A chord is changed where it stands: typed again, picked from the key or the circle, or dragged to another place.
 - Patterns that follow the chords.
 - One lane for a group.
 - The blocks of a long file player draw the wave of the file.

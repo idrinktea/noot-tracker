@@ -80,6 +80,7 @@ fn show_list(ui: &Ui, app: &mut App, theme: &Theme, area: Rect) {
         let id = Id::unique(("saved progression", &saved.name));
         if row(&mut y, id, &saved.name, &chords.join(" "), app.view.progression == *saved) {
             app.run(Action::SetProgression(saved.clone()));
+            app.run(Action::SelectProgressionChord(None));
         }
     }
     y += 8.0;
@@ -165,9 +166,24 @@ fn show_chords(
         Rect::from_min_size(pos2(area.left() + 14.0 + across * (CARD.x + GAP), top + down * (CARD.y + GAP)), CARD)
     };
     let mut changed = None;
+    // The card that is dragged to another place: which, where the pointer is, and whether
+    // it was let go in this frame.
+    let mut moved = None;
+    let hints = !app.settings().no_tooltips;
     for (n, step) in progression.chords.iter().enumerate() {
         let card = card_at(n);
         let at = |x: f32, y: f32| card.left_top() + vec2(x, y);
+        // A click selects the card, or lets it go. What is on the card is put after it, and
+        // so is clicked before it.
+        let body = ui.interact(card, Id::unique(("progression card", n)), Sense::click_and_drag());
+        let selected = app.view.progression_chord == Some(n);
+        if body.clicked() {
+            app.run(Action::SelectProgressionChord((!selected).then_some(n)));
+        }
+        let pointer = ui.input(|i| i.pointer.latest_pos());
+        if let Some(pointer) = pointer.filter(|_| body.dragged() || body.drag_stopped()) {
+            moved = Some((n, pointer, body.drag_stopped()));
+        }
         let outside = key.is_some_and(|key| !key.holds_chord(step.chord));
         let (fill, edge) = match outside {
             true => (mix(theme.accent, 0.16, theme.m[0]), theme.accent),
@@ -177,11 +193,28 @@ fn show_chords(
         if playing == Some(n) {
             painter.rect_stroke(card, 6.0, Stroke::new(2.5, theme.accent), StrokeKind::Inside);
         }
-        let name = step.chord.name(key);
-        let name = text(&painter, at(10.0, 20.0), Align2::LEFT_CENTER, &name, STRONG.size(18.0), theme.ink[0]);
+        if selected {
+            painter.rect_stroke(card.expand(1.0), 7.0, Stroke::new(2.0, theme.sel), StrokeKind::Outside);
+        }
+        let shown = step.chord.name(key);
+        let name = text(&painter, at(10.0, 20.0), Align2::LEFT_CENTER, &shown, STRONG.size(18.0), theme.ink[0]);
         if let Some(key) = key {
             let numeral = pos2(name.right() + 6.0, name.center().y + 3.0);
             text(&painter, numeral, Align2::LEFT_CENTER, &key.numeral(step.chord), SMALL, theme.ink[2]);
+        }
+        // A click on the name puts a field over it, to type another chord in its place.
+        let field = Rect::from_min_max(at(4.0, 7.0), at(CARD.x - 26.0, 33.0));
+        let id = Id::unique(("progression chord name", n));
+        let mut over = ui.interact(name.expand(3.0), id.with("open"), Sense::click());
+        if over.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+            painter.hline(name.x_range(), name.bottom() + 1.0, Stroke::new(1.0, theme.ink[2]));
+        }
+        if hints {
+            over = over.on_hover_text("Click to type another chord in its place");
+        }
+        if let Some(name) = theme::field_in_place(ui, id, field, &shown, editing, over.clicked()) {
+            app.run(Action::NameProgressionChord { at: n, name });
         }
         let remove = Rect::from_min_size(at(CARD.x - 24.0, 4.0), vec2(20.0, 20.0));
         if theme::flat_button(ui, Id::unique(("progression remove", n)), remove, "x", theme).clicked() {
@@ -206,9 +239,45 @@ fn show_chords(
         if outside {
             text(&painter, at(10.0, 113.0), Align2::LEFT_CENTER, "outside the key", SMALL, theme.accent);
         }
+        // The hint of the card is for the places on it that have no hint of their own.
+        let taken = [field, remove, Rect::from_min_size(at(10.0, 40.0), vec2(theme::STEPPER, 24.0))];
+        if hints && pointer.is_some_and(|pointer| !taken.iter().any(|part| part.contains(pointer))) {
+            body.on_hover_text(match selected {
+                true => "Click a chord of the key or of the circle to put it here. Click the card to let it go.",
+                false => "Click to select. Drag to move.",
+            });
+        }
     }
     if let Some(now) = changed {
         app.run(Action::SetProgression(now));
+    }
+    // The card goes to the place of the card that the pointer is nearest to. A line shows
+    // the side of that card it will be on. Let go outside the cards, it stays where it was.
+    let nearest = |at: Pos2| {
+        let away = |n: &usize| card_at(*n).center().distance(at);
+        (0..progression.chords.len()).min_by(|a, b| away(a).total_cmp(&away(b))).filter(|_| area.contains(at))
+    };
+    if let Some((from, pointer, let_go)) = moved {
+        let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pointer);
+        let ghost = card_at(from).translate(pointer - origin);
+        painter.rect(ghost, 6.0, theme.sel.gamma_multiply(0.15), Stroke::new(1.5, theme.sel), StrokeKind::Inside);
+        let name = progression.chords[from].chord.name(key);
+        text(
+            &painter,
+            ghost.left_top() + vec2(10.0, 20.0),
+            Align2::LEFT_CENTER,
+            &name,
+            STRONG.size(18.0),
+            theme.ink[0],
+        );
+        if let Some(to) = nearest(pointer).filter(|to| *to != from) {
+            let target = card_at(to);
+            let edge = if to > from { target.right() + GAP / 2.0 } else { target.left() - GAP / 2.0 };
+            painter.vline(edge, target.y_range(), Stroke::new(3.0, theme.sel));
+            if let_go {
+                app.run(Action::MoveProgressionChord { from, to });
+            }
+        }
     }
 
     // After the last chord, the place to type the next one. It keeps the keyboard after
@@ -238,7 +307,7 @@ fn show_chords(
 }
 
 /// The key that is written in, its chords, and the circle of fifths. A click on a chord
-/// puts it on the end of the progression.
+/// puts it on the end of the progression, or in the place of the chord of the selected card.
 fn show_key(ui: &Ui, app: &mut App, theme: &Theme, area: Rect) {
     let painter = ui.painter_at(area);
     let key = app.key_at_cursor();
@@ -252,7 +321,9 @@ fn show_key(ui: &Ui, app: &mut App, theme: &Theme, area: Rect) {
         app.run(Action::SetSongKey);
     }
 
-    let heading = format!("CHORDS IN {} - CLICK TO ADD", shown.name().to_uppercase());
+    // With a card selected, a chord that is clicked goes in its place.
+    let does = if app.view.progression_chord.is_some() { "REPLACE" } else { "ADD" };
+    let heading = format!("CHORDS IN {} - CLICK TO {does}", shown.name().to_uppercase());
     text(&painter, at(14.0, 56.0), Align2::LEFT_CENTER, &heading, CAPS, theme.ink[2]);
     let wide = (area.width() - 28.0 - 6.0 * 4.0) / 7.0;
     for (n, chord) in shown.chords().into_iter().enumerate() {
@@ -271,7 +342,8 @@ fn show_key(ui: &Ui, app: &mut App, theme: &Theme, area: Rect) {
         }
     }
 
-    text(&painter, at(14.0, 126.0), Align2::LEFT_CENTER, "CIRCLE OF FIFTHS - CLICK TO ADD", CAPS, theme.ink[2]);
+    let heading = format!("CIRCLE OF FIFTHS - CLICK TO {does}");
+    text(&painter, at(14.0, 126.0), Align2::LEFT_CENTER, &heading, CAPS, theme.ink[2]);
     show_wheel(ui, app, theme, shown, at(14.0 + RINGS[2], 138.0 + RINGS[2]));
     let home = format!("{} is at the top.", shown.chords()[0].name(Some(shown)));
     let about = [home.as_str(), "Outside: major chords.", "Inside: minor chords.", "Filled: in the key."];

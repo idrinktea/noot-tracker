@@ -494,7 +494,7 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, state: &mut State, editin
     show_ruler(ui, app, theme, state, &doc, scale, ruler);
     show_sections(ui, app, theme, state, &doc, scale, sections);
     show_tempo(ui, app, theme, state, &doc, scale, tempo);
-    show_chords(ui, app, theme, state, &doc, scale, chords);
+    show_chords(ui, app, theme, state, editing, &doc, scale, chords);
     show_overview(ui, theme, state, &doc, overview, grid);
 
     // Over everything: the loop, the cursor and the place the song has got to.
@@ -757,7 +757,17 @@ fn show_tempo(ui: &Ui, app: &mut App, theme: &Theme, state: &mut State, doc: &Do
 /// The chord track: the key of the song and its changes of key along the top, and the chords
 /// under them, each with its numeral in the key in force and a warning sign if it has a note
 /// that the key has not.
-fn show_chords(ui: &Ui, app: &mut App, theme: &Theme, state: &mut State, doc: &Document, scale: Scale, row: Rect) {
+#[allow(clippy::too_many_arguments)]
+fn show_chords(
+    ui: &mut Ui,
+    app: &mut App,
+    theme: &Theme,
+    state: &mut State,
+    editing: &mut Option<(Id, String)>,
+    doc: &Document,
+    scale: Scale,
+    row: Rect,
+) {
     let grid = row.with_min_x(row.left() + HEADS);
     let painter = ui.painter_at(grid);
     painter.rect_filled(grid, 0.0, theme.well2);
@@ -865,6 +875,8 @@ fn show_chords(ui: &Ui, app: &mut App, theme: &Theme, state: &mut State, doc: &D
         Drag::Chord(id, _) | Drag::ChordEnd(id) => doc.chords.iter().find(|c| c.id == id).map(|c| (drag, *c)),
         _ => None,
     });
+    // The chord that was double-clicked, to type another name over it.
+    let mut naming = None;
     if let (Some(Drag::KeyChange(id)), Some(at)) = (state.drag, pointer) {
         let tick = app.snap(scale.tick(at.x));
         painter.vline(scale.x(tick), grid.y_range(), Stroke::new(2.0, theme.sel));
@@ -892,7 +904,7 @@ fn show_chords(ui: &Ui, app: &mut App, theme: &Theme, state: &mut State, doc: &D
         match (key_at(at), chord_at(at)) {
             (Some(target), _) => app.run(Action::ShowKeyPicker(target)),
             (None, _) if strip.contains(at) => app.run(Action::ShowKeyPicker(KeyFor::New(app.snap(scale.tick(at.x))))),
-            (None, Some(_)) => {}
+            (None, Some(chord)) => naming = Some(chord.id),
             (None, None) => app.run(Action::AddChordAt(app.snap_before(scale.tick(at.x)))),
         }
     } else if let Some(at) = pointer.filter(|_| response.clicked()) {
@@ -907,6 +919,15 @@ fn show_chords(ui: &Ui, app: &mut App, theme: &Theme, state: &mut State, doc: &D
     }
     if response.drag_stopped() {
         state.drag = None;
+    }
+    // The field is over the chord, and is wide enough to type in on a short chord too.
+    for chord in &doc.chords {
+        let rect = block_rect(scale, under, chord.start, chord.end());
+        let field = Rect::from_min_size(rect.left_top(), vec2(rect.width().max(90.0), rect.height()));
+        let (id, name) = (Id::unique(("chord in the track", chord.id)), chord.chord.name(doc.key_at(chord.start)));
+        if let Some(name) = theme::field_in_place(ui, id, field, &name, editing, naming == Some(chord.id)) {
+            app.run(Action::NameChord { id: chord.id, name });
+        }
     }
 }
 

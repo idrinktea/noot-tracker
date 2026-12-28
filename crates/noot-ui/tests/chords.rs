@@ -111,6 +111,30 @@ fn a_double_click_on_the_chord_track_adds_a_chord_for_the_bar_and_its_name_is_ty
 }
 
 #[test]
+fn a_double_click_on_a_chord_of_the_track_types_another_chord_over_it() {
+    let mut display = in_a_minor();
+    display.double_click(on_chords(&display, 2.5));
+    // All of the name is selected, so what is typed goes in its place.
+    display.type_text("D minor");
+    display.press(Key::Enter);
+    assert_eq!(names(&display), "Am Dm C E Am F C E");
+    assert_eq!(chords(&display)[1], ("Dm".to_string(), 2.0, 1.0), "in the same place, for as long");
+    assert_eq!(display.app.undo_label(), Some("Change chord to Dm"));
+
+    // Escape leaves the chord as it was.
+    display.double_click(on_chords(&display, 3.5));
+    display.type_text("G7");
+    display.press(Key::Escape);
+    assert_eq!(names(&display), "Am Dm C E Am F C E");
+
+    display.double_click(on_chords(&display, 3.5));
+    display.type_text("wobbly");
+    display.press(Key::Enter);
+    assert_eq!(names(&display), "Am Dm C E Am F C E");
+    assert!(display.shows("\"wobbly\" is not a chord. A chord is typed as E major, C minor 7, Cm7, F add6 or G/B"));
+}
+
+#[test]
 fn what_is_typed_that_is_not_a_chord_changes_nothing_and_the_status_line_says_how_a_chord_is_typed() {
     let mut display = in_a_minor();
     display.click(on_chords(&display, 2.5));

@@ -70,7 +70,7 @@ fn in_key(display: &Display, heading: &str, name: &str) -> Pos2 {
 
 /// A chord on the circle of fifths: the copy of its name under the heading of the wheel.
 fn on_wheel(display: &Display, name: &str) -> Pos2 {
-    let heading = display.find("CIRCLE OF FIFTHS - CLICK TO ADD");
+    let heading = display.starting("CIRCLE OF FIFTHS").1;
     let on = display.all(name).into_iter().find(|at| at.y > heading.y && at.x > heading.x - 120.0);
     on.unwrap_or_else(|| panic!("{name} is not on the wheel"))
 }
@@ -207,6 +207,80 @@ fn a_chord_is_made_longer_and_shorter_by_half_a_bar_and_taken_out() {
 
     display.click(on_cards(&display, "x", 0));
     assert_eq!(written(&display), "F 0.5");
+}
+
+#[test]
+fn a_click_on_the_name_of_a_card_types_another_chord_in_its_place() {
+    let mut display = editor(Some("A minor"));
+    display.run(Action::SetProgression(a_bar_each("", &["Am", "F", "G"])));
+    display.click(on_cards(&display, "+", 1));
+    display.rest_on(on_cards(&display, "F", 0));
+    assert!(display.shows("Click to type another chord in its place"));
+
+    // All of the name is selected, so what is typed goes in its place.
+    display.click(on_cards(&display, "F", 0));
+    display.type_text("D minor 7");
+    display.press(Key::Enter);
+    assert_eq!(written(&display), "Am 1, Dm7 1.5, G 1", "in the same place, for as long");
+    assert!(display.shows("minor seventh") && display.shows("D F A C") && display.shows("iv7"));
+
+    // Escape leaves the chord as it was.
+    display.click(on_cards(&display, "G", 0));
+    display.type_text("E7");
+    display.press(Key::Escape);
+    assert_eq!(written(&display), "Am 1, Dm7 1.5, G 1");
+
+    // What is not a chord changes nothing, and the status line says how a chord is typed.
+    display.click(on_cards(&display, "G", 0));
+    display.type_text("wobbly");
+    display.press(Key::Enter);
+    assert_eq!(written(&display), "Am 1, Dm7 1.5, G 1");
+    assert!(display.shows("\"wobbly\" is not a chord. A chord is typed as E major, C minor 7, Cm7, F add6 or G/B"));
+}
+
+#[test]
+fn a_chord_that_is_clicked_goes_in_the_place_of_the_chord_of_the_selected_card() {
+    let mut display = editor(Some("A minor"));
+    display.run(Action::SetProgression(a_bar_each("", &["Am", "F", "G"])));
+    // What kind of chord it is, on the card of F: a place on the card that is no button.
+    let on_f = on_cards(&display, "major triad", 0);
+    display.rest_on(on_f);
+    assert!(display.shows("Click to select. Drag to move."));
+    display.click(on_f);
+    assert_eq!(display.app.view.progression_chord, Some(1));
+    let heading = "CHORDS IN A MINOR - CLICK TO REPLACE";
+    assert!(display.shows(heading) && display.shows("CIRCLE OF FIFTHS - CLICK TO REPLACE"));
+
+    display.click(in_key(&display, heading, "Dm"));
+    assert_eq!(written(&display), "Am 1, Dm 1, G 1");
+    // The card stays selected, so the next chord that is clicked goes there too.
+    display.click(on_wheel(&display, "E"));
+    assert_eq!(written(&display), "Am 1, E 1, G 1");
+
+    // A click on the selected card lets it go. A chord that is clicked then goes on the end.
+    display.click(on_cards(&display, "major triad", 0));
+    assert_eq!(display.app.view.progression_chord, None);
+    assert!(display.shows("CIRCLE OF FIFTHS - CLICK TO ADD"));
+    display.click(in_key(&display, "CHORDS IN A MINOR - CLICK TO ADD", "Dm"));
+    assert_eq!(written(&display), "Am 1, E 1, G 1, Dm 1");
+}
+
+#[test]
+fn a_card_is_dragged_to_another_place_in_the_progression() {
+    let mut display = editor(None);
+    display.run(Action::SetProgression(a_bar_each("", &["Am", "F", "C", "G"])));
+    // Each card is found by the notes of its chord.
+    let card = |display: &Display, notes: &str| on_cards(display, notes, 0);
+
+    // The card of Am is let go on the card of C: it goes to the third place.
+    display.drag(card(&display, "A C E"), card(&display, "C E G"));
+    assert_eq!(written(&display), "F 1, C 1, Am 1, G 1");
+    display.drag(card(&display, "G B D"), card(&display, "F A C"));
+    assert_eq!(written(&display), "G 1, F 1, C 1, Am 1");
+
+    // A card that is let go away from the cards stays where it was.
+    display.drag(card(&display, "G B D"), display.find("WHOLE SONG"));
+    assert_eq!(written(&display), "G 1, F 1, C 1, Am 1");
 }
 
 #[test]

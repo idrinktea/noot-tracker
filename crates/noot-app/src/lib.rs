@@ -441,6 +441,9 @@ pub struct View {
     pub chord_editor: bool,
     /// The chord progression that is being written there.
     pub progression: Progression,
+    /// The card of that progression that is selected, counted from 0. A chord that is
+    /// clicked in the key or on the circle of fifths then goes in its place.
+    pub progression_chord: Option<usize>,
     pub snap: Snap,
     /// The view of the controller editor that is shown. None shows the first.
     pub desk: Option<Id>,
@@ -500,6 +503,7 @@ impl Default for View {
             song_cursor: 0,
             chord_editor: false,
             progression: Progression::default(),
+            progression_chord: None,
             snap: Snap::Bar,
             desk: None,
             layout: false,
@@ -1755,8 +1759,21 @@ pub enum Action {
     ToggleChordEditor,
     /// The progression that is being written becomes this one.
     SetProgression(Progression),
-    /// Adds a chord to the end of the progression, for a bar.
+    /// Adds a chord to the end of the progression, for a bar. With a card selected, the
+    /// chord goes in the place of the chord of that card, and has its length.
     AddToProgression(noot_music::Chord),
+    /// Selects a card of the progression, counted from 0, or none.
+    SelectProgressionChord(Option<usize>),
+    /// The chord of a card becomes the one that was typed. It keeps its place and its length.
+    NameProgressionChord {
+        at: usize,
+        name: String,
+    },
+    /// Moves a card to another place in the progression. Both are counted from 0.
+    MoveProgressionChord {
+        from: usize,
+        to: usize,
+    },
     /// As `AddToProgression`, with the chord as it was typed: "C minor 7".
     TypeChord(String),
     /// Takes up this one of `COMMON`, on the home note of the key.

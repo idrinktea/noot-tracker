@@ -1231,6 +1231,8 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
                 Action::LoadCommon(3),
                 Action::SaveProgression,
                 Action::TypeChord("Fmaj7".into()),
+                // The second card is selected: a chord that is clicked goes in its place.
+                Action::SelectProgressionChord(Some(1)),
                 Action::SetSongCursor(8 * 4 * BEAT),
             ],
         ),

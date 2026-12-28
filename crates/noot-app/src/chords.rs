@@ -144,7 +144,7 @@ impl App {
                 Ok(chord) => {
                     self.edit(&format!("Change chord to {chord}"), |e| e.change_chord(id, |c| c.chord = chord));
                 }
-                Err(why) => self.status = format!("{why}. A chord is typed as E major, C minor 7, Cm7, F add6 or G/B"),
+                Err(why) => self.status = format!("{why}. {}", crate::progressions::TYPED_AS),
             },
             MoveChord { id, start, done } => {
                 self.drag("Move chord".into(), done, |e| e.move_chord(id, start.max(0)));

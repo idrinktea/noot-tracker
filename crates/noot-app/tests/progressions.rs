@@ -86,6 +86,98 @@ fn a_chord_that_is_clicked_goes_on_the_end_of_the_progression() {
     assert_eq!(written(&studio), "Am 1, F 1");
 }
 
+/// Am for a bar, F for two bars and G for a bar.
+fn am_f_g() -> Progression {
+    let chords = [("Am", BAR), ("F", 2 * BAR), ("G", BAR)];
+    let chords = chords.map(|(chord, length)| ProgressionChord { chord: chord.parse().unwrap(), length });
+    Progression { name: "Verse".into(), chords: chords.to_vec() }
+}
+
+#[test]
+fn a_chord_that_is_clicked_while_a_card_is_selected_goes_in_its_place_and_has_its_length() {
+    let mut studio = Studio::new();
+    studio.run(Action::SetProgression(am_f_g()));
+    studio.run(Action::SelectProgressionChord(Some(1)));
+    assert_eq!(studio.app.status, "F is selected. A chord that is clicked in the key or on the circle takes its place");
+    studio.run(Action::AddToProgression("Dm7".parse().unwrap()));
+    assert_eq!(written(&studio), "Am 1, Dm7 2, G 1");
+    // The card stays selected, so that another chord can be tried there.
+    studio.run(Action::AddToProgression("Fmaj7".parse().unwrap()));
+    assert_eq!(written(&studio), "Am 1, Fmaj7 2, G 1");
+
+    // A chord that is typed in the place for a new chord goes on the end all the same.
+    typed(&mut studio, &["E"]);
+    assert_eq!(written(&studio), "Am 1, Fmaj7 2, G 1, E 1");
+
+    // With no card selected, a chord that is clicked goes on the end again.
+    studio.run(Action::SelectProgressionChord(None));
+    studio.run(Action::AddToProgression("C".parse().unwrap()));
+    assert_eq!(written(&studio), "Am 1, Fmaj7 2, G 1, E 1, C 1");
+}
+
+#[test]
+fn the_chord_of_a_card_is_typed_again_and_keeps_its_place_and_its_length() {
+    let mut studio = Studio::new();
+    studio.run(Action::SetProgression(am_f_g()));
+    studio.run(Action::NameProgressionChord { at: 1, name: "D minor 7".into() });
+    assert_eq!(written(&studio), "Am 1, Dm7 2, G 1");
+
+    studio.run(Action::NameProgressionChord { at: 1, name: "wobbly".into() });
+    assert_eq!(
+        studio.app.status,
+        "\"wobbly\" is not a chord. A chord is typed as E major, C minor 7, Cm7, F add6 or G/B"
+    );
+    assert_eq!(written(&studio), "Am 1, Dm7 2, G 1", "the chord stays as it was");
+}
+
+#[test]
+fn a_card_is_moved_to_another_place_and_the_card_that_was_selected_stays_selected() {
+    let mut studio = Studio::new();
+    studio.run(Action::SetProgression(a_bar_each("", &["Am", "F", "C", "G"])));
+    studio.run(Action::SelectProgressionChord(Some(1)));
+    let selected = |studio: &Studio| {
+        let card = studio.app.view.progression_chord.unwrap();
+        studio.app.view.progression.chords[card].chord.to_string()
+    };
+
+    // The first card goes to the third place. The cards between move up to make room.
+    studio.run(Action::MoveProgressionChord { from: 0, to: 2 });
+    assert_eq!((written(&studio).as_str(), selected(&studio).as_str()), ("F 1, C 1, Am 1, G 1", "F"));
+    // The last card goes to the front.
+    studio.run(Action::MoveProgressionChord { from: 3, to: 0 });
+    assert_eq!((written(&studio).as_str(), selected(&studio).as_str()), ("G 1, F 1, C 1, Am 1", "F"));
+    // The selected card is moved itself.
+    studio.run(Action::MoveProgressionChord { from: 1, to: 3 });
+    assert_eq!((written(&studio).as_str(), selected(&studio).as_str()), ("G 1, C 1, Am 1, F 1", "F"));
+
+    studio.run(Action::MoveProgressionChord { from: 1, to: 9 });
+    assert_eq!(written(&studio), "G 1, C 1, Am 1, F 1", "there is no tenth place");
+}
+
+#[test]
+fn no_card_is_selected_once_a_card_is_taken_out_or_another_progression_is_taken_up() {
+    let mut studio = Studio::new();
+    let four = a_bar_each("", &["Am", "F", "C", "G"]);
+    studio.run(Action::SetProgression(four.clone()));
+    studio.run(Action::SelectProgressionChord(Some(7)));
+    assert_eq!(studio.app.view.progression_chord, None, "there is no eighth card");
+    studio.run(Action::SelectProgressionChord(Some(2)));
+
+    // A chord that is made longer is still the same card.
+    let mut longer = four.clone();
+    longer.chords[0].length = 2 * BAR;
+    studio.run(Action::SetProgression(longer.clone()));
+    assert_eq!(studio.app.view.progression_chord, Some(2));
+
+    longer.chords.remove(0);
+    studio.run(Action::SetProgression(longer));
+    assert_eq!(studio.app.view.progression_chord, None);
+
+    studio.run(Action::SelectProgressionChord(Some(1)));
+    studio.run(Action::LoadCommon(0));
+    assert_eq!(studio.app.view.progression_chord, None);
+}
+
 #[test]
 fn the_common_progressions_are_listed_by_name_with_their_numerals() {
     let listed: Vec<(&str, String)> = COMMON.iter().map(|common| (common.name, common.numerals())).collect();

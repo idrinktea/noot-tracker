@@ -550,6 +550,32 @@ pub fn text_field(
     field(ui, id, rect, current, editing, FontId::proportional(12.0), Align2::LEFT_CENTER)
 }
 
+/// A line of text that is typed over where it stands. The field is there only while it has
+/// the keyboard. `open` puts it there with all of its text selected, so that what is typed
+/// next goes in the place of the text. Gives the new text as `text_field` does.
+pub fn field_in_place(
+    ui: &mut Ui,
+    id: Id,
+    rect: Rect,
+    current: &str,
+    editing: &mut Option<(Id, String)>,
+    open: bool,
+) -> Option<String> {
+    if open {
+        let all = [0, current.chars().count()].map(egui::text::CCursor::new);
+        let mut state = egui::text_edit::TextEditState::default();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(all[0], all[1])));
+        state.store(ui.ctx(), id);
+        ui.memory_mut(|memory| memory.request_focus(id));
+    }
+    // In the frame it loses the keyboard it is still there, to give what was typed.
+    let typed_in = editing.as_ref().is_some_and(|(field, _)| *field == id);
+    if !typed_in && !ui.memory(|memory| memory.has_focus(id)) {
+        return None;
+    }
+    text_field(ui, id, rect, current, editing)
+}
+
 fn field(
     ui: &mut Ui,
     id: Id,
