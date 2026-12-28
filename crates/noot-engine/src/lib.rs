@@ -421,6 +421,16 @@ impl LinkCell {
 unsafe impl Send for LinkCell {}
 unsafe impl Sync for LinkCell {}
 
+/// The slots of saved settings of a module that has them (`part::SLOTS`).
+struct Saved {
+    /// The setting that selects a slot: 0 for none, and then 1 for the first slot.
+    switch: usize,
+    /// The settings that a slot keeps.
+    keeps: Box<[usize]>,
+    /// What was saved to each slot: a value for each of `keeps`.
+    slots: Box<[Option<Box<[f32]>>]>,
+}
+
 struct Node {
     id: Id,
     cell: Arc<Cell>,
@@ -432,6 +442,8 @@ struct Node {
     beats: Box<[InBeats]>,
     /// The parameters that control links move.
     moved: Box<[Moved]>,
+    /// Its slots of saved settings, if something was saved to one.
+    saved: Option<Saved>,
     samples: Box<[RawSample]>,
     /// The loop of the sample in each slot.
     loops: Box<[RawLoop]>,
@@ -1894,6 +1906,15 @@ fn give(node: &Node, tempo: f64) {
             knob += part * if part > 0.0 { (link.high - base).max(0.0) } else { (base - link.low).max(0.0) };
         }
         slots.given[moved.param] = value_at(param, knob);
+    }
+    // A slot that is selected is given in the place of the settings it keeps.
+    if let Some(saved) = &node.saved {
+        let selected = (slots.given[saved.switch].round() as usize).checked_sub(1);
+        if let Some(Some(values)) = selected.and_then(|slot| saved.slots.get(slot)) {
+            for (param, value) in saved.keeps.iter().zip(values.iter()) {
+                slots.given[*param] = *value;
+            }
+        }
     }
     for (shown, given) in cell.values.iter().zip(slots.given.iter()) {
         shown.store(given.to_bits(), Relaxed);

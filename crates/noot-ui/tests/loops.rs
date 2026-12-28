@@ -3,8 +3,8 @@
 
 mod common;
 
-use common::Display;
-use egui::{Pos2, vec2};
+use common::{Display, SCREEN};
+use egui::{Modifiers, Pos2, vec2};
 use noot_app::{Action, Selected, TEMPLATES, Tab};
 use noot_doc::{ControllerKind, Id};
 use noot_module_api::looper::{EMPTY, PLAYING, RECORDING};
@@ -147,4 +147,100 @@ fn a_looper_a_matrix_and_the_tempo_are_put_on_a_view_from_the_menu() {
     let kinds: Vec<_> = desk.controllers.iter().map(|controller| controller.kind.clone()).collect();
     let (looper, matrix) = (of_kind(&display, "noot.looper"), of_kind(&display, "noot.matrix"));
     assert_eq!(kinds, [ControllerKind::Loops(looper), ControllerKind::Grid(matrix), ControllerKind::Tempo]);
+}
+
+// ---- The slots of the routing matrix
+
+/// The matrix of the loop station in the panel. Its grid sends every loop past the effects.
+fn with_the_matrix_in_the_panel() -> (Display, Id) {
+    let mut display = station();
+    let matrix = of_kind(&display, "noot.matrix");
+    display.run(Action::Select(Selected::Module(matrix)));
+    (display, matrix)
+}
+
+/// The button of a slot of the matrix in the panel, by its number.
+fn slot(display: &Display, number: &str) -> Pos2 {
+    let line = display.find("SLOTS").y;
+    let under = |at: &Pos2| at.x > SCREEN.x - 380.0 && at.y > line && at.y < line + 50.0;
+    display.all(number).into_iter().find(under).unwrap_or_else(|| panic!("no slot {number} under SLOTS"))
+}
+
+/// What was saved to a slot of the matrix, counted from 0: the level of its first square.
+fn saved(display: &Display, matrix: Id, slot: usize) -> Option<f32> {
+    let module = display.app.doc().module(matrix).unwrap();
+    module.saved.get(slot).cloned().flatten().map(|levels| levels[0])
+}
+
+fn setting(display: &Display, matrix: Id, param: usize) -> f32 {
+    display.app.doc().module(matrix).unwrap().params[param]
+}
+
+/// The first square of the grid: how much of the first loop goes to the dub echo.
+fn first_square(display: &Display) -> Pos2 {
+    let row = display.all("LOOPER 1").into_iter().max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+    Pos2::new(first(display, "DUB ECHO").x, row.y)
+}
+
+#[test]
+fn a_click_on_an_empty_slot_saves_the_grid_there_and_a_click_on_a_saved_slot_plays_it() {
+    use noot_modules::matrix::SLOT;
+    let (mut display, matrix) = with_the_matrix_in_the_panel();
+    display.rest_on(slot(&display, "3"));
+    assert!(display.shows("Empty. A click saves here."));
+    display.click(slot(&display, "3"));
+    assert_eq!((saved(&display, matrix, 2), setting(&display, matrix, SLOT)), (Some(0.0), 3.0));
+    assert_eq!(display.app.status, "Routing: saved to slot 3");
+
+    // A square is dragged part of the way. The change is in the grid, and the slot is as it
+    // was saved: the switch is at off, so the grid plays.
+    let square = first_square(&display);
+    display.drag(square, square + vec2(20.0, 0.0));
+    let level = setting(&display, matrix, 0);
+    assert!((10.0..90.0).contains(&level) && display.shows(&format!("{level:.0}%")));
+    assert_eq!((saved(&display, matrix, 2), setting(&display, matrix, SLOT)), (Some(0.0), 0.0));
+
+    // A click on the slot plays it again, and the grid shows what the slot holds.
+    display.click(slot(&display, "3"));
+    assert_eq!(setting(&display, matrix, SLOT), 3.0);
+    assert!(!display.shows(&format!("{level:.0}%")), "the square is empty in the slot");
+    assert_eq!(setting(&display, matrix, 0), level, "the grid keeps what it was set to");
+}
+
+#[test]
+fn a_click_with_shift_saves_over_a_slot_and_its_menu_clears_it() {
+    use noot_modules::matrix::SLOT;
+    let (mut display, matrix) = with_the_matrix_in_the_panel();
+    display.click(slot(&display, "1"));
+    display.click(first_square(&display));
+    assert_eq!((saved(&display, matrix, 0), setting(&display, matrix, 0)), (Some(0.0), 100.0));
+
+    // Without Shift the click would play the slot. With Shift the grid goes into it.
+    display.click_with(Modifiers::SHIFT, slot(&display, "1"));
+    assert_eq!((saved(&display, matrix, 0), setting(&display, matrix, SLOT)), (Some(100.0), 1.0));
+    display.rest_on(slot(&display, "1"));
+    assert!(display.shows("A click plays this slot. Shift and a click saves over it."));
+
+    display.right_click(slot(&display, "1"));
+    assert!(display.shows("Save to slot 1"));
+    display.click_on("Clear slot 1");
+    assert_eq!(saved(&display, matrix, 0), None);
+    assert_eq!(display.app.undo_label(), Some("Clear slot 1 of Routing"));
+}
+
+#[test]
+fn the_switch_of_the_slots_is_a_knob_in_the_panel_with_all_that_a_knob_has() {
+    use noot_modules::matrix::SLOT;
+    let (mut display, matrix) = with_the_matrix_in_the_panel();
+    assert!(display.shows("off"), "no slot is selected in a new matrix");
+    let name = display.all("SLOT").into_iter().find(|at| at.x > SCREEN.x - 380.0).unwrap();
+    let knob = name - vec2(0.0, 25.0);
+    display.drag(knob, knob - vec2(0.0, 150.0));
+    assert_eq!(setting(&display, matrix, SLOT), 8.0, "all the way up is the last slot");
+    display.double_click(knob);
+    assert_eq!(setting(&display, matrix, SLOT), 0.0, "a double click puts it back at off");
+    // It is the one place where the switch is shown.
+    assert!(!display.shows("SETTINGS"));
+    display.right_click(knob);
+    assert!(display.shows("LETTER") && display.shows("Automation track in the song"));
 }

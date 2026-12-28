@@ -9,7 +9,7 @@ pub mod host;
 
 /// A module is refused unless its major version is this one. Minor versions only add.
 pub const ABI_MAJOR: u32 = 0;
-pub const ABI_MINOR: u32 = 35;
+pub const ABI_MINOR: u32 = 36;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -975,6 +975,14 @@ pub mod part {
     /// the group has no name over it either: the row of that switch says it. Since 0.35.
     pub const GROUP: u32 = 22;
 
+    /// Numbered slots, each of which keeps a saved copy of some settings of the module. The
+    /// first setting of the part is a switch that selects a slot: its first position is for
+    /// no slot, and each position after it is for one slot. The other settings are the ones
+    /// that a slot keeps. The program holds what is saved. While the switch selects a slot
+    /// that something was saved to, the program hands the module the saved values in the
+    /// place of those settings: the module does nothing for it. Since 0.36.
+    pub const SLOTS: u32 = 23;
+
     /// True for a part that has values for the module to write: a meter, a table, loops, a
     /// place in a sample, a voice, a recorder, a map, tones or rates.
     pub const fn reads(kind: u32) -> bool {
@@ -1230,6 +1238,12 @@ impl Part {
     /// See `part::GROUP`. Since 0.35.
     pub const fn group(name: &'static str, params: &'static [u32]) -> Self {
         Self::new(part::GROUP, name, params)
+    }
+
+    /// See `part::SLOTS`: the switch that selects a slot, and then the settings that a slot
+    /// keeps. Since 0.36.
+    pub const fn slots(name: &'static str, params: &'static [u32]) -> Self {
+        Self::new(part::SLOTS, name, params)
     }
 
     /// See `part::FILE`. It shows no settings. Since 0.17.

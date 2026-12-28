@@ -120,7 +120,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 | Modulation effects | Chorus. Flanger. Phaser. Ring modulator. Pitch shifter |
 | Live effects | Beat repeat, with a button that is held. Glitch and tape stop, each with a switch or a chance to play. Effects loop (sends a sound out through other modules and mixes what comes back with it: a pad fades between two inputs and from dry to wet, and a button that is held leaves the effects to ring out alone) |
 | Note effects | Arpeggiator, chord generator and bouncing ball. They turn held notes into a run, each note into a chord, or each note into hits that come faster and faster as a ball bounces, and play any source along a note link |
-| Utility | Stereo width. Mixer. Splitter. Routing matrix (eight sounds to four places, in a grid) |
+| Utility | Stereo width. Mixer. Splitter. Routing matrix (eight sounds to four places, in a grid, with eight slots that keep a grid each and a knob that selects the one that plays) |
 | Modulators | LFO (sine, triangle, saw, square, pulse, random). ADSR envelope (started by notes, with an inverse switch for ducking, and a fixed release that gives every note the same length). Step sequencer. Drawn curve. Envelope follower (peaks, RMS or the strongest tone). Level gate. Note to value. MIDI CC. Maths |
 | Outputs | Sound card out. Sample recorder (records what comes into it into a sample slot of another module, by a switch that a pattern can flick) |
 
@@ -437,7 +437,7 @@ Two things to know everywhere:
 
 ## Files
 
-- A project is one `.noot` file (SQLite inside). It holds the song, its samples (unless the project keeps them in a folder beside it) and the whole undo history. The save format has a version number, now 46. Recordings are wav files in a folder beside the project. A file in any older format is upgraded when it is opened. A file from a newer version of the program is refused, with a message that says which version it needs.
+- A project is one `.noot` file (SQLite inside). It holds the song, its samples (unless the project keeps them in a folder beside it) and the whole undo history. The save format has a version number, now 48. Recordings are wav files in a folder beside the project. A file in any older format is upgraded when it is opened. A file from a newer version of the program is refused, with a message that says which version it needs.
 - Presets (`.nootpreset`) and saved groups (`.nootgroup`) are kept in the `presets` and `groups` folders of the settings folder. The presets that come with a module are not files.
 - Earlier versions had groups with no output of their own. A project from then gets an output for each group when it is opened, and the sound links that left a group are led through it (a step in the history that can be undone). A saved group from then gets its outputs when it is added.
 - Earlier versions had a Random modulator. A project, a preset or a saved group that holds one opens with an LFO of the random shape in its place, set to do the same.

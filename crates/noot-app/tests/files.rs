@@ -582,7 +582,8 @@ fn opened_from_the_corpus(format: u32) -> Studio {
 /// speaker turning fast, a chip synth that is rough, a noise source that sounds all the time,
 /// a drum synth of ten drums with its toms tuned up, a wavetable synth that plays a table cut
 /// from a sample, a long file player with a block as long as its file, a looper with a take in
-/// its first slot that plays backwards, a routing matrix that sends it two ways, the
+/// its first slot that plays backwards, a routing matrix that sends it one way and has two
+/// ways saved to its third slot, the
 /// controllers for both and for the tempo, a clip player with a clip of three beats, a group
 /// with a volume, a pan and a solo, a track that one module plays alone, makeup gain on a link,
 /// a plugin with a state of its own, a row with two effects, a sample recorder with the slot
@@ -890,6 +891,9 @@ fn add_this_format_to_the_corpus() {
     let ways = studio.add_wired("noot.matrix");
     studio.run(Action::AddLink { from: loops, to: ways });
     set(&mut studio, ways, matrix::LEVEL + 1, 40.0);
+    // The two ways are saved to the third slot of the matrix, and the grid then sends it one way.
+    studio.run(Action::SaveSlot { module: ways, slot: 2 });
+    set(&mut studio, ways, matrix::LEVEL + 1, 0.0);
     for new in [NewController::Loops(loops), NewController::Grid(ways), NewController::Tempo] {
         studio.run(Action::AddController { new, pos: None });
     }
@@ -1511,6 +1515,27 @@ fn a_project_saved_in_format_47_opens_with_its_letters_and_the_switch_that_keeps
     assert_eq!(wave.target, noot_doc::ParamRef { module: lead, param: synth::WAVE_1 });
     assert!(matches!(wave.how, noot_doc::How::Positions { default: 0, .. }), "{:?}", wave.how);
     assert!(doc.knobs_to_tracks);
+}
+
+#[test]
+fn a_project_saved_in_format_48_opens_with_what_was_saved_to_a_slot_of_its_matrix() {
+    use noot_modules::matrix;
+    let studio = opened_from_the_corpus(48);
+    let doc = studio.app.doc();
+    let ways = doc.modules.iter().find(|module| module.kind == "noot.matrix").unwrap();
+    assert_eq!(ways.params[matrix::LEVEL..matrix::LEVEL + 2], [100.0, 0.0], "the grid sends the loop one way");
+    assert_eq!(ways.params[matrix::SLOT], 0.0, "and the grid is what plays");
+    assert!(ways.saved[0].is_none() && ways.saved[1].is_none(), "the first two slots are empty");
+    assert_eq!(ways.saved[2].as_ref().unwrap()[..2], [100.0, 40.0], "two ways are in the third slot");
+}
+
+#[test]
+fn a_project_from_before_the_slots_of_a_matrix_opens_with_its_grid_and_nothing_saved() {
+    use noot_modules::matrix;
+    let studio = opened_from_the_corpus(47);
+    let ways = studio.app.doc().modules.iter().find(|module| module.kind == "noot.matrix").unwrap().clone();
+    assert_eq!(ways.params[matrix::LEVEL..matrix::LEVEL + 2], [100.0, 40.0]);
+    assert!(ways.saved.is_empty() && studio.app.slot_now(ways.id).is_none());
 }
 
 #[test]

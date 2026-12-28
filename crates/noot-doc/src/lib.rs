@@ -310,6 +310,11 @@ pub struct Module {
     /// which of its slots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub records_into: Option<(Id, usize)>,
+    /// For a module with slots of saved settings: what was saved to each slot, a value for
+    /// each setting that a slot keeps, in the order of the module. None for an empty slot.
+    /// A slot that is not listed is empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved: Vec<Option<Vec<f32>>>,
 }
 
 impl Module {

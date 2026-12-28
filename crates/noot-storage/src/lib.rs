@@ -12,9 +12,9 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 /// The save format this version writes. It goes up only when older versions could not read the result.
-pub const FORMAT: u32 = 47;
+pub const FORMAT: u32 = 48;
 /// The oldest NootTracker that reads `FORMAT`.
-const NEEDS: &str = "0.0.6";
+const NEEDS: &str = "0.0.7";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// `UPGRADES[n]` turns a format n document into a format n + 1 document.
@@ -66,6 +66,7 @@ const UPGRADES: [fn(&mut Value); FORMAT as usize] = [
     the_output_of_a_group_is_a_connector,
     the_timpani_are_a_type_of_tuned_percussion,
     letters_move_settings_and_a_volume_goes_to_ff,
+    a_module_keeps_slots_of_saved_settings,
 ];
 
 fn tempo_was_called_bpm(document: &mut Value) {
@@ -577,6 +578,11 @@ fn letters_move_settings_and_a_volume_goes_to_ff(document: &mut Value) {
         project.insert("letters".into(), all.into());
     }
 }
+
+/// Format 48 is the first in which a module keeps slots of saved settings (`saved`): a
+/// routing matrix has eight, and a setting that selects the one that plays. A matrix from
+/// before has nothing saved, and plays its grid as it did.
+fn a_module_keeps_slots_of_saved_settings(_: &mut Value) {}
 
 /// The ids of the Timpani modules of a project from before format 46.
 #[derive(Default)]

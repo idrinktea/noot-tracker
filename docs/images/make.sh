@@ -42,6 +42,7 @@ shot pattern-vocal pattern-vocal
 shot voice-notes voice-notes
 shot full-view-sample-recorder sample-recorder
 shot loops-perform loops
+shot loops-slots matrix-slots
 shot controllers controllers
 shot performance performance
 shot render render

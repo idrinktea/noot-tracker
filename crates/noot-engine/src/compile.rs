@@ -7,7 +7,7 @@ use crate::preview::Preview;
 use crate::{
     Buffer, CHANNELS, Cell, Command, ControlLink, Engine, Events, Held, InBeats, LIVE_NOTES, LetterCell, LetterMove,
     Lettered, Level, Line, Link, LinkCell, LiveIn, MAX_CHUNK, MAX_EVENTS, Mark, MidiMessage, Moved, Node, PatternEvent,
-    Plan, RecordFrom, Slots, SongBlock, Stages, Telemetry, Write, changes_slot, only,
+    Plan, RecordFrom, Saved, Slots, SongBlock, Stages, Telemetry, Write, changes_slot, only,
 };
 use noot_core::{Sample, SongClock, Tick, Tuning};
 use noot_doc::{
@@ -830,6 +830,17 @@ fn voice_part(table: &ModuleTable) -> Option<&Part> {
     table.parts.as_slice().iter().find(|part| part.kind == part::VOICE)
 }
 
+/// The slots of saved settings of a module, if something was saved to one of them.
+fn saved_of(table: &ModuleTable, module: &noot_doc::Module) -> Option<Saved> {
+    let part = table.parts.as_slice().iter().find(|part| part.kind == part::SLOTS)?;
+    let (switch, keeps) = part.params.as_slice().split_first()?;
+    module.saved.iter().any(Option::is_some).then(|| Saved {
+        switch: *switch as usize,
+        keeps: keeps.iter().map(|param| *param as usize).collect(),
+        slots: module.saved.iter().map(|slot| slot.as_deref().map(Into::into)).collect(),
+    })
+}
+
 /// The bank part of a module that sings with a voice bank.
 fn bank_part(table: &ModuleTable) -> Option<&Part> {
     table.parts.as_slice().iter().find(|part| part.kind == part::BANK)
@@ -1363,6 +1374,7 @@ impl Controller {
                     .map(|(i, p)| module.params.get(i).copied().unwrap_or(p.default).clamp(p.min, p.max))
                     .collect(),
                 moved: moved.into_iter().map(|(param, links)| Moved { param, links: links.into() }).collect(),
+                saved: saved_of(cell.table, module),
                 beats: module
                     .beats
                     .iter()

@@ -1421,7 +1421,7 @@ pub(crate) fn turn(module: &Module, param: usize, about: &Param, turned: Option<
     })
 }
 
-const CELL: egui::Vec2 = vec2(88.0, 80.0);
+pub(crate) const CELL: egui::Vec2 = vec2(88.0, 80.0);
 /// A plugin with more settings than this has a field to find one in.
 const MANY: usize = 24;
 /// Room for why a plugin does not run.
@@ -1545,7 +1545,7 @@ fn instrument_rows(ui: &mut Ui, app: &mut App, theme: &Theme, module: &Module, t
 /// rows, then the knobs four to a row. `group` is the name they stand under, which a setting
 /// does not say again. Gives how tall they are.
 #[allow(clippy::too_many_arguments)]
-fn settings_rows(
+pub(crate) fn settings_rows(
     ui: &mut Ui,
     app: &mut App,
     theme: &Theme,

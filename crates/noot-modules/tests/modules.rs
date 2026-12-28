@@ -7189,6 +7189,13 @@ fn every_part_shows_settings_that_its_module_has() {
                     assert_eq!(switch.labels.as_slice().len(), 2, "{name}: off and on");
                 }
                 part::GROUP => assert!(!params.is_empty(), "{name}: a group of {} has settings", part.name.as_str()),
+                part::SLOTS => {
+                    assert!(params.len() >= 2, "{name}: the switch that selects a slot, then what a slot keeps");
+                    let switch = &table.descriptor.params.as_slice()[params[0] as usize];
+                    assert!(switch.labels.as_slice().len() >= 2, "{name}: a position for no slot, then one for each");
+                    assert_eq!(switch.default, 0.0, "{name}: no slot plays in a new module");
+                    assert!(!params[1..].contains(&params[0]), "{name}: a slot does not keep its own switch");
+                }
                 part::MAP => {
                     assert_eq!(params.len(), 7, "{name}: see Part::map");
                     let path = &table.descriptor.params.as_slice()[params[5] as usize];

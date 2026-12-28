@@ -54,6 +54,7 @@ mod record_notes;
 mod record_sound;
 mod render;
 mod sample;
+mod saved;
 mod song;
 mod split;
 mod start;
@@ -1738,6 +1739,18 @@ pub enum Action {
         done: bool,
     },
 
+    /// Saves the settings that the slots of a module keep, as they stand now, into the slot
+    /// with this number from 0, and selects that slot.
+    SaveSlot {
+        module: Id,
+        slot: usize,
+    },
+    /// Makes a slot of saved settings empty.
+    ClearSlot {
+        module: Id,
+        slot: usize,
+    },
+
     /// Opens the chord progression editor under the song, or shuts it.
     ToggleChordEditor,
     /// The progression that is being written becomes this one.
@@ -3033,6 +3046,7 @@ impl App {
                     && let Err(other) = self.cue_action(other)
                     && let Err(other) = self.chord_action(other)
                     && let Err(other) = self.progression_action(other)
+                    && let Err(other) = self.saved_action(other)
                     && let Err(other) = self.follow_action(other)
                     && let Err(other) = self.variation_action(other)
                     && let Err(other) = self.group_action(other)
@@ -3321,13 +3335,25 @@ impl App {
         let Some(p) = params.get(param) else { return };
         let value = if p.labels.as_slice().is_empty() { value } else { value.round() }.clamp(p.min, p.max);
         let label = format!("Change {} {}", m.name, p.name.as_str());
+        // A slot of saved settings that plays is not changed. The settings take what it holds,
+        // its switch goes to off, and the change is made to the settings.
+        let taken = self.taken_from_slot(module, param);
         // A setting that is put where it is already is no step of the history.
-        let same = m.params.get(param) == Some(&value);
+        let same = taken.is_none() && m.params.get(param) == Some(&value);
         self.knob_turned(module, param, to_knob(p, value), !done);
         // While the timeline is recorded, the change is a part of the step of the recording.
         let (label, done) = if self.records_knobs_live() { (RECORDING.into(), false) } else { (label, done) };
         self.drag(label, done, |e| {
-            if same { Ok(()) } else { e.change_module(module, |m| *value_of(m, params, param) = value) }
+            if same {
+                return Ok(());
+            }
+            e.change_module(module, |m| {
+                if let Some((switch, taken)) = taken {
+                    taken.into_iter().for_each(|(param, value)| *value_of(m, params, param) = value);
+                    *value_of(m, params, switch) = 0.0;
+                }
+                *value_of(m, params, param) = value
+            })
         });
     }
 

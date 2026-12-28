@@ -606,6 +606,7 @@ impl Edit {
             frozen: None,
             state: None,
             records_into: None,
+            saved: Vec::new(),
         };
         let at = self.doc.modules.len();
         self.apply(Op::PutModule { module: Arc::new(module), at }).unwrap();

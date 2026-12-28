@@ -65,7 +65,7 @@ fn the_file_is_a_database_that_any_sqlite_tool_can_read() {
     let json: String = db.query_row("SELECT json FROM document", [], |r| r.get(0)).unwrap();
 
     let text = |a: &str, b: &str| (a.to_string(), b.to_string());
-    assert_eq!(meta, [text("format", "47"), text("needs", "0.0.6"), text("written_by", "0.0.6")]);
+    assert_eq!(meta, [text("format", "48"), text("needs", "0.0.7"), text("written_by", "0.0.6")]);
     assert_eq!(json, r#"{"tempo":110.0}"#);
 }
 

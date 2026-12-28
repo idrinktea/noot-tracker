@@ -817,6 +817,24 @@ The **looper** records loops on the beat into its slots, and plays them round an
 
 Every loop is kept in the project as a take. The panel of the looper has the speed, the direction, the volume and the takes of each slot.
 
+#### The slots of the routing matrix
+
+![The routing matrix in the panel, with two slots saved](images/matrix-slots.png)
+
+The grid of a routing matrix can be saved to eight numbered slots. The knob "slot" then selects the slot that plays, and so changes where every sound goes in one step.
+
+1. Select the routing matrix in the module editor. Its panel has the grid, and "SLOTS" under it.
+2. Set the grid. Click an empty slot: the grid is saved there, and that slot plays.
+3. Change a square. The change is in the grid, and the slot stays as it was saved. The knob "slot" goes to "off", which means that the grid plays.
+4. Click another empty slot to save the new grid there.
+5. Click a saved slot to play it. The grid shows what the slot holds.
+
+- **Save over a slot:** hold Shift and click it. A right click on a slot offers "Save to slot" and "Clear slot".
+- **What is saved** is what the grid shows. So while a slot plays, Shift and a click on another slot copies it.
+- **An empty slot** changes nothing: while "slot" stands at it, the grid plays.
+- **From a pattern:** give "slot" to a letter (a right click on the knob). In the letter column the value is the number of the slot: 03 plays the third slot, and 00 plays the grid.
+- **From a controller:** "slot" is a knob like any other. It takes a control of your hardware, a place on a view of the controller editor, an automation track and a modulator. The dot beside it puts it on the box of the module.
+
 ---
 
 ## 10. Controllers, MIDI and the stage

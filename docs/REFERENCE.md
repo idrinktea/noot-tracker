@@ -1321,7 +1321,7 @@ Inputs: in. Outputs: out 1, out 2, out 3, out 4.
 
 #### Routing matrix
 
-Sends each of eight sounds to any of four places, each at its own level. A change fades in a moment. When a sound is moved away from an effect, the echoes of the effect ring on.
+Sends each of eight sounds to any of four places, each at its own level. A change fades in a moment. When a sound is moved away from an effect, the echoes of the effect ring on. The grid can be saved to eight numbered slots, and slot selects the one that plays: a pattern or a controller then changes where every sound goes in one step.
 
 Inputs: in 1, in 2, in 3, in 4, in 5, in 6, in 7, in 8. Outputs: out A, out B, out C, out D.
 
@@ -1359,6 +1359,7 @@ Inputs: in 1, in 2, in 3, in 4, in 5, in 6, in 7, in 8. Outputs: out A, out B, o
 | 8 to B | 0.0 % to 100.0 % | How much of input 8 goes to output B. |
 | 8 to C | 0.0 % to 100.0 % | How much of input 8 goes to output C. |
 | 8 to D | 0.0 % to 100.0 % | How much of input 8 goes to output D. |
+| slot | off, 1, 2, 3, 4, 5, 6, 7, 8 | Which saved slot plays in the place of the grid. At off the grid plays as it is set. An empty slot changes nothing. |
 
 ### Modulators
 

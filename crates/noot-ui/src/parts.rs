@@ -2,8 +2,9 @@
 //! are dragged, the bands of an equaliser as sliders, the output of a modulator as it moves,
 //! a meter, boxes joined by arrows, the lines of words of a module that sings, a square for
 //! two settings at once, the overtones of a note, a row of sliders, a table of wave shapes,
-//! the wave of a long file, the place in a sample that is played from, the slots of a looper, and a grid of levels. Every setting a part
-//! shows has its knob as well, under the parts, but for those of a looper and of a grid.
+//! the wave of a long file, the place in a sample that is played from, the slots of a looper,
+//! a grid of levels, and slots of saved settings. Every setting a part shows has its knob as
+//! well, under the parts, but for those of a looper and of a grid.
 
 use crate::sample::Lane;
 use crate::theme::{self, BODY, CAPS, MONO, SMALL, STRONG, Theme, mix, text};
@@ -48,6 +49,8 @@ pub fn alone(part: &Part, param: usize) -> bool {
         // The volume, the speed, the direction and the length of each slot.
         part::LOOPS => shown.first().is_some_and(|first| (*first as usize..).take(4 * shown.len()).any(|p| p == param)),
         part::GRID => shown.contains(&(param as u32)),
+        // The switch that selects a slot.
+        part::SLOTS => shown.first() == Some(&(param as u32)),
         // The language of the words.
         part::BANK => shown.get(1) == Some(&(param as u32)),
         part::RECORDER | part::HOLD | part::GROUP => shown.contains(&(param as u32)),
@@ -77,6 +80,7 @@ pub fn height(ui: &Ui, module: &Module, part: &Part) -> f32 {
         part::RATES => RATES,
         part::LOOPS => part.params.as_slice().len() as f32 * LOOP,
         part::GRID => NAMES_OVER + (part.params.as_slice().len() as f32 / part.full.max(1.0)) * ROW,
+        part::SLOTS => crate::graph::CELL.y,
         _ => 12.0,
     };
     NAME + drawn + GAP
@@ -155,6 +159,7 @@ pub fn show(
             let done = squares(ui, app, theme, module, params, part, drawn, colour);
             done.into_iter().for_each(|action| app.run(action));
         }
+        part::SLOTS => slots(ui, app, theme, module, params, part, drawn),
         part::WAVE => {
             theme::well(ui.painter(), drawn, 6.0, theme.well, theme);
             wave(ui.painter(), app.wave(module.id), WAVE_KEPT, drawn.shrink(5.0), colour, theme);
@@ -1199,7 +1204,9 @@ pub fn squares(
         let square =
             Rect::from_min_size(top + vec2(NAMES + column as f32 * wide, 1.0), vec2(wide - 4.0, row_tall - 3.0));
         let about = &params[param];
-        let value = module.params.get(param).copied().unwrap_or(about.default);
+        // While a saved slot plays, the grid shows what the slot holds.
+        let set = module.params.get(param).copied().unwrap_or(about.default);
+        let value = app.saved_at(module.id, param).unwrap_or(set);
         let id = Id::unique(("square", module.id, param));
         let response = ui.interact(square, id, Sense::click_and_drag());
         theme::well(painter, square, 4.0, theme.well, theme);
@@ -1223,6 +1230,70 @@ pub fn squares(
         actions.extend(crate::graph::knob_menu(&response, app, theme, module.id, param, about));
     }
     actions
+}
+
+/// Numbered slots of saved settings: a button for each, and the knob of the switch that
+/// selects the one that plays. A click on a slot with something in it selects it. A click on
+/// an empty slot, or a click with Shift on any slot, saves the settings as they stand into it.
+fn slots(ui: &mut Ui, app: &mut App, theme: &Theme, module: &Module, params: &[Param], part: &Part, drawn: Rect) {
+    let switch = part.params.as_slice()[0] as usize;
+    let Some(about) = params.get(switch) else { return };
+    let count = about.labels.as_slice().len().saturating_sub(1);
+    let knob = crate::graph::CELL.x;
+    let plays = app.slot_now(module.id).map(|(slot, _)| slot);
+    let each = (drawn.width() - knob - 4.0) / count.max(1) as f32;
+    for slot in 0..count {
+        let rect = Rect::from_min_size(drawn.left_top() + vec2(slot as f32 * each, 10.0), vec2(each - 4.0, 26.0));
+        let saved = module.saved.get(slot).is_some_and(Option::is_some);
+        let (id, number) = (Id::unique(("slot", module.id, slot)), (slot + 1).to_string());
+        let mut button = if saved {
+            theme::button(ui, id, rect, &number, plays == Some(slot), theme)
+        } else {
+            // An empty slot has no face.
+            let button = ui.interact(rect, id, Sense::click());
+            let edge = if button.hovered() { theme.ink[2] } else { theme.m[4] };
+            ui.painter().rect_stroke(rect, 5.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+            text(ui.painter(), rect.center(), Align2::CENTER_CENTER, &number, BODY, theme.ink[2]);
+            button
+        };
+        let save = Action::SaveSlot { module: module.id, slot };
+        if button.clicked() {
+            let select = Action::SetParam { module: module.id, param: switch, value: (slot + 1) as f32, done: true };
+            let shift = ui.input(|i| i.modifiers.shift);
+            app.run(if saved && !shift { select } else { save.clone() });
+        }
+        let mut chosen = None;
+        button.context_menu(|ui| {
+            ui.set_min_width(220.0);
+            if theme::menu_row(ui, theme, &format!("Save to slot {number}"), "", false) {
+                chosen = Some(save.clone());
+            }
+            if saved && theme::menu_row(ui, theme, &format!("Clear slot {number}"), "", false) {
+                chosen = Some(Action::ClearSlot { module: module.id, slot });
+            }
+        });
+        chosen.into_iter().for_each(|action| app.run(action));
+        if !app.settings().no_tooltips {
+            let hint = match saved {
+                true => "A click plays this slot. Shift and a click saves over it.",
+                false => "Empty. A click saves here.",
+            };
+            button = button.on_hover_text(hint);
+        }
+        let _ = button;
+    }
+    let hint = drawn.left_top() + vec2(0.0, 52.0);
+    text(
+        ui.painter(),
+        hint,
+        Align2::LEFT_CENTER,
+        "A click plays a slot. Shift and a click saves to it.",
+        SMALL,
+        theme.ink[2],
+    );
+    // The switch is a knob here, with all that a knob of the panel has.
+    let from = pos2(drawn.right() - knob, drawn.top());
+    crate::graph::settings_rows(ui, app, theme, module, params, from, 4.0 * knob, &[], &[switch], "");
 }
 
 /// A switch as a button that is held: the setting is on for as long as the button is pressed.
@@ -1361,7 +1432,8 @@ pub fn on_the_box(ui: &Ui, app: &App, theme: &Theme, module: &Module, body: Rect
                     let left = body.left() + 18.0 + (n % columns) as f32 * wide;
                     let row = middle(n / columns);
                     let square = Rect::from_x_y_ranges(left + 1.5..=left + wide - 1.5, row - 5.0..=row + 5.0);
-                    let value = module.params.get(param).copied().unwrap_or(0.0);
+                    let set = module.params.get(param).copied().unwrap_or(0.0);
+                    let value = app.saved_at(module.id, param).unwrap_or(set);
                     painter.rect_filled(square, 3.0, mix(colour, value / 100.0, theme.m[3]));
                     if ui.interact(square, Id::unique(("box square", module.id, param)), Sense::click()).clicked() {
                         let value = if value > 0.0 { 0.0 } else { 100.0 };

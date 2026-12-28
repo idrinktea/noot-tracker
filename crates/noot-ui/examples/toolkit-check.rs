@@ -942,6 +942,8 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
         ("loops-modules", small(), Tab::Modules, loop_station()),
         ("loops-view", small(), Tab::Controllers, loop_station()),
         ("loops-perform", small(), Tab::Controllers, loop_station()),
+        // The matrix of the loop station in the panel, with two slots saved: see `save_slots`.
+        ("loops-slots", small(), Tab::Modules, loop_station()),
         ("settings", small(), Tab::Settings, vec![Action::SetMidiInput { name: "Keys 49".into(), on: true }]),
         ("song", small(), Tab::Song, vec![select_block(&small()), Action::SetSongCursor(8 * 4 * BEAT)]),
         ("song-nothing-selected", small(), Tab::Song, vec![]),
@@ -1555,6 +1557,18 @@ fn loop_station() -> Vec<Action> {
     vec![Action::CreateProject { template, name: "Friday set".into(), beside: false }]
 }
 
+/// Saves the grid of the routing matrix to its first slot, sends the first two loops to the
+/// effects and saves that to the second slot. The second slot plays, and the matrix is selected.
+fn save_slots(app: &mut App) {
+    let matrix = app.doc().modules.iter().find(|m| m.kind == "noot.matrix").unwrap().id;
+    app.run(Action::SaveSlot { module: matrix, slot: 0 });
+    for (param, value) in [(0, 100.0), (3, 0.0), (5, 60.0)] {
+        app.run(Action::SetParam { module: matrix, param, value, done: true });
+    }
+    app.run(Action::SaveSlot { module: matrix, slot: 1 });
+    app.run(Action::Select(noot_app::Selected::Module(matrix)));
+}
+
 /// Plays two loops into the looper, adds a layer to the second, and records a third.
 fn record_loops(app: &mut App, audio: &Offline) {
     use noot_module_api::looper::{OVERDUB, PLAY, RECORD};
@@ -1654,6 +1668,9 @@ fn shots(folder: &std::path::Path, only: Option<&str>, size: [u32; 2]) {
                 audio.render(1024);
                 record_loops(&mut app, &audio);
                 app.view.performing = name == "loops-perform";
+            }
+            if name == "loops-slots" {
+                save_slots(&mut app);
             }
             if name.starts_with("launch") && name != "launcher-empty" {
                 launch(&mut app, &audio);

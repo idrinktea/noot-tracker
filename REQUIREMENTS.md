@@ -1290,6 +1290,9 @@ Sound card input -> Looper -> Routing matrix -> Effect chain A (group) -> Sound 
 - Changes fade over a short time so they never click.
 - Because only the input to an effect chain changes, echoes and reverb tails **keep ringing out** naturally after a loop is moved away. (An option per square can cut them instead.)
 - Shown in the controller editor as a grid of buttons (on/off) or knobs (levels), and can be mapped to a hardware pad grid.
+- **Slots.** The matrix has eight numbered slots. The grid, as it stands, can be saved to any slot. A setting **slot** selects a saved slot, and that slot then plays in the place of the grid. At "off" the grid plays. An empty slot changes nothing. The setting is a knob like any other: a letter, an automation track, a modulator or a hardware control can move it, and so change where every sound goes in one step.
+  - A slot stays as it was saved. If a square is changed while a slot plays, the grid takes what the slot holds, "slot" goes to "off", and the change is made to the grid. To keep the change, the grid is saved to a slot again.
+  - The grid shows what plays: the levels of the slot while a slot plays.
 
 **3. Effect chains** are normal groups (section 5), e.g. "Dub echo", "Filter sweep", "Crushed". Their main controls are shown in the controller editor.
 
@@ -1917,6 +1920,12 @@ And a little later: "Once you're free, can you create a file "GLOSSARY.md", and 
    - The user's answer: the time of the knob counts from the start of the note. A time shorter than the attack cuts the attack short, and at 0 ms the envelope does not start.
    - Each new note starts the time again. A stop of all notes lets the envelope go at once.
    - The knob is grey while the switch is off, and it still turns. This goes for every knob that is in the group of a switch of the same name: the knobs of the tape of the Delay are grey while its tape is off.
+2. **The routing matrix has eight slots, and a setting "slot" that selects the one that plays** (section 11, "Live audio looping").
+   - The user's answer: a slot stays as it was saved. A change to a square while a slot plays goes into the grid, and "slot" goes to "off", as with a preset.
+   - A click on an empty slot saves the grid to it. A click on a saved slot plays it. A click with Shift saves over a slot. The menu of a slot saves to it or clears it.
+   - What is saved is what the grid shows. So with a slot playing, a save to another slot copies that slot.
+   - In a letter column the value of a cell is the number of the slot: 03 plays the third slot, and 00 plays the grid.
+   - The save format is 48. A project of version 0.0.6 opens with its grid and nothing saved. Version 0.0.6 does not open a project that this version saved.
 
 ---
 

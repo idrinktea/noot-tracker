@@ -8,6 +8,9 @@ pub const OUTPUTS: usize = 4;
 /// The level of the first input at the first output. The levels of that input at the other
 /// outputs follow it, and then those of the next input.
 pub const LEVEL: usize = 0;
+/// Which slot of saved levels plays: 0 for none, and then 1 for the first slot.
+pub const SLOT: usize = INPUTS * OUTPUTS;
+pub const SLOTS: usize = 8;
 
 /// Sends each of eight sounds to any of four places.
 pub struct Matrix {
@@ -25,6 +28,29 @@ const SQUARES: [u32; INPUTS * OUTPUTS] = {
     }
     squares
 };
+
+/// The switch of the slots, and then the levels that a slot keeps: all of them.
+const SAVED: [u32; 1 + INPUTS * OUTPUTS] = {
+    let mut saved = [SLOT as u32; 1 + INPUTS * OUTPUTS];
+    let mut i = 0;
+    while i < SQUARES.len() {
+        saved[1 + i] = SQUARES[i];
+        i += 1;
+    }
+    saved
+};
+
+const SLOT_NAMES: [Str; 1 + SLOTS] = [
+    Str::new("off"),
+    Str::new("1"),
+    Str::new("2"),
+    Str::new("3"),
+    Str::new("4"),
+    Str::new("5"),
+    Str::new("6"),
+    Str::new("7"),
+    Str::new("8"),
+];
 
 impl Module for Matrix {
     const DESCRIPTOR: Descriptor = Descriptor::new("noot.matrix", "Routing matrix")
@@ -72,9 +98,11 @@ impl Module for Matrix {
             Param::new("8 to B", "%", 0.0, 100.0, 0.0),
             Param::new("8 to C", "%", 0.0, 100.0, 0.0),
             Param::new("8 to D", "%", 0.0, 100.0, 0.0),
+            Param::switch("slot", &SLOT_NAMES, 0),
         ]);
     const HELP: Help = Help::new(
-        "Sends each of eight sounds to any of four places, each at its own level. A change fades in a moment. When a sound is moved away from an effect, the echoes of the effect ring on.",
+        "Sends each of eight sounds to any of four places, each at its own level. A change fades in a moment. When a sound is moved away from an effect, the echoes of the effect ring on. \
+         The grid can be saved to eight numbered slots, and slot selects the one that plays: a pattern or a controller then changes where every sound goes in one step.",
         &[
             Str::new("How much of input 1 goes to output A."),
             Str::new("How much of input 1 goes to output B."),
@@ -108,9 +136,13 @@ impl Module for Matrix {
             Str::new("How much of input 8 goes to output B."),
             Str::new("How much of input 8 goes to output C."),
             Str::new("How much of input 8 goes to output D."),
+            Str::new(
+                "Which saved slot plays in the place of the grid. At off the grid plays as it is set. An empty slot changes nothing.",
+            ),
         ],
     );
-    const PARTS: &'static [Part] = &[Part::grid("where each sound goes", &SQUARES, OUTPUTS)];
+    const PARTS: &'static [Part] =
+        &[Part::grid("where each sound goes", &SQUARES, OUTPUTS), Part::slots("slots", &SAVED)];
     const LISTING: Listing = Listing::new(group::UTILITY);
 
     fn new() -> Self {
