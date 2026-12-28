@@ -1936,6 +1936,11 @@ And a little later: "Once you're free, can you create a file "GLOSSARY.md", and 
    - A chord that is typed in the place for a new chord goes on the end, also while a card is selected.
    - A card that is let go away from the cards stays where it was.
    - What is typed that is not a chord changes nothing, and the status line says how a chord is typed. Escape leaves the chord as it was.
+4. **`GLOSSARY.md` has short meanings of the words for the parts of the program.**
+   - The words are in groups, by the part of the program: the window, modules, patterns, the song, chords and keys, samples and voices, recording and loops, controllers, projects and files, time and sound.
+   - One group has the words of the code and of the design documents.
+   - The last group lists the words that have more than one meaning, such as slot, track, loop and scene.
+   - A new part of the program that has a name of its own gets a line in the glossary.
 
 ---
 

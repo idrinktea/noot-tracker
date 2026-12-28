@@ -2,10 +2,11 @@
 
 noot is a modular music studio with a tracker at its heart. You link modules together on a floor, play them from tracker patterns, and arrange the patterns on a song timeline with a chord track.
 
-This manual tells how to use it. Two pages go with it:
+This manual tells how to use it. Three pages go with it:
 
 - [REFERENCE.md](REFERENCE.md): every module with all its settings, every effect, and every command with its key. The program writes that page itself.
 - [The README](../README.md): how to build and start the program, and what is not done yet.
+- [The glossary](../GLOSSARY.md): short meanings of the words that noot uses for its parts.
 
 Contents:
 

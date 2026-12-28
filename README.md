@@ -15,6 +15,7 @@ The project name is NootTracker. The program calls itself noot. It is written in
 | [docs/MANUAL.md](docs/MANUAL.md) | The manual: how to use the program, by subject, with pictures |
 | [docs/TOUR.md](docs/TOUR.md) | A tour of everything, step by step |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | Every module with its settings, every effect, every command and key. Written by the program |
+| [GLOSSARY.md](GLOSSARY.md) | Short meanings of the words that noot uses for its parts: module, track, lane, block, slot and the rest |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | What the program must do |
 | [design/](design/README.md) | How it is built, and the screen mockups |
 | [design/IMPLEMENTATION_PLAN.md](design/IMPLEMENTATION_PLAN.md) | What is built so far, package by package, with the limits of each |
