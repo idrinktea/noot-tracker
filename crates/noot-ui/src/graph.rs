@@ -1608,6 +1608,10 @@ fn settings_rows(
         let centre = pos2(cell.center().x, cell.top() + 24.0);
         let value = module.params.get(index).copied().unwrap_or(param.default);
         let at = knob_at(module, index, param);
+        // A knob that does nothing while the switch of its group is off is grey. It still turns.
+        let waits = app.waits_for(id, index);
+        let (colour, ink) =
+            if waits.is_some() { (theme.m[5], [theme.ink[2]; 2]) } else { (colour, [theme.ink[0], theme.ink[1]]) };
         let (turned, knob) = theme::dial_with(ui, Id::unique(("panel knob", index)), centre, at, colour, theme, 1.0);
         if let Some(action) = turn(module, index, param, turned) {
             app.run(action);
@@ -1616,9 +1620,10 @@ fn settings_rows(
         let chosen = knob_menu(&knob, app, theme, id, index, param);
         let (name, under) = (said(param).to_uppercase(), centre + vec2(0.0, 25.0));
         let (middle, small, wide) = (Align2::CENTER_CENTER, CAPS.size(8.5), CELL.x - 4.0);
-        let all = theme::text_within(ui.painter(), under, middle, &name, small, theme.ink[1], wide, 2);
+        let all = theme::text_within(ui.painter(), under, middle, &name, small, ink[1], wide, 2);
         letter_marks(ui.painter(), app, theme, centre + vec2(11.0, -19.0), id, index);
-        let hint = app.moved_by(id, index).or((!all).then(|| param.name.as_str().to_string()));
+        let waits = waits.map(|switch| format!("Does nothing while \"{switch}\" is off"));
+        let hint = waits.or(app.moved_by(id, index)).or((!all).then(|| param.name.as_str().to_string()));
         if let Some(hint) = hint {
             knob.on_hover_text(hint);
         }
@@ -1626,7 +1631,7 @@ fn settings_rows(
         let held = module.beats.get(&index);
         let shown =
             held.map_or_else(|| app.in_words(id, index, value), |beats| LENGTHS[nearest_length(*beats)].1.into());
-        text(ui.painter(), centre + vec2(0.0, 39.0), Align2::CENTER_CENTER, &shown, MONO.size(10.0), theme.ink[0]);
+        text(ui.painter(), centre + vec2(0.0, 39.0), Align2::CENTER_CENTER, &shown, MONO.size(10.0), ink[0]);
         if can_be_in_beats(param) {
             // A time is held in milliseconds, or in beats so that it follows the tempo.
             let chip = Rect::from_min_size(cell.min + vec2(1.0, 2.0), vec2(26.0, 12.0));

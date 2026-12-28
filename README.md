@@ -121,7 +121,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 | Live effects | Beat repeat, with a button that is held. Glitch and tape stop, each with a switch or a chance to play. Effects loop (sends a sound out through other modules and mixes what comes back with it: a pad fades between two inputs and from dry to wet, and a button that is held leaves the effects to ring out alone) |
 | Note effects | Arpeggiator, chord generator and bouncing ball. They turn held notes into a run, each note into a chord, or each note into hits that come faster and faster as a ball bounces, and play any source along a note link |
 | Utility | Stereo width. Mixer. Splitter. Routing matrix (eight sounds to four places, in a grid) |
-| Modulators | LFO (sine, triangle, saw, square, pulse, random). ADSR envelope (started by notes, with an inverse switch for ducking). Step sequencer. Drawn curve. Envelope follower (peaks, RMS or the strongest tone). Level gate. Note to value. MIDI CC. Maths |
+| Modulators | LFO (sine, triangle, saw, square, pulse, random). ADSR envelope (started by notes, with an inverse switch for ducking, and a fixed release that gives every note the same length). Step sequencer. Drawn curve. Envelope follower (peaks, RMS or the strongest tone). Level gate. Note to value. MIDI CC. Maths |
 | Outputs | Sound card out. Sample recorder (records what comes into it into a sample slot of another module, by a switch that a pattern can flick) |
 
 ### Pattern editor

@@ -13,7 +13,7 @@ use egui::{Pos2, Rect, pos2, vec2};
 use noot_app::{Action, Selected};
 use noot_doc::{Id, LinkKind, ParamRef};
 use noot_module_api::map;
-use noot_modules::{drone, drums, eq, fm, granular, synth, wavetable, wind};
+use noot_modules::{drone, drums, envelope, eq, fm, granular, synth, wavetable, wind};
 
 /// How wide the panel beside the floor is.
 const PANEL: f32 = 380.0;
@@ -769,4 +769,24 @@ fn a_switch_whose_positions_do_not_fit_beside_its_name_shows_one_with_a_button_t
     assert!(display.shows("French horn") && !display.shows("trumpet"));
     // A switch with short positions has them side by side.
     assert!(display.shows("off") && display.shows("on"), "the slur");
+}
+
+#[test]
+fn a_knob_that_waits_for_the_switch_of_its_group_says_so_until_the_switch_is_on() {
+    let mut display = Display::new();
+    let shape = display.add("noot.envelope", [200.0, 200.0]);
+    // The row of the switch is the name of the group, and the knob is under it.
+    assert_eq!(display.count("FIXED RELEASE"), 1);
+    let knob = knob_below(&display, display.find("FIXED RELEASE").y, "RELEASE AFTER");
+    display.rest_on(knob);
+    assert!(display.shows("Does nothing while \"fixed release\" is off"));
+
+    // It turns all the same, so that the time can be set before the switch is on.
+    display.drag(knob, knob - vec2(0.0, 40.0));
+    assert!(setting(&display, shape, envelope::RELEASE_AFTER) > 200.0);
+
+    display.click(display.beside("FIXED RELEASE", "on"));
+    assert_eq!(setting(&display, shape, envelope::FIXED_RELEASE), 1.0);
+    display.rest_on(knob);
+    assert!(!display.shows("Does nothing while \"fixed release\" is off"));
 }

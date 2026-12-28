@@ -52,6 +52,30 @@ fn an_envelope_moves_a_setting_when_a_note_starts_and_lets_it_back_when_the_note
 }
 
 #[test]
+fn an_envelope_with_a_fixed_release_lets_a_setting_back_while_the_key_is_still_held() {
+    let (mut studio, shape, filter) = hearing_the_notes_of_a_sine("noot.envelope");
+    set(&mut studio, shape, envelope::FIXED_RELEASE, 1.0);
+    set(&mut studio, shape, envelope::RELEASE_AFTER, 50.0);
+    studio.live.key(0, true);
+    studio.sound(RATE / 50);
+    assert!(resonance(&studio, filter) > 0.8, "near the top after the attack: {}", resonance(&studio, filter));
+    studio.sound(2 * RATE);
+    assert!(resonance(&studio, filter) < 0.21, "back two seconds later: {}", resonance(&studio, filter));
+}
+
+#[test]
+fn a_knob_in_the_group_of_a_switch_waits_for_the_switch_while_it_is_off() {
+    let mut studio = Studio::new();
+    let shape = studio.add("noot.envelope");
+    assert_eq!(studio.app.waits_for(shape, envelope::RELEASE_AFTER), Some("fixed release"));
+    assert_eq!(studio.app.waits_for(shape, envelope::FIXED_RELEASE), None, "the switch itself waits for nothing");
+    assert_eq!(studio.app.waits_for(shape, envelope::RELEASE), None, "a knob of another group");
+    assert_eq!(studio.app.waits_for(shape, envelope::DEPTH), None, "a knob of no group");
+    set(&mut studio, shape, envelope::FIXED_RELEASE, 1.0);
+    assert_eq!(studio.app.waits_for(shape, envelope::RELEASE_AFTER), None, "the switch is on");
+}
+
+#[test]
 fn note_to_value_puts_a_setting_higher_for_a_higher_note() {
     let (mut studio, _, filter) = hearing_the_notes_of_a_sine("noot.note_value");
     // The Z key is the note 60, which is 24 of the 60 notes from its low note to its high note.

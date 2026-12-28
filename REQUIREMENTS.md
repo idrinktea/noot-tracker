@@ -785,7 +785,7 @@ Types of modulator:
 - **LFO** - repeating wave (sine, triangle, saw, square, pulse, random), can sync to the song tempo. The pulse has a **width**: how much of each turn it spends at the top, from a short blip to nearly all of the turn. The **random** shape is a new value by chance each turn. A **smooth** setting says how much of each turn is spent gliding to the new value: at nothing, it jumps.
 - **Envelope follower** - follows the sound of another module. It can read the sound in three ways: its **peaks**, its **RMS** (how loud it is over a moment), or its **strongest tone** (the loudest frequency between a low and a high limit that can be set: low tones put the value at the bottom, high tones at the top). An **inverse** switch turns it upside down.
 - **Gate** - on/off depending on whether another module is louder than a set level.
-- **ADSR envelope** - a shape (attack, decay, sustain, release) started by notes. The notes are those of another module, of a group, or of a pattern of its own. An **inverse** switch turns it upside down, so that a knob stays where it is set and goes down with each note. Example: the notes of a synth start an inverse envelope, which moves the cutoff of a low-pass filter on the drums. The drums then duck under the synth.
+- **ADSR envelope** - a shape (attack, decay, sustain, release) started by notes. The notes are those of another module, of a group, or of a pattern of its own. An **inverse** switch turns it upside down, so that a knob stays where it is set and goes down with each note. Example: the notes of a synth start an inverse envelope, which moves the cutoff of a low-pass filter on the drums. The drums then duck under the synth. A switch **fixed release** gives every note the same length: with it on, the envelope takes no note-off, and its release starts a set time after the start of each note. A knob beside the switch sets that time, from 0 to 1000 ms. The knob is grey while the switch is off.
 - **Step sequencer** - a row of values that steps along with the beat.
 - **Drawn curve** - just a line you draw, looped or across the song.
 - **MIDI CC** - turns a knob on a MIDI device into a value that can be wired up in the module editor. (MIDI learn on a controller does the same thing from the controller editor.)
@@ -1906,6 +1906,17 @@ The folder for projects in the settings of the user pointed at a folder of the t
    - **A click with Shift on a letter in the menu of a knob clears the letter first.** Its other settings and its name go, and it then moves only that setting. Its columns stay in their patterns.
 5. **Then, on the same day, the build:** "Yes - please continue with the implementation until completion, then do a full build/tag and push to github"
    - The letters are built as the design has them, steps 1 to 6 of its order of work, in version 0.0.6. Sections 8, 10 and 11 of this document say what they are. Section 10 of the design says where the build is not as the design first had it.
+
+**Asked for on 2026-12-28: a fixed release, slots in the routing matrix, chords edited in place, a glossary**
+
+"Add a switch to the ADSR envelope "Fixed release", and a knob with millisecond values. If the switch is off, the knob is greyed out; when it's on, then ignore the note-off coming from the input pattern and always trigger the release after the set amount, this should go from 0ms up to 1000ms.  After that, can you look at the routine matrix module - there should be assignable numbered slots, every configuration of the matrix can be saved to a slot, there will also be a knob that selects saved configurations.  After that, can you update the chord editor such that chords can be edited in place.  Continue the work as far as you can without input - alert me if you need an answer to a question."
+
+And a little later: "Once you're free, can you create a file "GLOSSARY.md", and bring together short definitions for all of the technical terms for parts of the tracker (track, module, etc) into one file."
+
+1. **The ADSR envelope has a switch "fixed release" and a knob "release after"** (section 7).
+   - The user's answer: the time of the knob counts from the start of the note. A time shorter than the attack cuts the attack short, and at 0 ms the envelope does not start.
+   - Each new note starts the time again. A stop of all notes lets the envelope go at once.
+   - The knob is grey while the switch is off, and it still turns. This goes for every knob that is in the group of a switch of the same name: the knobs of the tape of the Delay are grey while its tape is off.
 
 ---
 

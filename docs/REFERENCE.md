@@ -1379,7 +1379,7 @@ Inputs: none. Outputs: out.
 
 #### ADSR envelope
 
-A shape that each note starts: it rises, falls back to a level, stays there while the note is held, and dies away when the note is let go. Drag from its output to a knob, and the knob moves with the shape. To have the notes of another module start it, draw a note link to it from that module. It can have a pattern of its own too, and the note keys play it. Switch on inverse to push a knob down: with the notes of a synth, and a link to the cutoff of a filter on the drums, the drums get duller at each note, and make room for it.
+A shape that each note starts: it rises, falls back to a level, stays there while the note is held, and dies away when the note is let go. Drag from its output to a knob, and the knob moves with the shape. To have the notes of another module start it, draw a note link to it from that module. It can have a pattern of its own too, and the note keys play it. Switch on inverse to push a knob down: with the notes of a synth, and a link to the cutoff of a filter on the drums, the drums get duller at each note, and make room for it. Switch on fixed release to give every note the same length: the shape then dies away a set time after each note starts, however long the note is held.
 
 Inputs: none. Outputs: out.
 
@@ -1391,6 +1391,8 @@ Inputs: none. Outputs: out.
 | release | 1.0 ms to 10.00 s | How long it takes to die away after the last note is let go. |
 | depth | 0 % to 100 % | How far the shape goes. At the bottom it moves nothing. |
 | inverse | off, on | On turns the shape upside down: a note moves the knob down from where it is set, and not up. |
+| fixed release | off, on | On gives every note the same length: the shape does not wait for the note to be let go, and starts to die away when the time of release after is over. |
+| release after | 0.0 ms to 1.00 s | With fixed release on: how long after the start of a note the shape starts to die away. A time shorter than the attack cuts the attack short. |
 
 #### Step sequencer
 

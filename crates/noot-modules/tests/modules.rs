@@ -6777,6 +6777,48 @@ fn an_envelope_set_to_inverse_goes_down_with_each_note_to_duck_what_it_moves() {
     assert!(up.iter().zip(&down).all(|(up, down)| *up == -*down), "the same shape, upside down");
 }
 
+/// The same envelope with a fixed release: each note is let go so many ms after it starts.
+fn let_go_after(ms: f32) -> Play<'static> {
+    shape().set(envelope::FIXED_RELEASE, 1.0).set(envelope::RELEASE_AFTER, ms)
+}
+
+#[test]
+fn an_envelope_with_a_fixed_release_dies_away_a_set_time_after_a_note_starts_however_long_it_is_held() {
+    // A note that is held for half a second, and let go by the clock after 50 ms.
+    let (long, _) = let_go_after(50.0).at(4800, on(60)).at(28_800, off(60)).run(table::<Envelope>(), 48_000);
+    assert!((long[4800 + 480] - 1.0).abs() < 0.01, "it rises as it does without: {}", long[4800 + 480]);
+    let let_go = 4800 + 2400;
+    assert!(long[let_go - 1] > 0.5, "on its way down to the sustain level when the 50 ms are over");
+    assert!(long[let_go + 4800] < 0.01, "and gone a release time later, with the note still held");
+
+    // A note that is let go at once has the same shape: the end of the note is not what ends it.
+    let (short, _) = let_go_after(50.0).at(4800, on(60)).at(4900, off(60)).run(table::<Envelope>(), 48_000);
+    assert!(short == long);
+
+    // With the switch off the knob does nothing: the shape stays up until the note is let go.
+    let off_and_set = shape().set(envelope::RELEASE_AFTER, 50.0).at(4800, on(60)).at(28_800, off(60));
+    let (held, _) = off_and_set.run(table::<Envelope>(), 48_000);
+    assert!((held[28_799] - 0.5).abs() < 0.01 && held[28_800 + 4800] < 0.01);
+}
+
+#[test]
+fn the_clock_of_a_fixed_release_starts_again_with_each_note_and_a_stop_of_all_notes_does_not_wait_for_it() {
+    // Two notes a quarter of a second apart. Neither is ever let go.
+    let (out, _) = let_go_after(50.0).at(0, on(60)).at(12_000, on(64)).run(table::<Envelope>(), 24_000);
+    assert!(out[11_999] < 0.01, "the first note has died away before the second starts");
+    assert!(peak(&out[12_000..13_000]) > 0.99 && out[12_000 + 2400 + 4800] < 0.01, "the second does the same");
+
+    // 5 ms is half of the attack: the shape gets half of the way up. At 0 ms it does not start.
+    let top = |ms: f32| peak(&let_go_after(ms).at(0, on(60)).run(table::<Envelope>(), 24_000).0);
+    assert!((top(5.0) - 0.5).abs() < 0.01, "{}", top(5.0));
+    assert_eq!(top(0.0), 0.0);
+
+    // A stop of all notes ends a note that the clock still holds.
+    let stopped = let_go_after(1000.0).at(0, on(60)).at(4800, event(ALL_NOTES_OFF, 0, 0, 0.0));
+    let (out, _) = stopped.run(table::<Envelope>(), 24_000);
+    assert!((out[4799] - 0.5).abs() < 0.02 && out[4800 + 9600] < 0.003);
+}
+
 // ---- Modulators, second set: the step sequencer
 
 /// A step sequencer of four steps of a tenth of a second each: 0.5, -0.5, 1 and 0.

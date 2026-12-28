@@ -2332,6 +2332,21 @@ impl App {
         self.table(kind).map_or(&[], |table| table.parts.as_slice())
     }
 
+    /// The switch that a setting waits for: the setting is in the group of that switch, and it
+    /// does nothing while the switch is at "off". None while the switch is on, and for a
+    /// setting that is in no such group.
+    pub fn waits_for(&self, module: Id, param: usize) -> Option<&'static str> {
+        let module = self.doc.module(module)?;
+        let params = self.descriptor(&module.kind)?.params.as_slice();
+        let in_group = |part: &&Part| part.kind == part::GROUP && part.params.as_slice().contains(&(param as u32));
+        let group = self.view_parts(&module.kind).iter().find(in_group)?;
+        let switch = *group.params.as_slice().first()? as usize;
+        let about = params.get(switch)?;
+        let at = module.params.get(switch).copied().unwrap_or(about.default).round() as usize;
+        let off = about.labels.as_slice().get(at).is_some_and(|label| label.as_str() == "off");
+        (switch != param && about.name.as_str() == group.name.as_str() && off).then_some(about.name.as_str())
+    }
+
     /// What a meter among the parts of a module reads: the one numbered `meter` of them. It
     /// falls back slowly, so that a short peak can be seen.
     pub fn reading(&self, module: Id, meter: usize) -> f32 {
