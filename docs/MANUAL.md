@@ -104,7 +104,8 @@ The floor holds the modules as boxes. Sound runs through the links from left to 
   - **Tab** shows the next page, and after the last page comes the first. **Shift+Tab** shows the page before. The buttons at the top of the list show a page with one click.
   - The Effects page also has the utility modules and the outputs.
   - **The star** beside a module makes it a favourite. One more click on the star takes it away again. The first page lists the favourites under the name of the page that each is on. They are the same favourites as in the browser.
-  - To find a module by its name, use the command search (Ctrl+K).
+  - **Filter by name:** click the field under the page buttons and type a name or any part of one, in any case. The list shows the modules and plugins of every page that have it in their name. A click on a page button, or shutting the list, clears the field.
+  - The command search (Ctrl+K) also finds a module by its name.
 
   ![The list of modules](images/add-module.png)
 

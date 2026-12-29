@@ -3,8 +3,8 @@
 mod common;
 
 use common::Display;
-use egui::{Key, pos2};
-use noot_app::{Action, Tab};
+use egui::{Key, Modifiers, pos2};
+use noot_app::{ADD_PAGES, Action, Tab};
 use noot_plugins::{About, Format, Setting, scan::PluginFile};
 use std::sync::Arc;
 
@@ -72,6 +72,45 @@ fn a_plugin_that_is_a_favourite_is_on_the_first_page_under_plugins() {
     display.click_on("Favourites");
     let (heading, plugin) = (display.find("PLUGINS"), display.find("Warm tape"));
     assert!(heading.y < plugin.y && !display.shows("big synth"));
+}
+
+/// Puts this in the place of what the filter of the list of modules has.
+fn filter(display: &mut Display, field: egui::Pos2, text: &str) {
+    display.click(field);
+    display.press_with(Modifiers::COMMAND, Key::A);
+    display.type_text(text);
+    display.settle();
+}
+
+#[test]
+fn the_list_of_modules_is_filtered_by_any_part_of_a_name_in_any_case() {
+    let plugins = vec![about("Primifun", &["Amount"]), about("Delay of mine", &["Level"])];
+    let mut display = with(&[("a.clap", Ok(plugins))]);
+    display.click_on("+ Add module");
+    let field = display.find("Filter by name");
+    for part in ["Pri", "imif", "fun", "PRIMI", "  mifu "] {
+        filter(&mut display, field, part);
+        assert!(display.shows("Primifun") && display.shows("PLUGINS"), "{part} from the first page");
+        assert!(!display.shows("Delay of mine"), "{part}");
+    }
+    filter(&mut display, field, "dELAY");
+    assert!(display.shows("Delay") && display.shows("EFFECTS"), "a built-in module of another page");
+    assert!(display.shows("Delay of mine") && display.shows("PLUGINS"));
+    filter(&mut display, field, "zzz");
+    assert!(display.shows("No module has that in its name."));
+
+    // A button of a page ends the filter, and so does shutting the list.
+    display.click_on("Plugins");
+    assert_eq!(ADD_PAGES[display.app.view.add_page], "Plugins");
+    assert!(display.shows("Primifun") && display.shows("Delay of mine"));
+    filter(&mut display, field, "fun");
+    display.click_on("+ Add module");
+    display.click_on("+ Add module");
+    assert!(display.shows("Filter by name"));
+
+    filter(&mut display, field, "fun");
+    display.click_on("Primifun");
+    assert_eq!(display.app.doc().modules.last().unwrap().kind, "clap:example.Primifun");
 }
 
 #[test]
