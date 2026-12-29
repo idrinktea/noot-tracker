@@ -112,22 +112,37 @@ fn show_chords(
     let length = format!("{bars} {}", if bars == 1.0 { "bar" } else { "bars" });
     let playing = app.progression_playing();
     let saved = doc.progressions.iter().any(|saved| saved.name == progression.name);
+    let put = format!("Put in the song at bar {}", crate::timeline::place(&doc, app.view.song_cursor));
+    let strong = |label: &str| theme::width(&painter, label, STRONG) + 30.0;
+    // What the row holds after the name of the progression, with this name on the play button.
+    let after_name = |play: &str| {
+        let delete = if saved { strong("Delete") } else { 0.0 };
+        10.0 + theme::width(&painter, &length, BODY)
+            + 14.0
+            + strong(play)
+            + strong("Save")
+            + delete
+            + strong(&put)
+            + 12.0
+    };
+    // Where the room is short, the name is narrower. Where that is not enough, the play
+    // button has a short name.
+    let room = area.width() - 14.0;
+    let (least, most) = (120.0, 170.0);
+    let play = if room - after_name("Play progression") >= least { "Play progression" } else { "Play" };
+    let name_wide = (room - after_name(play)).clamp(least, most);
     let buttons = [
-        (if playing.is_some() { "Stop" } else { "Play progression" }, true, Action::PlayProgression),
+        (if playing.is_some() { "Stop" } else { play }, true, Action::PlayProgression),
         ("Save", true, Action::SaveProgression),
         ("Delete", saved, Action::DeleteProgression(progression.name.clone())),
     ];
-    let put = format!("Put in the song at bar {}", crate::timeline::place(&doc, app.view.song_cursor));
-    // The title is left out where there is not the room for it beside the buttons.
+    // The title is left out where there is not the room for it beside the rest.
     let (title, kind) = ("Chord progression editor", STRONG.size(13.0));
-    let strong = |label: &str| theme::width(&painter, label, STRONG) + 30.0;
-    let of_buttons: f32 = buttons.iter().filter(|(_, there, _)| *there).map(|(label, ..)| strong(label)).sum();
-    let rest = 170.0 + 10.0 + theme::width(&painter, &length, BODY) + 14.0 + of_buttons + strong(&put) + 12.0;
     let mut x = area.left() + 14.0;
-    if x + theme::width(&painter, title, kind) + 14.0 + rest <= area.right() {
+    if theme::width(&painter, title, kind) + 14.0 + most + after_name(play) <= room {
         x = text(&painter, pos2(x, centre), Align2::LEFT_CENTER, title, kind, theme.ink[0]).right() + 14.0;
     }
-    let field = Rect::from_min_size(pos2(x, centre - 13.0), vec2(170.0, 26.0));
+    let field = Rect::from_min_size(pos2(x, centre - 13.0), vec2(name_wide, 26.0));
     if let Some(name) = theme::text_field(ui, Id::unique("progression name"), field, &progression.name, editing) {
         app.run(Action::SetProgression(Progression { name, ..progression.clone() }));
     }

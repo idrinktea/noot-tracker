@@ -262,6 +262,33 @@ fn in_a_narrow_window_the_chord_progression_editor_keeps_its_buttons_apart() {
 }
 
 #[test]
+fn in_a_narrow_window_the_chord_progression_editor_shows_each_button_whole() {
+    let mut display = Display::new();
+    display.run(Action::ShowTab(Tab::Song));
+    display.run(Action::ToggleChordEditor);
+    display.run(Action::LoadCommon(0));
+    let cut = |display: &mut Display| -> Vec<String> {
+        display.settle();
+        display.misfits().into_iter().filter(|line| line.starts_with("cut off") && line.contains("Put in")).collect()
+    };
+
+    display.size = vec2(1280.0, 720.0);
+    assert_eq!(cut(&mut display), Vec::<String>::new());
+    assert!(display.shows("Play progression"));
+
+    // A saved progression has one button more: "Delete". The play button has a short name,
+    // to make room.
+    display.run(Action::SaveProgression);
+    assert_eq!(cut(&mut display), Vec::<String>::new());
+    assert!(display.shows("Delete") && display.shows("Play") && !display.shows("Play progression"));
+    assert_eq!(display.over_each_other(), Vec::<String>::new());
+
+    display.size = vec2(1440.0, 900.0);
+    display.settle();
+    assert!(display.shows("Play progression"), "where there is room, it has its long name");
+}
+
+#[test]
 fn in_a_narrow_window_the_hint_of_the_sample_editor_is_whole() {
     let mut display = Display::new();
     let kit = display.add("noot.sampler", [300.0, 200.0]);

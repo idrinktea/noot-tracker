@@ -1944,6 +1944,13 @@ And a little later: "Once you're free, can you create a file "GLOSSARY.md", and 
    - The last group lists the words that have more than one meaning, such as slot, track, loop and scene.
    - A new part of the program that has a name of its own gets a line in the glossary.
 
+**Asked for on 2026-12-29: the button "Put in the song" whole**
+
+"fix the "Put in the song" button being cut off"
+
+1. **The button "Put in the song at bar N" of the chord progression editor is whole in a window 1280 points wide** (section 10, "Chords").
+   - Where the row is short of room, the name of the progression is narrower. Where that is not enough, the play button says "Play".
+
 ---
 
 ## 20. Open questions
