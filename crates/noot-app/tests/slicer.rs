@@ -368,3 +368,115 @@ fn only_a_beat_slicer_has_a_note_for_each_slice() {
     assert_eq!(studio.app.first_slice_note(), None);
     assert!(studio.app.slices_played().is_empty());
 }
+
+// ---- Slices in slots of their own
+
+const SLOT: usize = 6;
+const SYNC: usize = 7;
+const PLAY_ON: usize = 5;
+
+fn in_slot(studio: &Studio, slicer: Id, slot: usize) -> Option<noot_doc::SampleRef> {
+    studio.app.doc().module(slicer).unwrap().samples[slot].clone()
+}
+
+#[test]
+fn extract_puts_each_slice_that_is_picked_into_an_empty_slot_of_its_own() {
+    let (mut studio, slicer) = slicing();
+    studio.run(Action::SliceEvenly(4));
+    // The last slice is picked first. They go to the slots in the order they have in the loop.
+    select_slice(&mut studio, 3, Pick::Only);
+    select_slice(&mut studio, 1, Pick::Toggle);
+    studio.run(Action::ExtractSlices);
+    assert_eq!(studio.app.status, "The 2 slices are in slots 2 to 3");
+
+    let (second, fourth) = (in_slot(&studio, slicer, 1).unwrap(), in_slot(&studio, slicer, 2).unwrap());
+    assert_eq!((second.name.as_str(), fourth.name.as_str()), ("loop slice 2", "loop slice 4"));
+    assert!(second.slices.is_empty() && fourth.slices.is_empty(), "each is one slice: it has no markers");
+    let sound = |slot: usize| studio.app.sample(slicer, slot).unwrap().data.clone();
+    assert_eq!((sound(1).len(), sound(2).len()), (HIT, HIT));
+    assert!((peak(&sound(2)) / peak(&sound(1)) - 2.0).abs() < 0.01, "the fourth hit is twice as loud as the second");
+    // The loop stays as it is, with its markers.
+    assert_eq!((sound(0).len(), slices(&studio).len()), (4 * HIT, 3));
+
+    studio.run(Action::Undo);
+    assert!(in_slot(&studio, slicer, 1).is_none() && in_slot(&studio, slicer, 2).is_none(), "it is one step");
+}
+
+#[test]
+fn extract_says_what_is_missing_when_no_slice_is_picked_or_too_few_slots_are_empty() {
+    let (mut studio, slicer) = slicing();
+    studio.run(Action::SliceEvenly(16));
+    studio.run(Action::ExtractSlices);
+    assert_eq!(studio.app.status, "Click the slices that are to go to slots of their own first");
+
+    // The loop is in the first of the sixteen slots.
+    select_slice(&mut studio, 0, Pick::Only);
+    select_slice(&mut studio, 15, Pick::Through);
+    studio.run(Action::ExtractSlices);
+    assert_eq!(studio.app.status, "The module has 15 empty slots for 16 slices");
+    assert!(in_slot(&studio, slicer, 1).is_none(), "nothing is done by halves");
+
+    select_slice(&mut studio, 14, Pick::Through);
+    studio.run(Action::ExtractSlices);
+    assert_eq!(studio.app.status, "The 15 slices are in slots 2 to 16");
+    select_slice(&mut studio, 15, Pick::Only);
+    studio.run(Action::ExtractSlices);
+    assert_eq!(studio.app.status, "The module has no empty slot");
+}
+
+/// How many times a sound rises through zero.
+fn waves(sound: &[f32]) -> usize {
+    sound.windows(2).filter(|pair| pair[0] < 0.0 && pair[1] >= 0.0).count()
+}
+
+#[test]
+fn a_slot_with_one_slice_is_played_higher_or_lower_by_the_note() {
+    let (mut studio, slicer) = slicing();
+    studio.run(Action::SliceEvenly(4));
+    select_slice(&mut studio, 3, Pick::Only);
+    studio.run(Action::ExtractSlices);
+    assert_eq!(studio.app.status, "The slice is in slot 2");
+    // The notes play the second slot now.
+    studio.run(Action::SetParam { module: slicer, param: SLOT, value: 1.0, done: true });
+    studio.settle();
+    let mut heard = |key: u32| {
+        studio.live.key(key, true);
+        let sound = studio.sound(2400);
+        studio.live.key(key, false);
+        studio.sound(2 * HIT);
+        sound
+    };
+    // The hit is a tone of 220 Hz: 11 waves in a twentieth of a second. C-4 plays it as it is.
+    let (as_it_is, a_fifth_up, an_octave_up) = (heard(0), heard(7), heard(12));
+    assert!((10..=11).contains(&waves(&as_it_is)), "{}", waves(&as_it_is));
+    assert!((15..=17).contains(&waves(&a_fifth_up)), "330 Hz: {}", waves(&a_fifth_up));
+    assert!((21..=22).contains(&waves(&an_octave_up)), "440 Hz: {}", waves(&an_octave_up));
+
+    // The editor shows the loop in the first slot, which the keys do not play now.
+    studio.live.key(0, true);
+    assert_eq!((studio.app.first_slice_note(), studio.app.slices_played()), (Some(60), vec![]));
+}
+
+#[test]
+fn in_sync_the_slices_follow_a_change_of_the_tempo_of_the_song() {
+    // The loop is a second long: two beats at 120 beats a minute, with a hit every half beat.
+    let (mut studio, slicer) = slicing();
+    studio.run(Action::SliceEvenly(4));
+    studio.run(Action::SetParam { module: slicer, param: PLAY_ON, value: 1.0, done: true });
+    studio.run(Action::SetParam { module: slicer, param: SYNC, value: 1.0, done: true });
+    studio.settle();
+    // Where the second hit of the loop is heard after the first: it is twice as loud.
+    let second_hit = |studio: &mut Studio| {
+        studio.live.key(0, true);
+        let sound = studio.sound(3 * HIT);
+        studio.live.key(0, false);
+        studio.sound(4 * HIT);
+        sound.iter().position(|value| value.abs() > 0.25).unwrap()
+    };
+    let at_120 = second_hit(&mut studio);
+    assert!((HIT..HIT + 200).contains(&at_120), "half a beat at 120 is a quarter of a second: {at_120}");
+    studio.run(Action::SetTempo { tempo: 60.0, done: true });
+    studio.settle();
+    let at_60 = second_hit(&mut studio);
+    assert!((2 * HIT..2 * HIT + 400).contains(&at_60), "at 60 it is half a second: {at_60}");
+}

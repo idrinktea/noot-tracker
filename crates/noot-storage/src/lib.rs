@@ -12,9 +12,9 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 /// The save format this version writes. It goes up only when older versions could not read the result.
-pub const FORMAT: u32 = 48;
+pub const FORMAT: u32 = 49;
 /// The oldest NootTracker that reads `FORMAT`.
-const NEEDS: &str = "0.0.7";
+const NEEDS: &str = "0.0.8";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// `UPGRADES[n]` turns a format n document into a format n + 1 document.
@@ -67,6 +67,7 @@ const UPGRADES: [fn(&mut Value); FORMAT as usize] = [
     the_timpani_are_a_type_of_tuned_percussion,
     letters_move_settings_and_a_volume_goes_to_ff,
     a_module_keeps_slots_of_saved_settings,
+    the_beat_slicer_has_slots,
 ];
 
 fn tempo_was_called_bpm(document: &mut Value) {
@@ -584,6 +585,28 @@ fn letters_move_settings_and_a_volume_goes_to_ff(document: &mut Value) {
 /// before has nothing saved, and plays its grid as it did.
 fn a_module_keeps_slots_of_saved_settings(_: &mut Value) {}
 
+/// Format 49 is the first in which a beat slicer has sixteen sample slots, and a setting
+/// that says which of them the notes play. A beat slicer from before had one slot. It gets
+/// fifteen empty slots after that one, and plays the first, as it did. The same is done to a
+/// saved group from before. In the same format an effects loop has a second way round: one
+/// from before has no link to it, and sounds as it did.
+pub fn the_beat_slicer_has_slots(document: &mut Value) {
+    const SLOTS: usize = 16;
+    match document {
+        Value::Array(items) => items.iter_mut().for_each(the_beat_slicer_has_slots),
+        Value::Object(object) => {
+            if object.get("kind").and_then(Value::as_str) == Some("noot.slicer")
+                && let Some(Value::Array(samples)) = object.get_mut("samples")
+                && samples.len() < SLOTS
+            {
+                samples.resize(SLOTS, Value::Null);
+            }
+            object.values_mut().for_each(the_beat_slicer_has_slots);
+        }
+        _ => {}
+    }
+}
+
 /// The ids of the Timpani modules of a project from before format 46.
 #[derive(Default)]
 struct Timpani(Vec<u64>);
@@ -925,8 +948,9 @@ pub fn snapshots(path: &Path) -> Vec<StoredSnapshot> {
 /// from an older format says of a module that has changed since: a Random modulator or the
 /// cycle of an LFO from before format 24, a reverb from before format 25, a drum synth from
 /// before format 31, whose part a module plays from before format 36, and the names of two
-/// kinds of module from before format 40, a Timpani module from before format 46, and the
-/// volume of a cell from before format 47. Those are brought up to date. A history that cannot be read is an empty one: it never stops a
+/// kinds of module from before format 40, a Timpani module from before format 46, the
+/// volume of a cell from before format 47, and a beat slicer from before format 49. Those are
+/// brought up to date. A history that cannot be read is an empty one: it never stops a
 /// project opening.
 pub fn history(path: &Path) -> Vec<String> {
     let read = || -> rusqlite::Result<(Vec<String>, u32, String)> {
@@ -961,6 +985,7 @@ pub fn history(path: &Path) -> Vec<String> {
             plays_as_in_the_project(&mut step, &project);
             two_modules_have_other_names(&mut step);
             a_singer_takes_breaths(&mut step);
+            the_beat_slicer_has_slots(&mut step);
             timpani.bring_up_to_date(&mut step);
             if format < 47 {
                 a_volume_goes_to_ff(&mut step);

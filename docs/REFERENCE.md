@@ -611,18 +611,24 @@ Inputs: none. Outputs: out. 16 sample slots.
 
 #### Beat slicer
 
-Plays the slices of a drum loop as notes. Load a loop, open it in the sample editor and put in slice markers, by hand or found from the drum hits: each note from the first note up plays one slice. In the pattern editor the effect S0x plays the note x times in its row, and E0x plays the slice x times over. R00 plays it backwards, and Oxx starts it xx 256ths of the way in.
+Plays the slices of a drum loop as notes. Load a loop, open it in the sample editor and put in slice markers, by hand or found from the drum hits: each note from the first note up plays one slice. "Sync to tempo" keeps the slices to the tempo of the song, and "quantize" moves them to a grid. A sample with no slice markers is played as a sample player plays it: the first note plays it as it was recorded, and other notes play it higher or lower. In the sample editor, "Extract" puts each slice that is picked into a slot of its own. In the pattern editor the effect S0x plays the note x times in its row, and E0x plays the slice x times over. R00 plays it backwards, and Oxx starts it xx 256ths of the way in.
 
-Inputs: none. Outputs: out. One sample slot.
+Inputs: none. Outputs: out. 16 sample slots.
 
 | Setting | Values | What it does |
 |---|---|---|
-| first note | C--1 to G-9 | The note that plays the first slice. The next note up plays the second, and so on. |
-| pitch | -24 semitones to +24 semitones | Plays every slice higher or lower, and so faster or slower. |
+| first note | C--1 to G-9 | The note that plays the first slice. The next note up plays the second, and so on. It is also the note that plays a sample with no slice markers as it was recorded. |
+| pitch | -24 semitones to +24 semitones | Plays every slice higher or lower, and so faster or slower. With "preserve pitch" on, a slice that is fitted to the tempo or to the grid lasts as long at any pitch. |
 | play | one shot, while held | One shot: a slice plays to its end whatever the key does. While held: it stops when the key is let go. |
 | cut | off, on | On: a new slice cuts off the one that is sounding, as in the loop itself. Off: slices ring over each other. |
 | volume | -inf dB to +6.0 dB | How loud the module is. |
 | play on | off, on | On: a slice does not stop at the next marker. It plays on through the loop until another note starts, or to the end of the sample, so there is no silence between the notes. With "cut" off, or with "play" at "while held", it is the end of the sample or the key that stops it. |
+| slot | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 | The slot whose sample the notes play. |
+| sync to tempo | off, on | On: the slices keep to the tempo of the song, also while the tempo changes: a slice lasts as many beats of the song as it has beats of the loop. It does nothing to a sample with no slice markers. |
+| beats | 0.0 beats to 256 beats | How many beats the sample lasts: this says what its own tempo is. At 0 it is worked out from how long the sample is: 1, 2, 4, 8 beats and so on, whichever makes its tempo nearest to 120. |
+| preserve pitch | off, on | What fits a slice to the tempo or to the grid. Off: it is played faster or slower, and so higher or lower, as a tape is. On: it is stretched, and keeps its pitch. Each hit is played once as it is, and what comes after it in the slice is made longer. A slice that must be shorter is cut off. |
+| quantize | off, on | On: every slice lasts a whole number of places of the grid, the nearest to what it has, so that every marker falls on the grid of the tempo of the sample. It does nothing to a sample with no slice markers. |
+| quantize grid | 1/4, 1/8, 1/16, 1/32 | The grid that slices are moved to, as a length of a note: 1/16 is four places in a beat. |
 
 | Effect | Name | What it does, and what its number means |
 |---|---|---|
@@ -1623,6 +1629,7 @@ Every command can be found by its name with Ctrl+K. A key can be changed on the 
 | Paste | `Ctrl+V` | Puts what was copied where the selection is |
 | Play the selection | `Shift+Space` | Plays the selected part of the sample, or from the place for a paste on |
 | Add slice marker | `K` | Puts a slice marker where the selection starts: a beat slicer plays each slice as a note |
+| Extract the slices |  | Puts each slice that is picked into a slot of its own: the next empty slots of the module. A beat slicer plays such a slot higher or lower by the note |
 | Reset the sample |  | Puts the sound of the sample back as it was loaded. Its slice markers and its loop stay |
 | Delete | `Delete` | Takes the selected part out of the sample |
 

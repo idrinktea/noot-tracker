@@ -14,7 +14,7 @@ use noot_doc::{
     FollowTo, Gate, KeyZone, Line, Link, LinkKind, MidiTarget, Note, ParamRef, Pattern, Plays, Progression, Timing,
     Way, over,
 };
-use noot_modules::{bars, clip, delay, lfo, reverb, synth};
+use noot_modules::{bars, clip, delay, effects_loop, lfo, reverb, slicer, synth};
 use noot_storage::FORMAT;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -589,7 +589,8 @@ fn opened_from_the_corpus(format: u32) -> Studio {
 /// a plugin with a state of its own, a row with two effects, a sample recorder with the slot
 /// it records into, an automation track that takes the resonance of the synth up over the
 /// first four bars of the song, tuned percussion that plays kettledrums with more of their
-/// sub-bass, and the history of how it was made.
+/// sub-bass, a beat slicer that plays the loop in its second slot in sync with the tempo, an
+/// effects loop with a filter on its dry way, and the history of how it was made.
 /// Run by hand, once, when `FORMAT` goes up: `cargo test -p noot-app --test files -- --ignored`
 #[test]
 #[ignore]
@@ -971,6 +972,18 @@ fn add_this_format_to_the_corpus() {
     let kettle = studio.add_wired("noot.bars");
     studio.run(Action::SetParam { module: kettle, param: bars::TYPE, value: bars::TIMPANI, done: true });
     studio.run(Action::SetParam { module: kettle, param: bars::TUBE, value: 0.75, done: true });
+    // A beat slicer whose notes play the loop in its second slot, in sync with the tempo.
+    let slicer = studio.add_wired("noot.slicer");
+    let breaks = studio.wav("breaks.wav", 0.5, 4800);
+    studio.run(Action::LoadSample { module: slicer, slot: 1, path: breaks });
+    studio.app.wait();
+    studio.run(Action::SetParam { module: slicer, param: slicer::SLOT, value: 1.0, done: true });
+    studio.run(Action::SetParam { module: slicer, param: slicer::SYNC, value: 1.0, done: true });
+    // An effects loop with a filter on its dry way: the link back finds the dry return.
+    let (around, tone) = (studio.add_wired("noot.effects_loop"), studio.add("noot.filter"));
+    studio.run(Action::RenameModule { id: tone, name: "Dry tone".into() });
+    studio.run(Action::AddLinkFrom { from: around, output: effects_loop::DRY_SEND, to: tone, input: 0 });
+    studio.run(Action::AddLink { from: tone, to: around });
     studio.run(Action::SaveAs(path));
     studio.app.wait();
     assert!(!studio.app.dirty(), "{}", studio.app.status);
@@ -1527,6 +1540,26 @@ fn a_project_saved_in_format_48_opens_with_what_was_saved_to_a_slot_of_its_matri
     assert_eq!(ways.params[matrix::SLOT], 0.0, "and the grid is what plays");
     assert!(ways.saved[0].is_none() && ways.saved[1].is_none(), "the first two slots are empty");
     assert_eq!(ways.saved[2].as_ref().unwrap()[..2], [100.0, 40.0], "two ways are in the third slot");
+}
+
+#[test]
+fn a_project_saved_in_format_49_opens_with_the_slots_of_its_beat_slicer_and_the_dry_way_of_its_effects_loop() {
+    let studio = opened_from_the_corpus(49);
+    let doc = studio.app.doc();
+    let slicer = doc.modules.iter().find(|module| module.kind == "noot.slicer").unwrap();
+    assert_eq!(slicer.samples.len(), slicer::SLOTS);
+    assert!(slicer.samples[0].is_none(), "the first slot is empty");
+    assert_eq!(slicer.samples[1].as_ref().unwrap().name, "breaks.wav");
+    assert_eq!((slicer.params[slicer::SLOT], slicer.params[slicer::SYNC]), (1.0, 1.0));
+
+    let around = doc.modules.iter().find(|module| module.kind == "noot.effects_loop").unwrap().id;
+    let tone = doc.modules.iter().find(|module| module.name == "Dry tone").unwrap().id;
+    let ports = |from: u64, to: u64| {
+        let link = doc.links.iter().find(|link| (link.from, link.to) == (from, to)).unwrap();
+        (link.from_port, link.to_port)
+    };
+    assert_eq!(ports(around, tone), (effects_loop::DRY_SEND, 0));
+    assert_eq!(ports(tone, around), (0, effects_loop::DRY_RETURN));
 }
 
 #[test]

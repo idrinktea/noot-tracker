@@ -1113,7 +1113,7 @@ fn a_group_saved_when_there_was_a_random_modulator_is_added_with_an_lfo_in_its_p
     let mut saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(
         (&saved["format"], &saved["modules"][1]["kind"]),
-        (&serde_json::json!(12), &serde_json::json!("noot.lfo"))
+        (&serde_json::json!(13), &serde_json::json!("noot.lfo"))
     );
     saved["format"] = 1.into();
     saved["modules"][1]["kind"] = "noot.random".into();

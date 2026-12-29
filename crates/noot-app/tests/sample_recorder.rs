@@ -161,12 +161,12 @@ fn it_records_into_the_modules_that_keep_samples_in_the_project() {
     let synth = stage.studio.add("noot.synth");
     let looper = stage.studio.add("noot.looper");
     let takes = stage.studio.app.takes_recordings();
-    assert_eq!(takes, vec![(stage.player, 16), (slicer, 1)]);
+    assert_eq!(takes, vec![(stage.player, 16), (slicer, 16)]);
 
     for other in [file, fonts, singer, synth, looper] {
         stage.studio.run(Action::RecordInto { module: stage.recorder, into: Some((other, 0)) });
     }
-    stage.studio.run(Action::RecordInto { module: stage.recorder, into: Some((slicer, 1)) });
+    stage.studio.run(Action::RecordInto { module: stage.recorder, into: Some((slicer, 16)) });
     assert_eq!(stage.studio.app.doc().module(stage.recorder).unwrap().records_into, None, "none of those is a slot");
 
     stage.studio.run(Action::RecordInto { module: stage.recorder, into: Some((slicer, 0)) });

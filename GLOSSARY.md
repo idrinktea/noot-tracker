@@ -140,7 +140,11 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Favourite | A thing in the browser, or a module in the list of modules, that is marked with the star. |
 | Tag (in the browser) | A word that is given to things in the browser, to find them by. |
 | Sample editor | The window where a sample is cut, faded, reversed, looped and sliced. |
-| Slice | One part of a sample between two markers. In the beat slicer each note plays one slice. |
+| Slice | One part of a sample between two markers. In the beat slicer each note plays one slice. A sample with no markers is one slice. |
+| Extract (slices) | To put each selected slice of a sample into a slot of its own, as a sample with no markers. |
+| Sync to tempo | The switch of the beat slicer that keeps its slices to the tempo of the song. |
+| Preserve pitch | The switch of the beat slicer that fits a slice by a stretch that keeps its pitch, and not by a change of speed. |
+| Quantize (slices) | The switch of the beat slicer that makes each slice last a whole number of places of a grid, so that each marker is on the grid. |
 | Loop (of a sample) | The part of a sample that plays round and round. |
 | SoundFont | A file of sampled instruments (`.sf2`). The SF2 player plays it. |
 | Long file | A long wav file that is played from the disk and is not copied into the project. |

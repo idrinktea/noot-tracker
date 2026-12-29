@@ -233,6 +233,11 @@ Some things that are not plain from the knobs:
 - **Timpani.** They are the last type of the tuned percussion. Add "Tuned percussion" and set "type" to "timpani", or choose one of its four presets, such as "Timpani, felt mallets". Each note is a kettledrum that is tuned to it. A kettledrum sounds an octave under its key: the keys D-3 to A-4 play the notes that the drums of an orchestra have. "strike at" is where the mallet meets the skin: about three quarters of the way out is usual, and the middle gives a dull thump. "tube" is the sub-bass, a tone an octave under the note: turn it up for a drum with more weight, and to 0 for none. For a roll, put the same note on every row, or on every second row: each stroke adds to the ring of the drum. With "key up" set to "damps", the end of a note stops the skin as a hand does. A project from before, with a Timpani module, opens with tuned percussion of this type.
 - **Sample player.** 16 slots. Each note of a pattern says which slot it plays.
 - **Beat slicer.** Load a drum loop, cut it into slices in the sample editor (section 7), and each note from C-4 up plays one slice. A slice stops at the next marker. With "play on" on, it does not: it plays on through the loop until another note starts, or to the end of the sample, so there is no silence between the notes.
+  - It has sixteen sample slots. "Slot" says which of them the notes play. A letter (see [Letters](#letters-settings-that-a-pattern-moves)) can move "slot", so that a pattern plays one slot on one row and another on the next.
+  - **Sync to tempo** keeps the slices to the tempo of the song: a slice lasts as many beats of the song as it has beats of the loop. A change of the tempo is heard at once, also in a slice that is sounding. "Beats" says how many beats the loop is long. At 0 the program works that out from its length: 1, 2, 4, 8 beats and so on, whichever makes its tempo nearest to 120.
+  - **Preserve pitch** says how a slice is made to fit. Off, it is played slower or faster, and so lower or higher, as a tape is. On, it is stretched and keeps its pitch: each hit is played once as it was recorded, and what rings after it is made longer. A slice that must be shorter is cut off where the next begins. With it on, "pitch" changes the pitch of a slice and not how long it lasts.
+  - **Quantize** puts every slice marker on a grid of the tempo of the loop: a slice lasts a whole number of places of the grid, the nearest to what it has. "Grid" is the length of a place: 1/16 is four places in a beat. This takes out the small differences in time of a loop that was played by hand. With "sync to tempo" on too, the grid is that of the tempo of the song.
+  - A sample with no slice markers is one slice. The notes play it as a sample player does: C-4 ("first note") plays it as it was recorded, and other notes play it higher or lower. "Extract" in the sample editor makes such samples from the slices of a loop. "Sync to tempo" and "quantize" do nothing to them.
 - **Clip player.** Plays loops in time with the song: a slot shows how many beats its loop lasts. "Make pattern" writes a pattern that plays it. "fit" set to "tape" lets the pitch move with the tempo.
 - **Granular synth.** Holds one moment of a sound for as long as the key is down. Drag in the wave to choose the moment. "travel" moves it through the sound.
 - **Long file player.** Plays a long wav file from the disk in its place in the song: a whole take or a backing track. The file is not copied into the project.
@@ -707,6 +712,7 @@ The projects it lists are those of the folder that you last opened or saved a pr
 - "Find slices" puts a marker at each hit. The sensitivity slider finds more or fewer.
 - "Slice evenly" cuts the sample into equal parts. **K** adds a marker where the selection starts.
 - A click on a slice selects it, Shift a run of them, Ctrl one more. Fades, reverse, normalise and gain then work on each selected slice by itself.
+- "Extract" puts each selected slice into a slot of its own: the next empty slots of the module, in the order of the slices. The status line says which slots. The loop stays as it is. In a beat slicer, set "slot" to such a slot, and the notes play that one slice higher or lower.
 - Each note from C-4 up plays one slice. The flag of a slice shows its note.
 
 In a pattern of a beat slicer, `E03` plays the slice three times over, `R00` plays it backwards and `O80` starts it half way in.
@@ -1021,7 +1027,9 @@ The [README](../README.md#what-is-still-to-do) lists what is not done. The ones 
 - There is no piano roll: "as heard" is shown in the tracker.
 - Which module the note keys play is not saved with the project: after a load, select the module again.
 - Recording notes in pattern mode goes into one pattern.
-- A beat slicer does not stretch its slices to the tempo. Use the clip player for loops that follow the tempo.
+- A beat slicer keeps a sample with no slice markers at its own speed: "sync to tempo" is for slices. Use the clip player for a whole loop that follows the tempo.
+- A stretched slice ("preserve pitch") sounds clean while the song is not much slower than the loop. At less than about half the tempo of the loop, what rings after a hit starts to flutter. A slice of less than about 60 ms is not stretched: it plays once, and then there is silence to the next slice.
+- "Beats" of a beat slicer is one setting for all sixteen slots.
 - The SF2 player does not read the modulators of a SoundFont file, and has no chorus or reverb of its own.
 - A sample recorder holds two minutes at the most.
 - UtaNoot reads banks of Japanese syllables and of English sounds (arpasing). Other kinds of bank can load and sing the wrong pieces.

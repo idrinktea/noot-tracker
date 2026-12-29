@@ -363,6 +363,24 @@ fn a_click_on_a_slice_selects_it_shift_selects_a_run_and_ctrl_one_more() {
 }
 
 #[test]
+fn the_extract_button_puts_each_selected_slice_into_a_slot_of_its_own() {
+    let mut display = in_the_editor();
+    display.run(Action::SliceEvenly(4));
+    // With no slice selected, the status line says what to do first.
+    display.click_on("Extract");
+    assert!(display.shows("Click the slices that are to go to slots of their own first"));
+
+    display.click(at(600));
+    display.click_with(CTRL, at(1500));
+    display.click_on("Extract");
+    assert!(display.shows("The 2 slices are in slots 2 to 3"));
+    let module = display.app.view.sample.as_ref().unwrap().module;
+    let name = |slot: usize| display.app.doc().module(module).unwrap().samples[slot].as_ref().map(|s| s.name.clone());
+    assert_eq!((name(1).as_deref(), name(2).as_deref()), (Some("ramp slice 2"), Some("ramp slice 4")));
+    assert_eq!(display.app.undo_label(), Some("Extract slices"));
+}
+
+#[test]
 fn the_edits_work_on_each_selected_slice_by_itself() {
     let mut display = in_the_editor();
     display.run(Action::SliceEvenly(4));

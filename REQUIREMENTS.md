@@ -1963,6 +1963,25 @@ No question was substantial. What was decided without asking is written under ea
    - Decided: while the button "Cut/fx" is held, the output is only what comes back from the main effects. The dry sound still goes out by the dry send, so its effects go on as they were for when the button is let go.
    - Decided: a link from an effect back to the loop goes to the dry return where the effect gets only what left by the dry send, and else to the main return.
    - The two ways come back in step, also where the effects of one are later than those of the other.
+2. **The beat slicer keeps its slices to the tempo of the song** (section 7, "Beat slicer").
+   - A switch "sync to tempo": a slice lasts as many beats of the song as it has beats of the loop. A change of the tempo is heard at once, also in a slice that is sounding.
+   - A switch "preserve pitch". Off: a slice is fitted by its speed, and so changes its pitch, as a tape does. On: it is stretched, and keeps its pitch.
+   - Decided: the tempo of the loop comes from a setting "beats", as in the clip player. At 0 the program works it out from the length of the loop.
+   - Decided: the program says "tempo" and not "BPM" in every other place, so the switch is called "sync to tempo".
+   - Decided: with "preserve pitch" on, the setting "pitch" changes the pitch of a slice that is fitted, and not how long it lasts.
+   - What the research found (asked for with "please do some research on the best way to acheive this"): a plain stretch of grains, as the granular synth and the clip player make, plays a drum hit twice when it slows a loop down, and loses hits when it speeds one up. The method that ReCycle, the Beats mode of Ableton Live and the slice modes of other programs use fits here, because the slicer knows where the hits are: play each hit once as it was recorded, and make up the time between two hits. So the stretcher of the clip player is used again (`noot_dsp::stretch`), with three additions: it starts again at each marker, no grain after the first starts inside the hit (its first 20 ms), and no grain plays the hit of the next slice. A slice that must be shorter is not squeezed: it is cut off, as those programs do. A phase vocoder was not used: it smears hits, and it needs much more code and processor time.
+   - Limits: at less than about half the tempo of the loop, what rings after a hit flutters. A slice of less than about 60 ms is not stretched: it plays once and leaves silence. The sound was measured in tests and was not listened to.
+3. **Slices go to slots of their own, and one slice is played by pitch** (sections 7 and 13).
+   - The beat slicer has sixteen sample slots, and a setting "slot" that says which of them the notes play. A letter can move it.
+   - A button "Extract" in the sample editor puts each selected slice into a slot of its own: the next empty slots of the module, in the order of the slices. It is one undo step. The loop stays as it is.
+   - A sample with no slice markers is one slice. The notes play it as a sample player does: the first note plays it as it was recorded, and other notes play it higher or lower.
+   - Decided: "sync to tempo" and "quantize" do nothing to a sample with no slice markers. A single hit has no tempo of its own, and the settings are for all slots of the module.
+   - Decided: with no slice selected, or with too few empty slots, nothing is done and the status line says why.
+4. **A switch "quantize" puts each slice marker on a grid of the tempo of the loop** (section 7).
+   - Each slice lasts a whole number of places of the grid: the nearest to what it has, and at least one. A slice that is too short is made longer and one that is too long is made shorter, by tape speed or, with "preserve pitch" on, by the stretch.
+   - A setting "quantize grid": 1/4, 1/8, 1/16 or 1/32. It starts at 1/16.
+   - With "sync to tempo" on, the grid is that of the tempo of the song.
+   - Decided: the markers in the sample editor do not move. The slices are fitted while they play, so the switch can be turned off again.
 
 ---
 

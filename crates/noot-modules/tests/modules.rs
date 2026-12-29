@@ -81,6 +81,8 @@ struct Play<'a> {
     read: std::cell::RefCell<Vec<Vec<f32>>>,
     /// The song is playing, and not stopped.
     playing: bool,
+    /// From this frame on, the song has this tempo.
+    tempo_from: Option<(usize, f64)>,
 }
 
 impl Play<'_> {
@@ -103,6 +105,7 @@ impl Play<'_> {
             tempo: 120.0,
             read: Default::default(),
             playing: false,
+            tempo_from: None,
         }
     }
 
@@ -158,9 +161,10 @@ impl Play<'_> {
         let text: Vec<RawSung> = lines.iter().map(line).collect();
         let (mut left, mut right) = (Vec::new(), Vec::new());
         let mut params = self.params.clone();
-        let song = Song { tempo: self.tempo, playing: self.playing as u32, ..Song::STOPPED };
         for start in (0..frames).step_by(CHUNK) {
             let n = CHUNK.min(frames - start);
+            let tempo = self.tempo_from.filter(|(frame, _)| *frame <= start).map_or(self.tempo, |(_, tempo)| tempo);
+            let song = Song { tempo, playing: self.playing as u32, ..Song::STOPPED };
             for (_, param, value) in self.turns.iter().filter(|(frame, ..)| (start..start + n).contains(frame)) {
                 params[*param] = *value;
             }
@@ -2082,6 +2086,248 @@ fn the_repeat_effect_plays_a_slice_so_many_times_over_and_then_stops() {
     // The effect is for the note of its own row only.
     let then_once = slicer_of(&stairs).at(0, effect(1, slicer::REPEAT, 3)).at(0, slice(1)).at(100, slice(1));
     assert_eq!(peak(&then_once.run(table::<Slicer>(), 9600).0[4900..]), 0.0);
+}
+
+/// How many frames a sound lasts: to its last frame that is not silent.
+fn lasts(sound: &[f32]) -> usize {
+    sound.iter().rposition(|x| *x != 0.0).map_or(0, |last| last + 1)
+}
+
+/// The pitch of a tone, from how often it rises through zero. It is right to a wave in the
+/// time that is looked at: to 20 Hz in a twentieth of a second.
+fn is_at(sound: &[f32], hz: f32) -> bool {
+    let a_wave = RATE as f32 / sound.len() as f32;
+    (cycles(sound) as f32 * a_wave - hz).abs() <= a_wave
+}
+
+#[test]
+fn the_slot_setting_says_which_sample_the_notes_play() {
+    let (stairs, other) = (stairs(), vec![0.5; 4800]);
+    let two = || Play { samples: vec![slot(&stairs, 1, RATE), slot(&other, 1, RATE)], ..slicer_of(&stairs) };
+    assert!((two().at(0, slice(2)).run(table::<Slicer>(), 4800).0[2400] - 0.2).abs() < 1e-6);
+    let second = two().set(slicer::SLOT, 1.0).at(0, slice(1));
+    assert!((second.run(table::<Slicer>(), 4800).0[2400] - 0.5).abs() < 1e-6);
+    // A slot with nothing in it plays nothing.
+    assert_eq!(peak(&two().set(slicer::SLOT, 2.0).at(0, slice(1)).run(table::<Slicer>(), 4800).0), 0.0);
+}
+
+#[test]
+fn a_sample_with_no_slice_markers_is_played_higher_or_lower_by_the_note() {
+    // The sample in the second slot has no markers: it is one slice. The first note, C-4,
+    // plays it as it was recorded: a fifth of a second of 440 Hz.
+    let (stairs, a440) = (stairs(), tone(440.0, 0.5));
+    let play = |note| {
+        let both = Play { samples: vec![slot(&stairs, 1, RATE), slot(&a440, 1, RATE)], ..slicer_of(&stairs) };
+        both.set(slicer::SLOT, 1.0).at(0, on(note)).run(table::<Slicer>(), 24_000).0
+    };
+    let (as_recorded, octave_up, octave_down) = (play(60), play(72), play(48));
+    assert!(is_at(&as_recorded[..2400], 440.0) && lasts(&as_recorded) == 9600);
+    assert!(is_at(&octave_up[..2400], 880.0) && lasts(&octave_up) == 4800, "an octave up, in half the time");
+    assert!(is_at(&octave_down[..2400], 220.0) && lasts(&octave_down) == 19_200, "an octave down");
+
+    // It has no tempo that could be kept to.
+    let both = Play { samples: vec![slot(&stairs, 1, RATE), slot(&a440, 1, RATE)], tempo: 75.0, ..slicer_of(&stairs) };
+    let synced = both.set(slicer::SLOT, 1.0).set(slicer::SYNC, 1.0).set(slicer::QUANTIZE, 1.0).at(0, on(60));
+    assert_eq!(lasts(&synced.run(table::<Slicer>(), 24_000).0), 9600);
+}
+
+#[test]
+fn in_sync_with_the_tempo_a_slice_lasts_as_many_beats_of_the_song_as_it_has_of_the_loop() {
+    // The loop is 0.4 seconds long. That is taken as one beat: 150 beats a minute.
+    let stairs = stairs();
+    let at_tempo = |tempo: f64| {
+        let play = Play { tempo, ..slicer_of(&stairs).set(slicer::SYNC, 1.0) };
+        play.at(0, slice(2)).run(table::<Slicer>(), 19_200).0
+    };
+    assert_eq!(lasts(&at_tempo(150.0)), 4800, "at its own tempo it is as long as it was recorded");
+    assert_eq!(lasts(&at_tempo(75.0)), 9600, "at half the tempo it is twice as long");
+    assert_eq!(lasts(&at_tempo(300.0)), 2400, "and at twice the tempo half as long");
+    assert!((at_tempo(75.0)[7200] - 0.2).abs() < 1e-6);
+
+    // Off, the tempo of the song does nothing.
+    let free = Play { tempo: 75.0, ..slicer_of(&stairs) }.at(0, slice(2));
+    assert_eq!(lasts(&free.run(table::<Slicer>(), 19_200).0), 4800);
+}
+
+#[test]
+fn a_change_of_the_tempo_is_heard_in_a_slice_that_is_sounding() {
+    // Half of the slice at half its tempo takes 4800 frames. The other half at twice its
+    // tempo takes 1200.
+    let stairs = stairs();
+    let play = Play { tempo: 75.0, tempo_from: Some((4800, 300.0)), ..slicer_of(&stairs).set(slicer::SYNC, 1.0) };
+    assert_eq!(lasts(&play.at(0, slice(2)).run(table::<Slicer>(), 19_200).0), 6000);
+}
+
+#[test]
+fn the_beats_setting_says_what_the_tempo_of_the_loop_is() {
+    // Two beats in 0.4 seconds are 300 beats a minute, so 150 is half of its tempo.
+    let stairs = stairs();
+    let play = Play { tempo: 150.0, ..slicer_of(&stairs).set(slicer::SYNC, 1.0).set(slicer::BEATS, 2.0) };
+    assert_eq!(lasts(&play.at(0, slice(2)).run(table::<Slicer>(), 19_200).0), 9600);
+}
+
+#[test]
+fn in_sync_with_the_tempo_the_slice_effects_and_play_on_keep_to_the_tempo_too() {
+    let (stairs, ramps) = (stairs(), two_ramps());
+    let half_tempo = |sample| Play { tempo: 75.0, ..slicer_of(sample).set(slicer::SYNC, 1.0) };
+    let twice = half_tempo(&stairs).at(0, effect(1, slicer::REPEAT, 2)).at(0, slice(1));
+    let out = twice.run(table::<Slicer>(), 28_800).0;
+    assert!((out[4800] - 0.1).abs() < 1e-6 && (out[14_400] - 0.1).abs() < 1e-6);
+    assert_eq!(lasts(&out), 19_200, "twice, and each time twice as long");
+
+    let on_through = half_tempo(&stairs).set(slicer::PLAY_ON, 1.0).at(0, slice(2));
+    let out = on_through.run(table::<Slicer>(), 38_400).0;
+    assert!((out[4800] - 0.2).abs() < 1e-6 && (out[14_400] - 0.3).abs() < 1e-6 && (out[24_000] - 0.4).abs() < 1e-6);
+    assert_eq!(lasts(&out), 28_800, "the three slices to the end of the loop");
+
+    // The two ramps are a loop of half a beat at 150 beats a minute.
+    let backwards = half_tempo(&ramps).at(0, effect(2, slicer::REVERSE, 0)).at(0, slice(2));
+    let out = backwards.run(table::<Slicer>(), 19_200).0;
+    assert!(out[960] > 0.89 && out[8640] < 0.11, "{} then {}", out[960], out[8640]);
+    assert_eq!(lasts(&out), 9600);
+
+    let half_way = half_tempo(&ramps).at(0, effect(1, slicer::OFFSET, 0x80)).at(0, slice(1));
+    let out = half_way.run(table::<Slicer>(), 19_200).0;
+    assert!((out[480] - 0.55).abs() < 0.001, "{}", out[480]);
+    assert_eq!(lasts(&out), 4800);
+}
+
+#[test]
+fn preserve_pitch_says_whether_a_slice_in_sync_is_stretched_or_played_slower() {
+    // A loop of one beat at 150 beats a minute that is a tone of 440 Hz, at half its tempo.
+    let a440 = tone_for(0.4, 440.0, 0.5);
+    let half_tempo = |preserve: f32| {
+        let play = Play { tempo: 75.0, ..slicer_of(&a440).set(slicer::SYNC, 1.0) };
+        play.set(slicer::PRESERVE_PITCH, preserve).at(0, slice(2)).run(table::<Slicer>(), 19_200).0
+    };
+    let (slower, stretched) = (half_tempo(0.0), half_tempo(1.0));
+    assert!(is_at(&slower[..9600], 220.0) && lasts(&slower) == 9600, "slower is an octave lower");
+    assert!(is_at(&stretched[..9600], 440.0), "{} waves", cycles(&stretched[..9600]));
+    assert!((9500..=9600).contains(&lasts(&stretched)), "it lasts as long: {}", lasts(&stretched));
+    let steady = stretched[960..9120].chunks(480).map(peak);
+    assert!(steady.clone().all(|level| (0.4..0.55).contains(&level)), "{:?}", steady.collect::<Vec<_>>());
+    // Where its grains join there is no click: no step from one frame to the next is much
+    // bigger than the biggest of the tone itself, which is 0.029.
+    let biggest = stretched[..9500].windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0, f32::max);
+    assert!(biggest < 0.04, "{biggest}");
+}
+
+#[test]
+fn with_preserve_pitch_the_pitch_setting_does_not_change_how_long_a_slice_in_sync_lasts() {
+    // A fifth up: 440 Hz are 660 Hz, in two thirds of the time.
+    let a440 = tone_for(0.4, 440.0, 0.5);
+    let a_fifth_up = |preserve: f32| {
+        let play = Play { tempo: 150.0, ..slicer_of(&a440).set(slicer::SYNC, 1.0).set(slicer::PITCH, 7.0) };
+        play.set(slicer::PRESERVE_PITCH, preserve).at(0, slice(2)).run(table::<Slicer>(), 19_200).0
+    };
+    let (faster, stretched) = (a_fifth_up(0.0), a_fifth_up(1.0));
+    assert!(is_at(&faster[..2400], 660.0) && (3203..=3205).contains(&lasts(&faster)), "higher and so faster");
+    assert!(is_at(&stretched[..4800], 660.0), "{} waves", cycles(&stretched[..4800]));
+    assert!((4700..=4800).contains(&lasts(&stretched)), "{}", lasts(&stretched));
+}
+
+/// A drum loop of four hits, a tenth of a second from one to the next: a loud click of two
+/// milliseconds, and after it a quiet low tone that rings to the next hit.
+fn four_hits() -> Vec<f32> {
+    let tau = std::f32::consts::TAU;
+    let hit = |frame: usize| match frame < 96 {
+        true => 0.9 * (tau * 4000.0 * frame as f32 / RATE as f32).sin(),
+        false => 0.1 * (tau * 330.0 * frame as f32 / RATE as f32).sin(),
+    };
+    (0..19_200).map(|frame| hit(frame % 4800)).collect()
+}
+
+#[test]
+fn stretched_each_hit_of_a_drum_loop_is_heard_once_and_in_its_place() {
+    // At half the tempo of the loop, a hit comes every fifth of a second: every 9600 frames.
+    let hits = four_hits();
+    let play = Play { tempo: 75.0, ..slicer_of(&hits).set(slicer::SYNC, 1.0).set(slicer::PRESERVE_PITCH, 1.0) };
+    let out = play.set(slicer::PLAY_ON, 1.0).at(0, slice(1)).run(table::<Slicer>(), 38_400).0;
+    for hit in 0..4 {
+        assert!(peak(&out[hit * 9600..hit * 9600 + 96]) > 0.8, "hit {}", hit + 1);
+    }
+    let loud: Vec<usize> = (0..out.len()).filter(|frame| out[*frame].abs() > 0.3).collect();
+    assert!(loud.iter().all(|frame| frame % 9600 < 96), "a click is nowhere else: {loud:?}");
+    // What rings after a hit is made longer: there is no silence before the next hit.
+    let rings = out[960..9120].chunks(480).map(peak);
+    assert!(rings.clone().all(|level| level > 0.04), "{:?}", rings.collect::<Vec<_>>());
+}
+
+#[test]
+fn stretched_a_slice_that_must_be_shorter_plays_as_it_is_and_is_cut_off() {
+    let a440 = tone_for(0.4, 440.0, 0.5);
+    let play = Play { tempo: 300.0, ..slicer_of(&a440).set(slicer::SYNC, 1.0).set(slicer::PRESERVE_PITCH, 1.0) };
+    let out = play.at(0, slice(2)).run(table::<Slicer>(), 19_200).0;
+    assert!(is_at(&out[..2400], 440.0) && lasts(&out) == 2400, "{} waves in {}", cycles(&out[..2400]), lasts(&out));
+}
+
+#[test]
+fn stretched_a_slice_that_is_no_more_than_its_hit_plays_once_and_leaves_silence() {
+    // The first slice is 40 milliseconds long. At half the tempo it has 80 to fill.
+    let stairs = stairs();
+    let play = Play { tempo: 75.0, slices: vec![1920, 9600, 14_400], ..slicer_of(&stairs) };
+    let play = play.set(slicer::SYNC, 1.0).set(slicer::PRESERVE_PITCH, 1.0).at(0, slice(1));
+    let out = play.run(table::<Slicer>(), 9600).0;
+    assert!((out[960] - 0.1).abs() < 1e-6, "{}", out[960]);
+    assert_eq!(peak(&out[1920..]), 0.0);
+}
+
+/// A loop of one beat with markers that are not on the sixteenths: the first is 300 frames
+/// early, and the last 600 frames late. Each slice is a tenth of full level louder.
+fn uneven_stairs() -> (Vec<f32>, Vec<u32>) {
+    let cuts = vec![4500, 9600, 15_000];
+    let level = |frame: u32| 0.1 * (1 + cuts.iter().filter(|cut| **cut <= frame).count()) as f32;
+    ((0..19_200).map(level).collect(), cuts)
+}
+
+#[test]
+fn quantize_makes_each_slice_last_a_whole_number_of_places_of_the_grid() {
+    let (stairs, cuts) = uneven_stairs();
+    let uneven = || Play { slices: cuts.clone(), ..slicer_of(&stairs) }.set(slicer::PLAY_ON, 1.0);
+    // As recorded, the second slice has begun 300 frames before the second sixteenth.
+    let out = uneven().at(0, slice(1)).run(table::<Slicer>(), 19_200).0;
+    assert!((out[4700] - 0.2).abs() < 1e-6);
+
+    // Quantized, each marker is heard on its sixteenth: 4800 frames from one to the next.
+    let out = uneven().set(slicer::QUANTIZE, 1.0).at(0, slice(1)).run(table::<Slicer>(), 24_000).0;
+    for (marker, before) in [(4800, 0.1), (9600, 0.2), (14_400, 0.3)] {
+        let (early, late) = (out[marker - 100], out[marker + 100]);
+        assert!((early - before).abs() < 1e-3 && (late - before - 0.1).abs() < 1e-3, "at {marker}: {early}, {late}");
+    }
+    assert_eq!(lasts(&out), 19_200);
+
+    // A slice that is played alone is as long as its places of the grid.
+    let third = uneven().set(slicer::PLAY_ON, 0.0).set(slicer::QUANTIZE, 1.0).at(0, slice(3));
+    assert_eq!(lasts(&third.run(table::<Slicer>(), 19_200).0), 4800, "5400 frames are played in 4800");
+}
+
+#[test]
+fn the_quantize_grid_says_where_the_markers_can_fall() {
+    // The first marker is at 3500 frames. The nearest sixteenth is at 4800, and the nearest
+    // thirty-second at 2400.
+    let stairs = stairs();
+    let first_slice = |grid: f32| {
+        let play = Play { slices: vec![3500, 9600, 14_400], ..slicer_of(&stairs) };
+        lasts(&play.set(slicer::QUANTIZE, 1.0).set(slicer::GRID, grid).at(0, slice(1)).run(table::<Slicer>(), 19_200).0)
+    };
+    assert!((4799..=4801).contains(&first_slice(2.0)) && (2399..=2401).contains(&first_slice(3.0)));
+    // Two markers that fall on the same place still leave the slice between them one place.
+    assert_eq!(first_slice(0.0), 19_200, "on a grid of beats, the slice is a beat long");
+}
+
+#[test]
+fn quantized_slices_keep_to_the_tempo_of_the_song_with_sync_and_keep_their_pitch_with_preserve_pitch() {
+    let (stairs, cuts) = uneven_stairs();
+    let quantized = || Play { slices: cuts.clone(), tempo: 75.0, ..slicer_of(&stairs) }.set(slicer::QUANTIZE, 1.0);
+    let synced = quantized().set(slicer::SYNC, 1.0).at(0, slice(1));
+    assert_eq!(lasts(&synced.run(table::<Slicer>(), 19_200).0), 9600, "a sixteenth at 75 beats a minute");
+
+    // The first slice has 4500 frames for 4800: it is stretched. The third has 5400: it plays
+    // as it is, and is cut off.
+    let first = quantized().set(slicer::PRESERVE_PITCH, 1.0).at(0, slice(1)).run(table::<Slicer>(), 19_200).0;
+    assert!((first[2400] - 0.1).abs() < 0.01 && (4700..=4800).contains(&lasts(&first)), "{}", lasts(&first));
+    let third = quantized().set(slicer::PRESERVE_PITCH, 1.0).at(0, slice(3)).run(table::<Slicer>(), 19_200).0;
+    assert!((third[2400] - 0.3).abs() < 1e-6 && lasts(&third) == 4800, "{}", lasts(&third));
 }
 
 // ---- What the tests of the newer effects measure with

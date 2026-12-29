@@ -65,7 +65,7 @@ fn the_file_is_a_database_that_any_sqlite_tool_can_read() {
     let json: String = db.query_row("SELECT json FROM document", [], |r| r.get(0)).unwrap();
 
     let text = |a: &str, b: &str| (a.to_string(), b.to_string());
-    assert_eq!(meta, [text("format", "48"), text("needs", "0.0.7"), text("written_by", "0.0.7")]);
+    assert_eq!(meta, [text("format", "49"), text("needs", "0.0.8"), text("written_by", "0.0.7")]);
     assert_eq!(json, r#"{"tempo":110.0}"#);
 }
 
@@ -1050,4 +1050,29 @@ fn a_project_with_more_than_26_settings_in_parameter_columns_keeps_the_columns_o
     let pattern = &document["patterns"][0];
     assert_eq!(pattern["letters"]["Z"], json!({"0": 25}));
     assert_eq!(pattern["columns"], json!([columns[26], columns[27]]), "the last two are parameter columns still");
+}
+
+#[test]
+fn a_beat_slicer_in_an_older_project_opens_with_fifteen_empty_slots_after_its_one() {
+    use noot_storage::{Steps, save_with};
+    let a_loop = json!({"hash": "abc", "name": "loop"});
+    let slicer = json!({"id": 2, "kind": "noot.slicer", "samples": [a_loop]});
+    let document = json!({"modules": [slicer, {"id": 3, "kind": "noot.wavetable", "samples": [null]}]});
+    // One step of the history put the slicer in.
+    let put = json!({"label": "Add Beat slicer", "ops": [{"PutModule": {"module": slicer}}], "inverses": []});
+    let path = scratch("old-slicer");
+    let history = Some(Steps { kept: 0, new: &[put.to_string()] });
+    save_with(&path, &document, Parts { history, ..Default::default() }).unwrap();
+    Connection::open(&path).unwrap().execute("UPDATE meta SET value = '48' WHERE key = 'format'", []).unwrap();
+
+    let sixteen = |module: &serde_json::Value| {
+        let slots = module["samples"].as_array().unwrap();
+        slots.len() == 16 && slots[0] == a_loop && slots[1..].iter().all(|slot| slot.is_null())
+    };
+    let document = open(&path).unwrap().document;
+    assert!(sixteen(&document["modules"][0]), "{}", document["modules"][0]);
+    assert_eq!(document["modules"][1]["samples"], json!([null]), "no other module gets more slots");
+    // The steps of the history too, so that redo puts back a slicer that can be used.
+    let step: serde_json::Value = serde_json::from_str(&noot_storage::history(&path)[0]).unwrap();
+    assert!(sixteen(&step["ops"][0]["PutModule"]["module"]), "{step}");
 }

@@ -19,7 +19,7 @@ pub const KEYS: f32 = 1.0;
 
 const MODES: [Str; 2] = [Str::new("kit"), Str::new("keys")];
 const OFF_ON: [Str; 2] = [Str::new("off"), Str::new("on")];
-const SLOT_NAMES: [Str; SLOTS] = [
+pub(crate) const SLOT_NAMES: [Str; SLOTS] = [
     Str::new("1"),
     Str::new("2"),
     Str::new("3"),

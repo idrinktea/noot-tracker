@@ -756,6 +756,15 @@ pub static COMMANDS: &[Command] = &[
         Action::AddSlice,
     ),
     command(
+        "sample.extract",
+        "Extract the slices",
+        "",
+        Sample,
+        Edit,
+        "Puts each slice that is picked into a slot of its own: the next empty slots of the module. A beat slicer plays such a slot higher or lower by the note",
+        Action::ExtractSlices,
+    ),
+    command(
         "sample.reset",
         "Reset the sample",
         "",

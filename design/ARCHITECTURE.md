@@ -746,7 +746,7 @@ Candidates, to be confirmed (maintenance, licence) when the stage that needs eac
 | Loading drop-in modules | `libloading` |
 | Plugins | `clap-sys` (CLAP) and `vst3` (VST3), which are bindings only; our own structs for LV2, with `oxttl` to read its text files; `x11rb` for their windows; `cc` for the few lines of C in the guard |
 | Link | `rusty_link` |
-| Time-stretch for the clip player | our own code, `noot-dsp/src/stretch.rs` |
+| Time-stretch for the clip player and the beat slicer | our own code, `noot-dsp/src/stretch.rs`. For the slices of a drum loop it starts again at each marker (`Stretch::jump`), and keeps its grains off the hit at the start of a slice and off the next slice (`Stretch::next_within`) |
 | Tests and measurement | `proptest`, `criterion`, `cargo-fuzz`; `png` for pictures of the screen; `cargo-deny` for the licence check |
 
 ---

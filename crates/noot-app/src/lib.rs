@@ -126,6 +126,7 @@ pub const HELD_IN_BEATS: [(&str, &str, f32); 9] = [
     ("noot.glitch", "piece", 0.25),
 ];
 const SLICER_FIRST_NOTE: usize = 0;
+const SLICER_SLOT: usize = 6;
 
 /// The groups that modules are listed in, in the order they are listed, with the heading of each.
 pub const MODULE_GROUPS: [(u32, &str); 14] = [
@@ -1065,6 +1066,9 @@ pub enum Action {
         done: bool,
     },
     ClearSlices,
+    /// Puts each slice that is picked in the sample editor into a slot of its own: the next
+    /// empty slots of the module.
+    ExtractSlices,
     /// Picks a slice of the sample in the editor: 0 is the one the sample starts with.
     SelectSlice {
         slice: usize,
@@ -2276,9 +2280,14 @@ impl App {
         (module.kind == SLICER).then(|| module.params[SLICER_FIRST_NOTE].round() as i32)
     }
 
-    /// The slices of the sample in the editor that the keys held down now play.
+    /// The slices of the sample in the editor that the keys held down now play. The keys
+    /// play the slot that the "slot" setting of the slicer names.
     pub fn slices_played(&self) -> Vec<usize> {
         let (Some(view), Some(first)) = (&self.view.sample, self.first_slice_note()) else { return Vec::new() };
+        let plays = self.doc.module(view.module).and_then(|module| module.params.get(SLICER_SLOT));
+        if plays.map_or(0, |slot| *slot as usize) != view.slot {
+            return Vec::new();
+        }
         let Some(played) = self.first_player(view.module) else { return Vec::new() };
         self.live.held(played).into_iter().filter_map(|step| usize::try_from(step - first).ok()).collect()
     }
@@ -3033,6 +3042,7 @@ impl App {
             FindSlices => self.find_slices(None),
             SetSliceSensitivity { sensitivity, done } => self.set_slice_sensitivity(sensitivity, done),
             ClearSlices => self.clear_slices(),
+            ExtractSlices => self.extract_slices(),
             SelectSlice { slice, how } => self.select_slice(slice, how),
             SetSampleFade(ms) => {
                 if let Some(view) = &mut self.view.sample {

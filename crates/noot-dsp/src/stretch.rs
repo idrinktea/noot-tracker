@@ -13,6 +13,8 @@ const REACH_MS: f64 = 10.0;
 /// The join is looked for in a rougher copy of the sound first, with at most this many values
 /// in a fade, and then found to the frame.
 const MOST: usize = 256;
+/// After a jump, what was playing fades away under the new place over this long.
+const JUMP_MS: f64 = 2.0;
 
 /// One sound that is being played, left and right.
 #[derive(Clone, Copy, Default)]
@@ -26,6 +28,10 @@ pub struct Stretch {
     now: f64,
     before: Option<f64>,
     started: bool,
+    /// How many frames the grain before takes to fade away: a fade, or less after a jump.
+    cross: u32,
+    /// How many frames it takes after a jump.
+    quick: u32,
 }
 
 impl Stretch {
@@ -34,28 +40,63 @@ impl Stretch {
     /// fade, from 0 up to 1.
     pub fn new(rate: f64, left_out: f64) -> Self {
         let fade = (FADE_MS * 0.001 * rate).round().max(1.0);
-        Self { fade: fade as u32, played: (fade * left_out) as u32, ..Self::default() }
+        let quick = (JUMP_MS * 0.001 * rate).round().max(1.0);
+        let (fade, quick) = (fade as u32, quick as u32);
+        Self { fade, played: (fade as f64 * left_out) as u32, cross: fade, quick, ..Self::default() }
+    }
+
+    /// Goes on from another place of the sound at once, as at the next hit of a drum loop.
+    /// That place is whole from its first frame, and what was playing fades away under it.
+    pub fn jump(&mut self, to: f64) {
+        self.before = self.started.then_some(self.now);
+        (self.started, self.now, self.played, self.cross) = (true, to, 0, self.quick);
     }
 
     /// The next frame. `sound` gives a frame of the sound by its number, `step` is how many
     /// frames of it go by in a frame that is played (its pitch), `at` is where the sound should
     /// be now, and `speed` how fast that moves.
     pub fn next(&mut self, sound: impl Fn(i64) -> [f32; 2], step: f64, at: f64, speed: f64) -> [f32; 2] {
+        self.next_within(sound, step, at, speed, (f64::NEG_INFINITY, f64::INFINITY))
+    }
+
+    /// The next frame of a piece of the sound that starts with a hit, as a slice of a drum
+    /// loop does. `tail` is where the hit is over, and `end` where the piece ends. The grain
+    /// that plays the hit is the only one that does: no later grain starts before `tail`, so
+    /// the hit is not heard twice. And each grain has faded in before it gets to `end`, so
+    /// the sound does not fall silent before then. See `next`.
+    pub fn next_within(
+        &mut self,
+        sound: impl Fn(i64) -> [f32; 2],
+        step: f64,
+        at: f64,
+        speed: f64,
+        (tail, end): (f64, f64),
+    ) -> [f32; 2] {
         if !self.started {
             (self.started, self.now) = (true, at);
         } else if self.played == self.fade {
             // It is in its place in the middle of the grain, where it is loudest.
+            let fade = self.fade as f64 * step;
+            let reach = fade * REACH_MS / FADE_MS;
             let wanted = at + self.fade as f64 * (speed - step);
+            // The hit counts for more than the end.
+            let wanted = wanted.min(end - fade - reach).max(tail + reach);
             self.before = Some(self.now);
-            self.now += join(&sound, self.now, wanted, self.fade as f64 * step);
-            self.played = 0;
+            self.now += join(&sound, self.now, wanted, fade);
+            (self.played, self.cross) = (0, self.fade);
         }
         let mut out = read(&sound, self.now);
         if let Some(before) = &mut self.before {
-            let along = (self.played as f32 + 0.5) / self.fade as f32;
-            let share = 0.5 - 0.5 * (std::f32::consts::PI * along).cos();
+            let along = (self.played as f32 + 0.5) / self.cross as f32;
             let old = read(&sound, *before);
-            out = [0, 1].map(|side| old[side] + (out[side] - old[side]) * share);
+            out = match self.cross == self.fade {
+                true => {
+                    let share = 0.5 - 0.5 * (std::f32::consts::PI * along).cos();
+                    [0, 1].map(|side| old[side] + (out[side] - old[side]) * share)
+                }
+                // After a jump the new place is whole, and the old one fades away under it.
+                false => [0, 1].map(|side| out[side] + old[side] * (1.0 - along).max(0.0)),
+            };
             *before += step;
         }
         self.now += step;
