@@ -65,15 +65,15 @@ The program, already built, as one file for each system:
 
 | System | File | Size |
 |---|---|---|
-| Linux, x86-64 | [noot-linux-x86_64.tar.xz](downloads/noot-linux-x86_64.tar.xz?raw=true) | 8.0 MB |
+| Linux, x86-64 | [noot-linux-x86_64.tar.xz](downloads/noot-linux-x86_64.tar.xz?raw=true) | 8.1 MB |
 | Windows, x86-64 | [noot-windows-x86_64.zip](downloads/noot-windows-x86_64.zip?raw=true) | 9.4 MB |
 
 Unpack the file and start the program that is in it. Nothing is installed. Beside the program are a short note, the licence, and the licences of what is inside the program from others.
 
 - **Linux:** `tar xf noot-linux-x86_64.tar.xz`, then `noot-linux-x86_64/noottracker`. The program needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later), the ALSA library, and a graphics card with a Vulkan or OpenGL driver.
 - **Windows:** unpack the zip file and start `noottracker.exe`. Of the plugins it hosts VST3 only. With no folder named, it keeps its settings in a folder `noot` in the folder it is started from.
-- Both were built on 2026-12-28 from the source with the tag `0.0.7`, and each says `0.0.7` with `--version`. A later change to the source is not in them until they are made again: see [Passing it on](#passing-it-on).
-- The two files were unpacked and tried on the machine that built them. Each prints its version and its help, renders a test song to the same file as the release build, and opens its window. Each renders four more songs to the same files as the release build. Two of them have a routing matrix with a slot that holds a quarter of the level: one plays the slot and one plays the grid. The render with the slot is 12 dB lower, as it must be. The other two have an envelope that opens the way of a note that is held for 8 seconds: one with a fixed release after 500 ms and one without. The render with the fixed release ends after a second, as it must. No plugin was tried with these two files. The Windows program of this version was tried under Wine. Version 0.0.5 was also tried on a Windows machine. Nobody tried the Linux file on another machine yet.
+- Both were built on 2026-12-29 from the source with the tag `0.0.8`, and each says `0.0.8` with `--version`. A later change to the source is not in them until they are made again: see [Passing it on](#passing-it-on).
+- The two files were unpacked and tried on the machine that built them. Each prints its version and its help, renders a test song to the same file as the release build, and opens its window. Each renders seven more songs. Two of them have an effects loop: one with a filter on its dry way that takes the sound away, and one with nothing on its dry way. The render with the filter is 45 dB lower, as it must be. Four have a beat slicer that plays a loop at half the tempo of the loop: as it is, in sync by tape speed, in sync by stretch, and quantized. In sync the hits are twice as far apart. The tape render is an octave lower and the stretched render keeps its pitch, as they must. One song plays a slice that was extracted to a slot an octave up. The Linux program renders all of them to the same files as the release build. The Windows program renders five to the same files. Its two stretched renders differ from those in 2 samples of 192,440, each by 1 step of 24 bits (138 dB under full level): too little to hear. The cause was not looked for. No plugin was tried with these two files, and nobody listened to the renders: they were measured. The Windows program of this version was tried under Wine. Version 0.0.5 was also tried on a Windows machine. Nobody tried the Linux file on another machine yet.
 
 ## What works
 
