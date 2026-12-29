@@ -1951,6 +1951,19 @@ And a little later: "Once you're free, can you create a file "GLOSSARY.md", and 
 1. **The button "Put in the song at bar N" of the chord progression editor is whole in a window 1280 points wide** (section 10, "Chords").
    - Where the row is short of room, the name of the progression is narrower. Where that is not enough, the play button says "Play".
 
+**Asked for on 2026-12-29: a dry way in the effects loop, and a beat slicer that keeps to the tempo**
+
+"Can you update the effects loop such rather than always playing the dry input completely dry, there is a "dry FX" loop which is applied to that - make it obvious that this is the 'dry' FX loop, and the existing FX loop is the main one.  Next up is updating the features in the beat slicer. Want the following features: 1) Add a "sync to BPM" switch which will stretch the sample to fit the BPM of the song, add a "preserve pitch" flag which will switch between slowing down/speeding up the sample, or applying a stretch effect (please do some research on the best way to acheive this, but likely this will involve code reuse from the granular synthesizer. Changing the BPM of the song will re-apply this automatically. 2) When selecting one or more slices in the sample editor, there will be a button "extract", which will create new slots with one slice per slot. When playing with a slot with exactly one slice, the notes will pitch the sample up or down (in the same way as the sample player). 3) Add a "Quantize" switch which stretch/contract slices such that each slice marker falls exactly in place with the BPM of the sample. Can you consider the above requirements, and raise an alert if there are any substantial questions, otherwise proceed with implementing, building a new release, and pushing to github"
+
+No question was substantial. What was decided without asking is written under each item.
+
+1. **The effects loop has a second way round, for effects on its dry sound** (section 11, "Live effects").
+   - It has an output "dry send" and an input "dry return". With a link to the dry return, what comes back there is the dry sound. With none, the dry sound is the sound as it came in, as before.
+   - On the box the two ways are named: "DRY FX" at the left under the box, and "MAIN FX" at the right. The ports of the main way are called "main send" and "main return".
+   - Decided: while the button "Cut/fx" is held, the output is only what comes back from the main effects. The dry sound still goes out by the dry send, so its effects go on as they were for when the button is let go.
+   - Decided: a link from an effect back to the loop goes to the dry return where the effect gets only what left by the dry send, and else to the main return.
+   - The two ways come back in step, also where the effects of one are later than those of the other.
+
 ---
 
 ## 20. Open questions

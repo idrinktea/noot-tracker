@@ -31,7 +31,7 @@ mod recorder;
 pub mod stream;
 
 pub use compile::{
-    Controller, IN, LOOP, LOOP_RETURN, LOOP_SEND, LOOPER, MOST_FASTER, OUT, SungAgain, find_notes, heard, leaves,
+    Controller, IN, LOOP, LOOP_RETURNS, LOOP_SENDS, LOOPER, MOST_FASTER, OUT, SungAgain, find_notes, heard, leaves,
     notes_of, parts, run_order, start,
 };
 pub use control::{along, controller_sets, hardware_place};
@@ -502,6 +502,8 @@ struct Node {
     hears: bool,
     /// For an effects loop: see `RawProcess::behind`.
     behind: u32,
+    /// See `RawProcess::linked`.
+    linked: u32,
 }
 
 /// Has a module let go of every note.
@@ -2118,6 +2120,7 @@ fn run(node: &Node, events: &[Event], frames: usize, rate: f64, telemetry: &Tele
             scale: outside.scale,
             pieces: node.pieces.as_ref().map_or(std::ptr::null(), |(raw, _)| raw),
             behind: node.behind,
+            linked: node.linked,
         };
         let start = now();
         let ok = unsafe { &mut *cell.instance.get() }.process(&raw);

@@ -38,9 +38,12 @@ const FOOT: f32 = 18.0;
 const NOTE_PORT: f32 = 82.0;
 /// How far apart the ports of a module are that has a row of them down its edge.
 const PORT_GAP: f32 = 13.0;
-/// Where the way out to the effects and the way back of an effects loop are, from the middle
-/// of the bottom edge of its box: one to each side, and just under the words in the foot.
-const FX_PAIR: egui::Vec2 = vec2(22.0, 2.0);
+/// Where the two ways round of an effects loop are, from the middle of the bottom edge of its
+/// box: the main way to the right and the way of the dry sound to the left. Each is a pair,
+/// the way out to the effects and the way back, this far to each side of its middle and just
+/// under the words in the foot.
+const FX_WAYS: [f32; 2] = [42.0, -42.0];
+const FX_PAIR: egui::Vec2 = vec2(26.0, 2.0);
 const PANEL: f32 = 380.0;
 /// Below this zoom the small print cannot be read, so a module is drawn as its box and name only.
 const FULL_DETAIL: f32 = 0.6;
@@ -114,8 +117,8 @@ fn input(app: &App, module: &Module, port: usize) -> Pos2 {
     if module.kind == noot_app::GROUP_OUT {
         return rect.center();
     }
-    if module.kind == noot_app::LOOP && port == noot_app::LOOP_RETURN {
-        return rect.center_bottom() + FX_PAIR;
+    if let Some(way) = noot_app::LOOP_RETURNS.iter().position(|back| module.kind == noot_app::LOOP && port == *back) {
+        return rect.center_bottom() + vec2(FX_WAYS[way] + FX_PAIR.x, FX_PAIR.y);
     }
     match (app.descriptor(&module.kind).map_or(0, |d| d.inputs.as_slice().len()), port) {
         (..=2, 0) => rect.left_top() + vec2(0.0, BOX.y / 2.0),
@@ -131,8 +134,8 @@ fn output(app: &App, module: &Module, port: usize) -> Pos2 {
     if module.kind == noot_app::GROUP_OUT {
         return rect.center();
     }
-    if module.kind == noot_app::LOOP && port == noot_app::LOOP_SEND {
-        return rect.center_bottom() + vec2(-FX_PAIR.x, FX_PAIR.y);
+    if let Some(way) = noot_app::LOOP_SENDS.iter().position(|send| module.kind == noot_app::LOOP && port == *send) {
+        return rect.center_bottom() + vec2(FX_WAYS[way] - FX_PAIR.x, FX_PAIR.y);
     }
     match app.descriptor(&module.kind).map_or(0, |d| d.outputs.as_slice().len()) {
         ..=1 => rect.right_center(),
@@ -487,12 +490,12 @@ fn show_floor(ui: &mut Ui, app: &mut App, theme: &Theme, surfaces: &Surfaces, st
                 continue;
             }
             // The way out to the effects and the way back of an effects loop are under its box.
-            let under = |module: &Module, shut: Option<&Group>, port: usize, pair: usize| {
-                link.kind == LinkKind::Audio && shut.is_none() && module.kind == noot_app::LOOP && port == pair
+            let under = |module: &Module, shut: Option<&Group>, port: usize, pair: [usize; 2]| {
+                link.kind == LinkKind::Audio && shut.is_none() && module.kind == noot_app::LOOP && pair.contains(&port)
             };
             let below = [
-                under(from, shut_from, link.from_port, noot_app::LOOP_SEND),
-                under(to, shut_to, link.to_port, noot_app::LOOP_RETURN),
+                under(from, shut_from, link.from_port, noot_app::LOOP_SENDS),
+                under(to, shut_to, link.to_port, noot_app::LOOP_RETURNS),
             ];
             let (from, to) = match link.kind {
                 LinkKind::Control => (output(app, from, link.from_port), under_the_knob(app, to, link.to_port)),
@@ -595,7 +598,7 @@ fn show_floor(ui: &mut Ui, app: &mut App, theme: &Theme, surfaces: &Surfaces, st
                 let words = "Let go on a knob to move it";
                 text(ui.painter(), to + vec2(14.0, 16.0), Align2::LEFT_CENTER, words, SMALL, theme.ink[0]);
             }
-            let below = [!notes && from.kind == noot_app::LOOP && port == noot_app::LOOP_SEND, false];
+            let below = [!notes && from.kind == noot_app::LOOP && noot_app::LOOP_SENDS.contains(&port), false];
             let from = if notes { note_output(app, from) } else { output(app, from, port) };
             wire(ui.painter(), from, to, below, theme.sel, theme);
         }
@@ -930,22 +933,26 @@ fn module_box(
 
 /// What a link does that is pulled out of an output and let go of on a module.
 /// What tells the ports of an effects loop apart. A letter is beside each of its two inputs.
-/// Under its bottom edge, "FX" is between the way out to the effects and the way back. An
-/// arrow beside the way out points away from the box, and one beside the way back points to
-/// it. The arrows are between the two, where a link to an effect under the box does not go.
+/// Under its bottom edge are its two ways round, each with its name under it: "DRY FX" for
+/// the effects of the dry sound, and "MAIN FX" for the effects that are mixed in. An arrow
+/// beside each way out points away from the box, and one beside each way back points to it.
+/// The arrows are between the two, where a link to an effect under the box does not go.
 fn loop_marks(painter: &egui::Painter, app: &App, module: &Module, theme: &Theme) {
     let ink = theme.ink[0];
     for (port, letter) in ["A", "B"].into_iter().enumerate() {
         text(painter, input(app, module, port) + vec2(9.0, 0.0), Align2::LEFT_CENTER, letter, SMALL, ink);
     }
-    let (out, back) = (output(app, module, noot_app::LOOP_SEND), input(app, module, noot_app::LOOP_RETURN));
-    text(painter, pos2((out.x + back.x) / 2.0, out.y + 10.0), Align2::CENTER_CENTER, "FX", CAPS, ink);
-    // Each arrow is a line with a head at its tip: the tip of the first is its lower end.
-    for (x, tip, end) in [(out.x + 9.0, out.y + 14.0, out.y + 3.0), (back.x - 9.0, back.y + 3.0, back.y + 14.0)] {
-        let head = (end - tip).signum() * 4.5;
-        painter.vline(x, egui::Rangef::new(tip.min(end), tip.max(end)), Stroke::new(1.5, ink));
-        let corners = vec![pos2(x, tip), pos2(x - 3.5, tip + head), pos2(x + 3.5, tip + head)];
-        painter.add(egui::Shape::convex_polygon(corners, ink, Stroke::NONE));
+    for (way, name) in ["MAIN FX", "DRY FX"].into_iter().enumerate() {
+        let (out, back) =
+            (output(app, module, noot_app::LOOP_SENDS[way]), input(app, module, noot_app::LOOP_RETURNS[way]));
+        text(painter, pos2((out.x + back.x) / 2.0, out.y + 23.0), Align2::CENTER_CENTER, name, CAPS, ink);
+        // Each arrow is a line with a head at its tip: the tip of the first is its lower end.
+        for (x, tip, end) in [(out.x + 9.0, out.y + 14.0, out.y + 3.0), (back.x - 9.0, back.y + 3.0, back.y + 14.0)] {
+            let head = (end - tip).signum() * 4.5;
+            painter.vline(x, egui::Rangef::new(tip.min(end), tip.max(end)), Stroke::new(1.5, ink));
+            let corners = vec![pos2(x, tip), pos2(x - 3.5, tip + head), pos2(x + 3.5, tip + head)];
+            painter.add(egui::Shape::convex_polygon(corners, ink, Stroke::NONE));
+        }
     }
 }
 

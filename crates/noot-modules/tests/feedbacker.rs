@@ -75,6 +75,7 @@ impl Stage {
                 scale: std::ptr::null(),
                 pieces: std::ptr::null(),
                 behind: 0,
+                linked: 0,
             };
             assert!(self.module.process(&chunk));
             assert_eq!(output[..sound.len()], output[sound.len()..], "both sides are treated alike");

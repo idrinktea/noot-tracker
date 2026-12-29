@@ -81,6 +81,7 @@ impl Stage {
                 scale: std::ptr::null(),
                 pieces: std::ptr::null(),
                 behind: 0,
+                linked: 0,
             };
             assert!(self.module.process(&chunk));
             heard[0].extend(&out[..n]);

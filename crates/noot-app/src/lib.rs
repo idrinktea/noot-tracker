@@ -88,7 +88,7 @@ pub use module_files::{ModuleFile, ReadModules, kinds_with, modules_folder};
 pub use noot_doc::GROUP_OUT;
 pub use noot_engine::OUT;
 pub use noot_engine::{Clock, MidiMessage};
-pub use noot_engine::{LOOP, LOOP_RETURN, LOOP_SEND};
+pub use noot_engine::{LOOP, LOOP_RETURNS, LOOP_SENDS};
 pub use noot_plugins::{is_plugin, origin, scan::PluginFile};
 pub use noot_storage::sf2::Instrument;
 pub use pattern::{Block, COLUMNS, Cursor, MORE_PARTS, PARTS, effect_part, effect_place};
@@ -3608,13 +3608,30 @@ impl App {
 
     fn add_link(&mut self, (from, output): (Id, usize), to: Id, input: usize) {
         let (Some(a), Some(b)) = (self.doc.module(from), self.doc.module(to)) else { return };
-        // What an effects loop sent out can come back to its return alone. So a link that
-        // would go round by another input of the loop goes to its return.
+        // What an effects loop sent out can come back to a return alone. So a link that
+        // would go round by another input of the loop goes to a return: to the dry return
+        // where it brings back only what left by the dry send, and else to the main return.
         let round = |input: usize| {
             let mut e = Edit::new(&self.doc);
             e.add_link(LinkKind::Audio, (from, output), (to, input)).is_ok() && noot_engine::run_order(e.doc()).is_err()
         };
-        let input = if b.kind == LOOP && round(input) { LOOP_RETURN } else { input };
+        let sent_by = |send: usize| {
+            let audio = || self.doc.links.iter().filter(|l| l.kind == LinkKind::Audio);
+            let mut reached: Vec<Id> = Vec::new();
+            let mut next: Vec<Id> = audio().filter(|l| l.from == to && l.from_port == send).map(|l| l.to).collect();
+            while let Some(module) = next.pop() {
+                if module != to && !reached.contains(&module) {
+                    reached.push(module);
+                    next.extend(audio().filter(|l| l.from == module).map(|l| l.to));
+                }
+            }
+            reached.contains(&from)
+        };
+        let input = match b.kind == LOOP && round(input) {
+            true if sent_by(LOOP_SENDS[1]) && !sent_by(LOOP_SENDS[0]) => LOOP_RETURNS[1],
+            true => LOOP_RETURNS[0],
+            false => input,
+        };
         let outputs = self.descriptor(&a.kind).map_or(&[][..], |d| d.outputs.as_slice());
         let port = |m: &Module, out: bool| {
             let d = self.descriptor(&m.kind)?;

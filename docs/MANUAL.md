@@ -302,34 +302,39 @@ Things to know:
 
 The effects loop sends a sound out through other modules and mixes what comes back with it. It is for the stage: one hand on its pad fades effects in and out, and one button leaves the effects to ring out alone.
 
-![An effects loop: drums and bass go in, its send goes through an echo and comes back](images/effects-loop.png)
+![An effects loop: drums and bass go in, its main send goes through an echo and comes back, and its dry sound goes through a filter](images/effects-loop.png)
 
-It has three inputs and two outputs. Each is a small ring on the edge of its box:
+It has two ways round. The **main way** is for the effects that the pad fades in: an echo, a reverb. The **dry way** is for effects on the dry sound itself, so that the dry sound is not heard bare: a filter, a compressor.
+
+It has four inputs and three outputs. Each is a small ring on the edge of its box:
 
 - **A** and **B** (left edge): the two sounds it fades between. One of them is enough.
 - **The ring on the right edge** is its output: the mix. Link it to "Main out" or to the next module.
-- **FX** (under the box) has two rings. The ring at the arrow that points down, away from the box, is the **send**: the effects out. The ring at the arrow that points up, to the box, is the **return**: the effects in.
+- **MAIN FX** (under the box, at the right) has two rings. The ring at the arrow that points down, away from the box, is the **main send**: the way out to the effects. The ring at the arrow that points up, to the box, is the **main return**: the way back.
+- **DRY FX** (under the box, at the left) has two rings of the same kind: the **dry send** and the **dry return**.
 
-To set it up:
+To set up the main way:
 
 1. Add an "Effects loop" (it is under "Live effects"). Drag a link from a source onto it.
 2. Add an effect, for example a "Delay". Set its "mix" all the way up, so that it puts out only its echoes. The space under the effects loop is a good place for it.
-3. Drag from the send ring of the effects loop onto the delay.
-4. Drag from the output of the delay onto the effects loop. You can let go anywhere on its box: the link goes to the return, because that is the only input that can take it.
+3. Drag from the main send ring of the effects loop onto the delay.
+4. Drag from the output of the delay onto the effects loop. You can let go anywhere on its box: the link goes to the main return, because that is the input that can take it.
 5. Link the output of the effects loop to "Main out".
 
-More effects than one can be in the loop, one after another. The program refuses a link that brings the main output of an effects loop back to it: only what leaves by the send can come back. So if a link back to the effects loop is refused, look where the effect gets its sound from. It must be the send ring under the box, and not the ring on the right edge.
+To put effects on the dry sound, do the same with the rings at "DRY FX": drag from the dry send ring onto the first effect, and from the last effect onto the effects loop. That link goes to the dry return. The dry sound is then what comes back there. With no link to the dry return, the dry sound is the sound as it came in.
+
+More effects than one can be on a way, one after another. The program refuses a link that brings the main output of an effects loop back to it: only what leaves by a send can come back. So if a link back to the effects loop is refused, look where the effect gets its sound from. It must be a send ring under the box, and not the ring on the right edge.
 
 Its panel has a pad and a button:
 
 - **Across the pad** the sound fades from input A (left) to input B (right). With one input linked, this is its volume: input A is at full volume at the left, and input B at the right.
-- **Up the pad** the output fades from the dry sound (bottom) to what comes back (top).
+- **Up the pad** the output fades from the dry sound (bottom) to what comes back from the main effects (top). The dry sound is the sound as it came in or, with effects on the dry way, what comes back from them.
 - Each of the two also has a **knob** under the pad. A right click on the knob has "MIDI learn" and "Automation track in the song".
-- **Cut/fx** is a button that is held. While it is held, nothing new is sent to the effects, and the output is only what comes back: the echoes ring out alone. Let it go, and the sound is again as the pad says. The button does not move the dot. Move the dot while the button is held, and you hear that when you let go.
+- **Cut/fx** is a button that is held. While it is held, nothing new is sent to the main effects, and the output is only what comes back from them: the echoes ring out alone. The dry sound still goes out by the dry send, so the effects on the dry way go on as they were. Let the button go, and the sound is again as the pad says. The button does not move the dot. Move the dot while the button is held, and you hear that when you let go.
 
 A new effects loop has its dot at the bottom left: input A, dry. What is sent out does not change with the fade from dry to wet: only the output does.
 
-What comes back is 64 frames late (1.3 ms at 48 kHz). The effects loop holds its dry sound back by the same time, so the two are in step, and the program lines every other sound up with its output. You do not hear this, and you do not have to set anything.
+What comes back is 64 frames late (1.3 ms at 48 kHz). The effects loop holds its dry sound back by the same time, so the two are in step, and the program lines every other sound up with its output. Where the effects of one way are later than those of the other, the program holds the other way back by as much. You do not hear this, and you do not have to set anything.
 
 ### The Feedbacker: the feedback of a loud amplifier
 

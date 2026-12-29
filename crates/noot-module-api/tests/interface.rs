@@ -101,6 +101,7 @@ fn raw(frames: u32, inputs: &[*const f32], outputs: &[*mut f32], events: &[Event
         scale: std::ptr::null(),
         pieces: std::ptr::null(),
         behind: 0,
+        linked: 0,
     }
 }
 

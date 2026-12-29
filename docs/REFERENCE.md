@@ -1227,15 +1227,15 @@ Inputs: in. Outputs: out.
 
 #### Effects loop
 
-Sends a sound out through other modules and mixes what comes back with it. Its output "send" is the way out to the effects, and its input "return" is the way back in: link "send" to the first effect, and the last effect to "return". On its box in the graph, the two are the rings under the box at "FX": the arrow at the send points away from the box, and the arrow at the return points to it. This is the one place where links can go round in a loop. Drag the dot in the pad: across fades from input A to input B, and up fades from the dry sound to what comes back. With one input linked, across is its volume. Hold the button to cut the input and hear only what comes back: an echo or a reverb then rings out alone. The output is one chunk of 64 frames late, and the program lines the other sounds up with it.
+Sends a sound out through other modules and mixes what comes back with it. It has two ways round. The main way is for the effects that are mixed in: link the output "main send" to the first effect, and the last effect to the input "main return". The dry way is for effects on the dry sound itself: link the output "dry send" to the first of them, and the last to the input "dry return". With no link to "dry return", the dry sound is the sound as it came in. On its box in the graph, the ways are the rings under the box: "DRY FX" at the left and "MAIN FX" at the right. At each, the arrow at the send points away from the box, and the arrow at the return points to it. These are the only places where links can go round in a loop. Drag the dot in the pad: across fades from input A to input B, and up fades from the dry sound to what comes back from the main effects. With one input linked, across is its volume. Hold the button to cut the input and hear only what comes back from the main effects: an echo or a reverb then rings out alone. The output is one chunk of 64 frames late, and the program lines the other sounds up with it.
 
-Inputs: in a, in b, return. Outputs: out, send.
+Inputs: in a, in b, main return, dry return. Outputs: out, main send, dry send.
 
 | Setting | Values | What it does |
 |---|---|---|
 | a/b | 0 % to 100 % | Which input is heard and sent out: input A at 0 %, input B at 100 %, and both in between. With only one input linked it is the volume of that input. In the pad this is left to right. |
-| dry/wet | 0 % to 100 % | How much of the output is what comes back at the return. At 0 % the output is the dry sound alone, and at 100 % it is only what comes back. In the pad this is bottom to top. |
-| cut/fx | off, on | On while the button is held: nothing new is sent out, and the output is only what comes back. It does not move the other two settings, so they can be changed while it is held, for when it is let go. |
+| dry/wet | 0 % to 100 % | How much of the output is what comes back at the main return. At 0 % the output is the dry sound alone: the sound as it came in or, with a link to the dry return, what comes back there. At 100 % it is only what comes back at the main return. In the pad this is bottom to top. |
+| cut/fx | off, on | On while the button is held: nothing new is sent to the main effects, and the output is only what comes back from them. The dry sound still goes out by the dry send, so its effects go on as they were. The button does not move the other two settings, so they can be changed while it is held, for when it is let go. |
 
 ### Note effects
 

@@ -9,7 +9,7 @@ pub mod host;
 
 /// A module is refused unless its major version is this one. Minor versions only add.
 pub const ABI_MAJOR: u32 = 0;
-pub const ABI_MINOR: u32 = 36;
+pub const ABI_MINOR: u32 = 37;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -413,6 +413,10 @@ pub struct RawProcess {
     /// way is late. The module holds its own sound back by as much, so that the two are in
     /// step. 0 for any other module. Since 0.34.
     pub behind: u32,
+    /// Which inputs of the module a link leads to: bit 0 is its first input. A module with
+    /// an input that takes the place of a sound when it is linked, as the dry return of the
+    /// effects loop does, reads it here. 0 from a program that does not say. Since 0.37.
+    pub linked: u32,
 }
 
 /// The pieces of a voice bank. Since 0.27.
@@ -1399,6 +1403,8 @@ pub struct Process<'a> {
     pub pieces: Pieces<'a>,
     /// See `RawProcess::behind`.
     pub behind: usize,
+    /// See `RawProcess::linked`.
+    pub linked: u32,
 }
 
 /// The pieces of a voice bank. Since 0.27.
@@ -1723,6 +1729,7 @@ impl<M: Module> Glue<M> {
                     breath: (raw.breath != piece::NONE).then_some(raw.breath as usize),
                 }),
                 behind: raw.behind as usize,
+                linked: raw.linked,
             }
         };
         guard(|| module.process(&mut p))

@@ -9,7 +9,7 @@ const PANEL: f32 = 380.0;
 use egui::{Modifiers, Pos2, pos2, vec2};
 use noot_app::Action;
 use noot_doc::Id;
-use noot_modules::effects_loop::{A_B, CUT, DRY_WET, RETURN, SEND};
+use noot_modules::effects_loop::{A_B, CUT, DRY_RETURN, DRY_SEND, DRY_WET, RETURN, SEND};
 
 /// The settings of an effects loop: across its pad, up its pad, and its button.
 fn settings(display: &Display, id: Id) -> [f32; 3] {
@@ -131,11 +131,16 @@ fn input_beside(display: &Display, letter: &str) -> Pos2 {
     pos2(edge, letter.y)
 }
 
-/// The pair of the effects loop on the floor: the way out to the effects is the ring to the
-/// left of "FX" on the bottom edge of its box, and the way back is the ring to the right.
+/// A way round of the effects loop on the floor, "MAIN FX" or "DRY FX": its way out to the
+/// effects is the ring over the left end of its name, on the bottom edge of the box, and its
+/// way back is the ring over the right end.
+fn way(display: &Display, name: &str) -> [Pos2; 2] {
+    let fx = display.find(name);
+    [fx + vec2(-26.0, -23.0), fx + vec2(26.0, -23.0)]
+}
+
 fn send_and_return(display: &Display) -> [Pos2; 2] {
-    let fx = display.find("FX");
-    [fx + vec2(-22.0, -10.0), fx + vec2(22.0, -10.0)]
+    way(display, "MAIN FX")
 }
 
 /// An effects loop called Loop and a delay called Echo on the floor, with nothing selected.
@@ -165,11 +170,14 @@ fn the_box_of_an_effects_loop_says_which_of_its_ports_is_which() {
     // A letter is beside each of the two inputs, A above B.
     assert!(input_beside(&display, "A").y < input_beside(&display, "B").y);
 
-    // "FX" is just under the middle of the bottom edge of the box, which is 103 high. The way
-    // out to the effects and the way back are on that edge, one to each side of it.
-    let (middle, fx, [out, back]) = (box_of(&display, "Loop"), display.find("FX"), send_and_return(&display));
-    let under = fx.y - (middle.y + 51.5);
-    assert!((fx.x - middle.x).abs() < 2.0 && (10.0..14.0).contains(&under), "{fx} is under {middle} by {under}");
+    // The names of the two ways are under the bottom edge of the box, which is 103 high: the
+    // way of the dry sound to the left of its middle, and the main way to the right.
+    let (middle, dry, main) = (box_of(&display, "Loop"), display.find("DRY FX"), display.find("MAIN FX"));
+    assert!(dry.x < middle.x - 20.0 && main.x > middle.x + 20.0, "{dry} and {main} are to the sides of {middle}");
+    for name in [dry, main] {
+        let under = name.y - (middle.y + 51.5);
+        assert!((23.0..27.0).contains(&under), "{name} is under {middle} by {under}");
+    }
 
     // An arrow is beside each: its head is a triangle, and its tip is the corner that is alone.
     let points = |beside: Pos2| {
@@ -177,8 +185,43 @@ fn the_box_of_an_effects_loop_says_which_of_its_ports_is_which() {
         let [head] = heads[..] else { panic!("one arrow beside each: {heads:?}") };
         (head[0].y - head[1].y).signum()
     };
-    assert_eq!(points(out), 1.0, "the arrow at the way out points down, away from the box");
-    assert_eq!(points(back), -1.0, "the arrow at the way back points up, to the box");
+    for name in ["DRY FX", "MAIN FX"] {
+        let [out, back] = way(&display, name);
+        assert_eq!(points(out), 1.0, "the arrow at the way out of {name} points down, away from the box");
+        assert_eq!(points(back), -1.0, "the arrow at the way back of {name} points up, to the box");
+    }
+}
+
+#[test]
+fn links_from_the_dry_send_of_an_effects_loop_and_back_to_its_dry_return_close_the_dry_way() {
+    let (mut display, around, echo) = a_loop_and_an_echo();
+    let [out, back] = way(&display, "DRY FX");
+    display.drag(out, input_of(&display, "Echo"));
+    assert!(display.shows("Loop dry send to Echo"), "{}", display.app.status);
+    display.run(Action::Select(noot_app::Selected::Nothing));
+
+    display.drag(output_of(&display, "Echo"), back);
+    let [out, back] = &display.app.doc().links[..] else { panic!("two links: {}", display.app.status) };
+    assert_eq!((out.from, out.from_port, out.to, out.to_port), (around, DRY_SEND, echo, 0));
+    assert_eq!((back.from, back.from_port, back.to, back.to_port), (echo, 0, around, DRY_RETURN));
+    assert!(display.shows("Echo to the dry return input of Loop"));
+}
+
+#[test]
+fn a_link_from_an_effect_of_the_dry_way_goes_to_the_dry_return_wherever_on_the_loop_it_is_let_go() {
+    for let_go_on in ["the box", "input A", "the main return"] {
+        let (mut display, around, echo) = a_loop_and_an_echo();
+        display.run(Action::AddLinkFrom { from: around, output: DRY_SEND, to: echo, input: 0 });
+        display.run(Action::Select(noot_app::Selected::Nothing));
+        let at = match let_go_on {
+            "the box" => box_of(&display, "Loop"),
+            "input A" => input_beside(&display, "A"),
+            _ => way(&display, "MAIN FX")[1],
+        };
+        display.drag(output_of(&display, "Echo"), at);
+        let expected = if let_go_on == "the main return" { RETURN } else { DRY_RETURN };
+        assert_eq!(into(&display, around), (echo, expected), "let go on {let_go_on}: {}", display.app.status);
+    }
 }
 
 #[test]
@@ -186,14 +229,14 @@ fn links_from_the_send_of_an_effects_loop_and_back_to_its_return_close_the_loop(
     let (mut display, around, echo) = a_loop_and_an_echo();
     let [out, back] = send_and_return(&display);
     display.drag(out, input_of(&display, "Echo"));
-    assert!(display.shows("Loop send to Echo"), "{}", display.app.status);
+    assert!(display.shows("Loop main send to Echo"), "{}", display.app.status);
     display.run(Action::Select(noot_app::Selected::Nothing));
 
     display.drag(output_of(&display, "Echo"), back);
     let [out, back] = &display.app.doc().links[..] else { panic!("two links: {}", display.app.status) };
     assert_eq!((out.from, out.from_port, out.to, out.to_port), (around, SEND, echo, 0));
     assert_eq!((back.from, back.from_port, back.to, back.to_port), (echo, 0, around, RETURN));
-    assert!(display.shows("Echo to the return input of Loop"));
+    assert!(display.shows("Echo to the main return input of Loop"));
 }
 
 #[test]

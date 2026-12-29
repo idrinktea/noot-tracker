@@ -9,7 +9,7 @@ use noot_doc::{Id, LinkKind};
 use noot_engine::MAX_CHUNK;
 use noot_module_api::{ModuleTable, table};
 use noot_modules::EffectsLoop;
-use noot_modules::effects_loop::{DRY_WET, RETURN, SEND};
+use noot_modules::effects_loop::{DRY_RETURN, DRY_SEND, DRY_WET, RETURN, SEND};
 
 #[cfg(debug_assertions)]
 #[global_allocator]
@@ -40,6 +40,38 @@ fn what_an_effects_loop_sends_out_comes_back_to_it_one_chunk_later_in_step_with_
     let sound = rig.run(2 * BEAT);
     assert_eq!(clicks(&sound), [MAX_CHUNK, BEAT + MAX_CHUNK], "one click a beat, not two a little apart");
     assert_eq!(sound[MAX_CHUNK], 0.75, "half of the click, and half of the half that came back");
+}
+
+/// Puts a gain of a quarter on the dry way of a loop: from its dry send, and back to its dry
+/// return.
+fn a_quarter_on_the_dry_way(rig: &mut Rig, around: Id) {
+    let quarter = rig.add_alone(table::<Gain>());
+    rig.set(quarter, 0, 0.25);
+    rig.edit(|e| e.add_link(LinkKind::Audio, (around, DRY_SEND), (quarter, 0)).unwrap());
+    rig.edit(|e| e.add_link(LinkKind::Audio, (quarter, 0), (around, DRY_RETURN)).unwrap());
+}
+
+#[test]
+fn what_comes_back_on_the_dry_way_of_an_effects_loop_takes_the_place_of_its_dry_sound() {
+    let (mut rig, around, effect, ..) = clicks_through_a_loop(table::<Gain>());
+    rig.set(effect, 0, 0.5);
+    a_quarter_on_the_dry_way(&mut rig, around);
+    rig.play();
+    assert_eq!(rig.controller.made_up(), MAX_CHUNK, "the output of the loop is still one chunk late");
+    let sound = rig.run(2 * BEAT);
+    assert_eq!(clicks(&sound), [MAX_CHUNK, BEAT + MAX_CHUNK], "one click a beat, not two a little apart");
+    assert_eq!(sound[MAX_CHUNK], 0.375, "half of the quarter of the dry way, and half of the half of the main way");
+}
+
+#[test]
+fn the_two_ways_of_an_effects_loop_are_in_step_where_only_one_of_them_is_late() {
+    let (mut rig, around, ..) = clicks_through_a_loop(table::<Late>());
+    a_quarter_on_the_dry_way(&mut rig, around);
+    rig.play();
+    assert_eq!(rig.controller.made_up(), MAX_CHUNK + LATE);
+    let sound = rig.run(BEAT);
+    assert_eq!(clicks(&sound), vec![MAX_CHUNK + LATE], "the dry way waits for the main way");
+    assert_eq!(sound[MAX_CHUNK + LATE], 0.625, "half of the quarter, and half of the click that came back late");
 }
 
 #[test]

@@ -218,20 +218,24 @@ fn with_a_drone() -> Document {
 }
 
 /// The small project with the drums and the bass through an effects loop: what the loop
-/// sends out goes through an echo and comes back.
+/// sends out by its main way goes through an echo and comes back, and its dry sound goes
+/// through a filter.
 fn with_an_effects_loop() -> Document {
-    use noot_modules::effects_loop::{A_B, DRY_WET, IN_B, RETURN, SEND};
+    use noot_modules::effects_loop::{A_B, DRY_RETURN, DRY_SEND, DRY_WET, IN_B, RETURN, SEND};
     let mut edit = Edit::new(&small());
     let [out, drums, bass] = [0, 1, 2].map(|at| small().modules[at].id);
     for link in small().links.iter().filter(|link| link.from == drums || link.from == bass) {
         edit.remove_link(link.id).unwrap();
     }
-    let echo = add(&mut edit, "noot.delay", "Echo", [360.0, 480.0]);
+    let echo = add(&mut edit, "noot.delay", "Echo", [470.0, 480.0]);
+    let tone = add(&mut edit, "noot.filter", "Dry tone", [250.0, 480.0]);
     let around = add(&mut edit, "noot.effects_loop", "Dub send", [360.0, 120.0]);
     edit.add_link(LinkKind::Audio, (drums, 0), (around, 0)).unwrap();
     edit.add_link(LinkKind::Audio, (bass, 0), (around, IN_B)).unwrap();
     edit.add_link(LinkKind::Audio, (around, SEND), (echo, 0)).unwrap();
     edit.add_link(LinkKind::Audio, (echo, 0), (around, RETURN)).unwrap();
+    edit.add_link(LinkKind::Audio, (around, DRY_SEND), (tone, 0)).unwrap();
+    edit.add_link(LinkKind::Audio, (tone, 0), (around, DRY_RETURN)).unwrap();
     edit.add_link(LinkKind::Audio, (around, 0), (out, 0)).unwrap();
     edit.change_module(around, |m| (m.params[A_B], m.params[DRY_WET]) = (0.3, 0.6)).unwrap();
     edit.finish("").0

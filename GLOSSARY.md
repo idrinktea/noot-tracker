@@ -167,7 +167,8 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Grid, square | The grid of the routing matrix has a row for each sound and a column for each place. A square holds the level of one sound at one place. |
 | Slot (of the routing matrix) | One of eight numbered places that keep a whole grid. The knob "slot" selects the slot that plays. |
 | Effects loop | The module that sends sound out to other effects and takes it back. Its pad blends the sound as it came in with the sound that came back. |
-| Send, return | The output of an effects loop that sound leaves by, and the input that it comes back by. |
+| Send, return | An output of an effects loop that sound leaves by, and the input that it comes back by. An effects loop has two pairs: the main send and the main return, and the dry send and the dry return. |
+| Main way, dry way | The two ways round of an effects loop. The effects on the main way ("MAIN FX") are what the pad fades in. The effects on the dry way ("DRY FX") change the dry sound itself. |
 
 ## Controllers and the stage
 

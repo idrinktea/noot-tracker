@@ -39,26 +39,29 @@ pub const IN: &str = "noot.in";
 /// it was recorded, so it is never late.
 pub const LOOPER: &str = "noot.looper";
 
-/// The kind of module that is an effects loop: what leaves it by its send goes through other
-/// modules and comes back to its return. Its output is made of what came in and of what
+/// The kind of module that is an effects loop: what leaves it by a send goes through other
+/// modules and comes back to a return. Its output is made of what came in and of what
 /// comes back, so it has two sides in the run order: the near side takes the sound in and
 /// sends it out, and the far side waits for what comes back. The module runs once, as the
 /// near side. What comes back is the sound of the chunk before, held back to exactly
 /// `MAX_CHUNK` frames, and the module holds its own sound back by as much (its latency).
 pub const LOOP: &str = "noot.effects_loop";
-/// The output of an effects loop that its sound leaves by, and the input it comes back to.
-pub const LOOP_SEND: usize = 1;
-pub const LOOP_RETURN: usize = 2;
+/// The outputs of an effects loop that its sound leaves by, and the inputs it comes back to.
+/// The first of each is of the main way round, and the second of the way of the dry sound.
+pub const LOOP_SENDS: [usize; 2] = [1, 2];
+pub const LOOP_RETURNS: [usize; 2] = [2, 3];
 
 /// The link brings back to an effects loop what it sent out.
 fn comes_back(doc: &Document, link: &noot_doc::Link) -> bool {
-    link.kind == LinkKind::Audio && link.to_port == LOOP_RETURN && doc.module(link.to).is_some_and(|to| to.kind == LOOP)
+    link.kind == LinkKind::Audio
+        && LOOP_RETURNS.contains(&link.to_port)
+        && doc.module(link.to).is_some_and(|to| to.kind == LOOP)
 }
 
 /// The link leaves an effects loop by its send.
 fn is_sent(doc: &Document, link: &noot_doc::Link) -> bool {
     link.kind == LinkKind::Audio
-        && link.from_port == LOOP_SEND
+        && LOOP_SENDS.contains(&link.from_port)
         && doc.module(link.from).is_some_and(|from| from.kind == LOOP)
 }
 
@@ -478,7 +481,8 @@ fn with_far_sides(doc: &Document, passes: &[(Id, Id)]) -> Result<Vec<(usize, usi
             let (from, to) = (*place.get(&l.from)?, *place.get(&l.to)?);
             let audio = l.kind == LinkKind::Audio;
             // The output of a loop is of its far side, and its return is too.
-            let from = if audio && is_loop(from) && l.from_port != LOOP_SEND { from + modules } else { from };
+            let sent = LOOP_SENDS.contains(&l.from_port);
+            let from = if audio && is_loop(from) && !sent { from + modules } else { from };
             let to = if comes_back(doc, l) { to + modules } else { to };
             Some((from, to, l.kind == LinkKind::Control))
         })
@@ -1412,6 +1416,7 @@ impl Controller {
                 midi_out: module.kind == crate::MIDI_OUT,
                 hears,
                 behind: returns - arrives,
+                linked: incoming().fold(0, |bits, link| bits | 1 << link.to_port),
             });
         }
         // Each output module is heard through a link of its own to the sound card. They are
