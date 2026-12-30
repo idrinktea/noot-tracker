@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="smp.css"><script src="ui.js"></script><script src="smp.js"></script></head><body><script>
+// A drum loop of 2 bars from a slot of the beat slicer "Break", with 16 slices.
+const W=1254;
+const HITS=[[0,1,9],[.0625,.3,22],[.125,.82,10],[.1875,.28,22],[.25,.42,18],[.3125,.95,9],[.375,.8,10],[.4375,.3,22],
+            [.5,1,9],[.5625,.3,22],[.625,.82,10],[.6875,.5,16],[.75,.44,18],[.8125,.92,9],[.875,.84,10],[.9375,.55,14]];
+const env=hitsEnv(HITS);
+const NOTES=['C-3','C#3','D-3','D#3','E-3','F-3','F#3','G-3','G#3','A-3','A#3','B-3','C-4','C#4','D-4','D#4'];
+const secs=3.871,picked=[4,5,6];
+const view=smpView({
+  ov:{d:envPath(W,32,env,7,2.2),w:W,vp:[0,1]},
+  ruler:[...Array(8)].map((_,i)=>({x:i/8,t:`${Math.floor(i/4)+1}.${i%4+1}`,cls:i%4?'s':'b'})),
+  lanes:[{chl:'L',c:C.brown,d:envPath(W,260,env,41,1.3),w:W,h:260},{chl:'R',c:C.brown,d:envPath(W,260,env,52,1.3),w:W,h:260}],
+  grid:[...Array(8)].map((_,i)=>({x:i/8,bar:i%4===0})),
+  hits:HITS.map(h=>({x:h[0],s:h[1]})),
+  picked:[[HITS[4][0],HITS[7][0]]],
+  marks:HITS.map((h,i)=>({x:h[0],n:i+1,pk:picked.includes(i)})),
+  play:.292,
+});
+const from=`<span class="dim">slot 1 of</span>${chip('Break',C.brown)}<span class="dim">Beat slicer</span>`;
+const mid=`<div class="smp">${smpTitle({name:'Dusty break',from})}
+ ${smpTools({snap:'Hits',split:'at the hits',sens:.62,found:'16 slices'})}
+ ${smpTempo({bpm:'124.00',sel:'2'})}
+ ${view}
+ ${smpInfo(['44.1 kHz','16 bit','stereo','3.871 s','2 bars at 124.00 BPM, as the song','16 slices, 3 picked: 1.2.1 to 1.2.4','7 edits, all can be undone'])}</div>`;
+const rows=HITS.map((h,i)=>[i+1,NOTES[i],(h[0]*secs).toFixed(3),(((HITS[i+1]?HITS[i+1][0]:1)-h[0])*secs).toFixed(3),picked.includes(i)]);
+const right=`<div class="side r" style="width:340px"><div class="shead"><h4>Slices</h4>${chip('16')}<span class="grow"></span><span class="dim">3 picked</span></div>
+ <div class="sbody" style="gap:12px">
+  ${slicesList(rows.slice(0,12),['Note','Start, s','Length, s'])}
+  <div class="note" style="margin-top:-6px;padding:0 6px">4 more. The note keys play the slices as the beat slicer does.</div>
+  <div class="row" style="gap:6px"><span class="btn acc grow">${icon('next',13)}Send 3 slices...</span><span class="btn">${icon('play',11)}Play them</span></div>
+  <div class="note" style="padding:0 2px">Fade in, fade out, reverse, normalise, gain and silence work on each picked slice by itself.</div>
+  <div class="sec" style="margin-top:4px"><span class="cap">History of this sample</span>
+   ${hst([['Load Dusty break.wav','16:21'],['Normalise','16:21'],['Trim to 2 bars','16:22'],['Split at the hits (16)','16:22'],['Move slice marker 7','16:23'],['Fade out slice 16, 40 ms','16:24'],['Reverse slice 6','16:24']],6)}</div>
+ </div></div>`;
+app({ws:'pattern',project:'Low Tide',title:'H01 Sample - the tab, with the sample of a slot',
+ t:{pos:'1.1.1',time:'0:00.0',bpm:'124.00',chord:'-',cpu:9,head:.12,mL:.5,mR:.48,db:'-7.2',mode:'Pattern'},
+ body:`<div class="wbar"><span class="ttl">Sample</span><span class="dim">One editor for every sample of the project. It cuts a sample up and sends the cuts to the slots of any module.</span><span class="grow"></span><span class="mono dim">Dusty break - slot 1 of Break</span></div>
+ <div class="wbody">${smpList({bench:BENCH(),mods:lowTide('brk1')})}${mid}${right}</div>`,
+ help:{ctx:'Sample - slices',keys:[['Drag','select'],['Click','pick a slice'],['Shift+Click','pick a run'],['K','add a slice marker'],['Del','delete'],['Ctrl+X','cut'],['Ctrl+V','paste'],['S','send'],['Space','play']],tip:'A slice is the stretch between two slice markers.'},
+ status:{msg:'Slice 6 is reversed',undo:'Reverse slice 6',midiOn:true}
+});
+sampleTab();
+</script></body></html>

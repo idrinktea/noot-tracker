@@ -2026,6 +2026,15 @@ One question was asked at the start, how to record the work in git. The answer: 
    - Decided: in the kit of real drums a note at less than half its force plays the recording of a soft hit.
    - A new group "Drums" in the list for adding a module, as asked, in a column of its own. It has the drum machine, the drum synth, the metal drums, the FM drum, the electronic drum and the kick. "Other Input" and "Voice Manipulation" share the last column.
    - Limits: the sounds of four kits are from the previews of Freesound, which are packed, because the files as they were uploaded need an account. The module was measured in tests and was not listened to.
+5. **The editor "Sample", with a stem separator: research, a design and mockups.** Nothing of it is built. The design is `design/SAMPLE_EDITOR.md`, and the mockups are H01 to H05.
+   - What was asked for is in the design as asked: an editor of its own that every module with a sample reaches, the usual edits, a split whose parts go to a new or an existing slot of any sample module, a whole song that is loaded and cut up, its tempo found and set, a snap to the beats, and a split by bars that counts the beats.
+   - What exists: the present sample editor has the edits, the slice markers and "Extract". The new parts are a tab, the bench, "Send", and the grid of beats and bars.
+   - Decided in the design, for the user to confirm: the editor is a tab "Sample", and the editor inside the module editor goes. A sample that is in no slot lies on "the bench". "Send" takes the place of "Extract". A "slice" and a "slice marker" keep their names. The editor does not stretch: the beat slicer does that as it plays.
+   - Decided: the tempo that is found is shown and can be corrected: half, double, tap, a typed tempo, "the selection is N bars". Bars are counted from "bar 1 here", as asked. The grid is steady, or it follows the beats that were found.
+   - Decided: one snap at a time: off, zero crossing, hits, beats, bars, slice markers.
+   - **The stem separator, as asked ("Tell me if you don't think the stem separator feature would be acheivable in a useful way").** A separator as good as those of the large programs, inside this program, is not achievable: the trained models have no licence that lets the program carry or fetch them, and they are 80 to 300 MB. What is achievable: stems as lanes, stems from files that another program made, and two built-in splits that are named for what they do ("hits and tones", "centre and sides"). A model file that the user loads (Spleeter, four stems, older and with no highs above 11 kHz) can be promised only after a test of half a day.
+   - The existing projects that were looked at: the code of Demucs, Spleeter and Open-Unmix is free (MIT). The limit is the licence of their trained models. For the tempo, the method of librosa (ISC) is written again in the program on the crate `rustfft`.
+   - The seven questions of the design are in section 20.
 
 **Asked for on 2026-12-30, later that day: seven more tasks, for after the mockups of the sample editor**
 
@@ -2037,4 +2046,12 @@ These seven are in the queue behind the five tasks above. The work on them start
 
 ## 20. Open questions
 
-There are none at the moment.
+**The editor "Sample" (2026-12-30).** The design is `design/SAMPLE_EDITOR.md`. Its section 10 has these questions, with the reasons:
+
+1. Is the tab "Sample" to replace the present editor in the module editor, as designed? Or are both to stay?
+2. Is a song on the bench to be saved inside the project (about 25 MB for 4 minutes, and as much for each stem)? The other way is to save only where the file is.
+3. Is the test of a model file wanted (half a day)? If it is good, the program reads a Spleeter file that the user gets. It never has a model inside.
+4. Is the program ever to download a model itself? The advice is no.
+5. Is "a command" wanted: the program runs a separator that the user has installed and reads the files back?
+6. MP3 files need a new crate. Is that wanted, if its licence passes?
+7. Is the order of work right (the tab and "Send", then tempo and bars, then lanes and stems from files, then the test), and is the first step to start?

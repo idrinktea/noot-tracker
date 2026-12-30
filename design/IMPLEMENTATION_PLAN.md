@@ -1443,6 +1443,11 @@ How the new packages are meant to be built:
   - 21 tests in `crates/noot-modules/tests/modules.rs`, under "Drum machine: five kits of recorded drums". The tests of the lists of groups are changed (`browser.rs`, `testing_notes.rs`).
   - Limits: the sounds of four kits come from packed previews. Nothing was listened to.
 - `./check.sh` passes after S6.86 (2026-12-30): 6692 tests over both profiles, none failed, and the licence check.
+- S6.87, done (2026-12-30): research, a design and mockups for the editor "Sample" with a stem separator, as asked: "Do the first 4 tasks first, then come up with some mockups of the new sample editor with stem separator features". No code.
+  - The design: `design/SAMPLE_EDITOR.md`. The mockups: H01 to H05 (`design/mockups/h0*.html`, with `smp.js` and `smp.css`), in the index with their pictures.
+  - The answer on the stem separator is section 1 of the design: not as a built-in separator of the best kind, yes as lanes with stems from files and two built-in splits, and perhaps with a model file after a test.
+  - The build is in five steps (section 9 of the design). It waits for the answers to the seven questions of section 10, which are also in section 20 of REQUIREMENTS.md.
+  - The reports of the research are not in the project. What they found is in sections 4 and 5 of the design, with the pages that were read.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
   - Each band is two state variable filters, tuned a little under and a little over its middle (a Butterworth band pass). Every second band of the carrier is turned over, so that neighbours add up where they meet. The follower of a band is a one-pole with a time up and a time down, and never faster than two turns of the wave of the band.

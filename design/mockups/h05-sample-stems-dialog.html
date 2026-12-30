@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="smp.css"><script src="ui.js"></script><script src="smp.js"></script></head><body><script>
+// The dialog "Stems" over the song of H03: the ways to get stems, with a model file at work on the whole song.
+const W=1254,B0=60,B1=100;
+const g=songGrid(B0,B1),all=SONG.bars*4;
+const view=smpView({
+  ov:{d:songPath('mix',0,all,W,32,5,1.1),w:W,vp:[B0/all,B1/all],sel:[64/all,96/all]},
+  ruler:g.grid.map(l=>({x:l.x,t:l.bar||'',cls:l.bar?'b':''})),
+  lanes:[{chl:'L',c:C.blue,c2:'color-mix(in srgb,var(--sel) 45%,var(--ink3))',d:songPath('mix',B0,B1,W,250,11,1.2),w:W,h:250},
+         {chl:'R',c:C.blue,c2:'color-mix(in srgb,var(--sel) 45%,var(--ink3))',d:songPath('mix',B0,B1,W,250,23,1.2),w:W,h:250}],
+  grid:g.grid,hits:g.hits,sel:[.1,.9],marks:[{x:.1,n:5},{x:.5,n:6},{x:.9,n:7}],
+});
+const mid=`<div class="smp">${smpTitle({name:'Night drive.flac',from:`<span class="dim">on the bench, in no slot</span>`})}
+ ${smpTools({snap:'Bars',split:'every 4 bars',found:'22 slices',stems:1})}
+ ${smpTempo({bpm:'93.50',sel:'8'})}
+ ${view}
+ ${smpInfo(['44.1 kHz','16 bit','stereo','3:42.180','87 bars at 93.50 BPM','Selection: bar 17 to bar 25, 20.535 s'])}</div>`;
+const right=`<div class="side r" style="width:340px"><div class="shead"><h4>Tempo and slices</h4></div><div class="sbody"></div></div>`;
+
+// ---- the dialog ----
+const way=(on,name,tag,tc,d)=>`<div class="way ${on?'on':''}"><div class="r"><span class="rad ${on?'on':''}"></span><b>${name}</b><span class="grow"></span>${chip(tag,tc)}</div><span class="d">${d}</span></div>`;
+const rad=(on,t,x)=>`<span class="row" style="gap:6px;white-space:nowrap"><span class="rad ${on?'on':''}"></span><span ${on?'style="font-weight:500"':''}>${t}</span>${x?`<span class="dim">${x}</span>`:''}</span>`;
+const tick=(c,n)=>`<span class="row" style="gap:6px">${cb(true)}<i style="width:9px;height:9px;border-radius:2px;background:${c};display:inline-block"></i>${n}</span>`;
+const dlg=`<div class="scrim"></div><div class="modal" style="width:1120px">
+ <div class="dl-h">${icon('split',15)}<b>Stems</b><span class="dim">A stem is one part of a mix: the drums, the bass, the voice, or the rest. Each stem becomes a lane under the sample.</span><span class="grow"></span><span class="btn sm sq ghost">${icon('x',12)}</span></div>
+ <div style="display:flex">
+  <div style="width:372px;flex:none;padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--m2);border-right:1px solid var(--m4)">
+   <span class="cap" style="padding:0 4px 2px">Where the stems come from</span>
+   ${way(false,'Stem files','needs the files','', 'The stems that another program or a web service made from this song. Each file is a lane. The files must be as long as the sample.')}
+   ${way(false,'Hits and tones','built in',C.green,'Two lanes: the hits (drums, plucks) and the tones (chords, bass, voice). It takes the drums out of a loop. It does not tell instruments apart.')}
+   ${way(false,'Centre and sides','built in',C.green,'Two lanes of a stereo mix: what is in the middle (often the voice, the kick and the bass together) and what is at the sides.')}
+   ${way(true,'A model file','needs a model file',C.orange,'Four lanes: drums, bass, voice and the rest. The program has no model inside and downloads none. A model file is loaded once.')}
+   ${way(false,'A command','needs a separator',C.grey,'Runs a separator that is installed on this computer and reads its files back.')}
+  </div>
+  <div class="dl-b" style="flex:1;min-width:0">
+   <div><span class="cap">The model</span>
+    <div class="tg" style="height:44px">${icon('file',14)}<div class="col" style="gap:1px"><b>spleeter-4stems.onnx</b><small>79 MB - drums, bass, voice, the rest - its makers state its licence as MIT</small></div><span class="fill"></span><span class="btn sm">${icon('folder',11)}Load a model file...</span></div></div>
+   <div class="row" style="gap:40px;align-items:flex-start">
+    <div><span class="cap">What</span><div class="col" style="gap:7px">${rad(false,'The selection','bar 17 to bar 25, 0:21, about 1 s of work')}${rad(true,'The whole sample','3:42, about 15 s of work')}</div></div>
+    <div><span class="cap">Stems</span><div class="row" style="gap:16px;height:20px">${tick(C.orange,'Drums')}${tick(C.blue,'Bass')}${tick(C.pink,'Voice')}${tick(C.green,'Rest')}</div></div></div>
+   <div class="card" style="padding:12px"><div class="row" style="margin-bottom:8px"><b>Bar 59 of 87</b><span class="dim">the drums and the bass are done</span><span class="grow"></span><span class="mono">68 %</span><span class="dim">about 5 s left</span></div>
+    <div class="prog"><i style="width:68%"></i></div>
+    <div class="note" style="margin-top:8px">The editor can be used while this runs. The lanes come when it is done.</div></div>
+   <div><span class="cap">What to expect</span>
+    <div class="tbl"><span class="h"></span><span class="h">This model</span><span class="h">The separators of large programs</span>
+     <span>How clean a stem is</span><span>A little of the other instruments stays in each stem. Good for cuts that go back into a mix</span><span>Cleaner. Their models have no licence that lets this program use them</span>
+     <span>The highs</span><span>No sound above 11 kHz</span><span>The full range</span>
+     <span>Time for this song</span><span>About 15 seconds</span><span>1 to 6 minutes</span></div></div>
+   <div class="note">A stem from the way "Stem files" is as good as the program that made it. The help says where a model file and such programs can be found.</div>
+  </div></div>
+ <div class="dl-f"><span class="dim">Stems are saved with the sample on the bench: about 24 MB for each stem of this song.</span><span class="grow"></span><span class="btn">Close</span><span class="btn red">${icon('stop',12)}Stop</span></div></div>`;
+app({ws:'pattern',project:'Low Tide',title:'H05 Sample - the dialog Stems',
+ t:{pos:'1.1.1',time:'0:00.0',bpm:'124.00',chord:'-',cpu:31,head:.16,mL:0,mR:0,mode:'Pattern'},
+ body:`<div class="wbar"><span class="ttl">Sample</span><span class="dim">One editor for every sample of the project. It cuts a sample up and sends the cuts to the slots of any module.</span><span class="grow"></span><span class="mono dim">Night drive.flac - on the bench</span></div>
+ <div class="wbody">${smpList({bench:BENCH('night'),mods:lowTide()})}${mid}${right}</div>`,
+ overlay:dlg,
+ help:{ctx:'Sample - stems',keys:[['Up, Down','the way before, the next'],['Enter','start'],['Esc','close: the work goes on']],tip:'The two built-in ways are not stems of instruments, and are not called so.'},
+ status:{msg:'Stems of Night drive.flac: 68 %',midiOn:true}
+});
+sampleTab();
+</script></body></html>

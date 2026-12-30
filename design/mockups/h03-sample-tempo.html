@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="smp.css"><script src="ui.js"></script><script src="smp.js"></script></head><body><script>
+// A whole song on the bench: its tempo was found, the grid has its beats and bars, the snap is to bars.
+const W=1254,B0=60,B1=100;                       // the view: bar 16 to bar 26
+const g=songGrid(B0,B1),all=SONG.bars*4;
+const view=smpView({
+  ov:{d:songPath('mix',0,all,W,32,5,1.1),w:W,vp:[B0/all,B1/all],sel:[64/all,80/all]},
+  ruler:g.grid.map(l=>({x:l.x,t:l.bar||'',cls:l.bar?'b':''})),
+  lanes:[{chl:'L',c:C.blue,c2:'color-mix(in srgb,var(--sel) 45%,var(--ink3))',d:songPath('mix',B0,B1,W,250,11,1.2),w:W,h:250},
+         {chl:'R',c:C.blue,c2:'color-mix(in srgb,var(--sel) 45%,var(--ink3))',d:songPath('mix',B0,B1,W,250,23,1.2),w:W,h:250}],
+  grid:g.grid,hits:g.hits,
+  sel:[.1,.5],
+  marks:[{x:.1,n:5},{x:.5,n:6},{x:.9,n:7}],
+  tip:[.5,44,'The end snapped to bar 21'],
+});
+const from=`<span class="dim">on the bench, in no slot</span>`;
+const mid=`<div class="smp">${smpTitle({name:'Night drive.flac',from})}
+ ${smpTools({snap:'Bars',split:'every 4 bars',found:'22 slices'})}
+ ${smpTempo({bpm:'93.50',sel:'4'})}
+ ${view}
+ ${smpInfo(['44.1 kHz','16 bit','stereo','3:42.180','87 bars at 93.50 BPM','Selection: bar 17 to bar 21, 10.267 s','24.1 MB in the project'])}</div>`;
+const bar=60/SONG.bpm*4,at=n=>{const t=.412+4*(n-1)*bar,m=Math.floor(t/60);return m+':'+(t-m*60).toFixed(1).padStart(4,'0')};
+const rows=[...Array(11)].map((_,i)=>[i+1,`Bars ${1+4*i} to ${4+4*i}`,at(i+1),'4 bars',i===4]);
+const right=`<div class="side r" style="width:340px"><div class="shead"><h4>Tempo and slices</h4></div>
+ <div class="sbody" style="gap:12px">
+  <div class="card" style="padding:11px 12px"><div class="row" style="gap:10px"><div class="col" style="gap:2px"><span class="cap">Found</span><b class="mono" style="font-size:22px;line-height:1">93.50</b></div>
+    <div class="row" style="gap:5px;flex-wrap:wrap">${chip('steady')}${chip('348 beats')}${chip('87 bars')}</div></div>
+   <div class="note" style="margin-top:8px">A tempo that is found can be half or double the true one. If the grid has too many or too few beat lines, press /2 or x2.</div>
+   <div class="kv" style="margin-top:4px"><span>Bar 1 is at</span><b class="mono">0:00.412</b></div>
+   <div class="kv"><span>Hits found</span><b class="mono">612</b></div></div>
+  <div class="row" style="gap:14px;font-size:10.5px;color:var(--ink2);padding:0 2px;white-space:nowrap">
+   <span><i style="display:inline-block;width:1px;height:11px;background:var(--ink);vertical-align:-2px;margin-right:5px"></i>bar</span>
+   <span><i style="display:inline-block;width:1px;height:11px;background:var(--ink4);vertical-align:-2px;margin-right:5px"></i>beat</span>
+   <span><i style="display:inline-block;width:2px;height:8px;background:var(--ctl);vertical-align:0;margin-right:5px"></i>hit</span>
+   <span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--accent);vertical-align:-1px;margin-right:5px"></i>slice marker</span></div>
+  <div class="sec"><span class="cap">Slices<span class="grow"></span><span style="text-transform:none;letter-spacing:0;font-weight:300">22, every 4 bars</span></span>
+   ${slicesList(rows,['Bars','Start','Length'])}<div class="note" style="padding:0 6px">11 more.</div></div>
+  <div class="row" style="gap:6px"><span class="btn acc grow">${icon('next',13)}Send...</span><span class="btn grow">${icon('split',13)}Stems...</span></div>
+ </div></div>`;
+app({ws:'pattern',project:'Low Tide',title:'H03 Sample - a song on the bench: tempo, beats and bars',
+ t:{pos:'1.1.1',time:'0:00.0',bpm:'124.00',chord:'-',cpu:8,head:.12,mL:0,mR:0,mode:'Pattern'},
+ body:`<div class="wbar"><span class="ttl">Sample</span><span class="dim">One editor for every sample of the project. It cuts a sample up and sends the cuts to the slots of any module.</span><span class="grow"></span><span class="mono dim">Night drive.flac - on the bench</span></div>
+ <div class="wbody">${smpList({bench:BENCH('night'),mods:lowTide()})}${mid}${right}</div>`,
+ help:{ctx:'Sample - grid',keys:[['Drag','select, to the snap'],['Alt+Drag','select with no snap'],['B','bar 1 is at the cursor'],['K','add a slice marker'],['S','send'],['Space','play the selection']],tip:'Bars are counted from bar 1: every fourth beat in 4/4.'},
+ status:{msg:'Split every 4 bars: 22 slices',undo:'Split every 4 bars',midiOn:true}
+});
+sampleTab();
+</script></body></html>

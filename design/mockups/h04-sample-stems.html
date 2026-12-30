@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="smp.css"><script src="ui.js"></script><script src="smp.js"></script></head><body><script>
+// The song of H03 with its four stems as lanes, in the dark look. The drums are heard alone. Four bars are cut by bars.
+const HW=150,W=1254-HW,B0=60,B1=100;
+const g=songGrid(B0,B1),all=SONG.bars*4;
+const lane=(name,kind,c,seed,o)=>Object.assign({name,c,d:songPath(kind,B0,B1,W,120,seed,1.2),w:W,h:120},o);
+const view=smpView({headW:HW,
+  ov:{d:songPath('mix',0,all,W,32,5,1.1),w:W,vp:[B0/all,B1/all],sel:[64/all,80/all]},
+  ruler:g.grid.map(l=>({x:l.x,t:l.bar||'',cls:l.bar?'b':''})),
+  lanes:[lane('Mix','mix','#9aa4ae',11,{sub:'the song as it was',off:1,tick:false,c2:'var(--ink3)'}),
+         lane('Drums','drums',C.orange,3,{solo:1,tick:true,c2:C.orange}),
+         lane('Bass','bass',C.blue,7,{off:1,tick:true,c2:C.blue}),
+         lane('Voice','voice',C.pink,9,{off:1,tick:false,c2:C.pink}),
+         lane('Rest','rest',C.green,13,{sub:'what is left',off:1,tick:false,c2:C.green})],
+  grid:g.grid,hits:g.hits,
+  sel:[.1,.5],
+  marks:[{x:.1,n:1,pk:1},{x:.2,n:2,pk:1},{x:.3,n:3,pk:1},{x:.4,n:4,pk:1},{x:.5,n:5}],
+  play:.236,
+});
+const from=`<span class="dim">on the bench, in no slot</span>${chip('4 stems',C.orange)}`;
+const mid=`<div class="smp">${smpTitle({name:'Night drive.flac',from,loop:1})}
+ ${smpTools({snap:'Bars',split:'every bar',found:'4 slices',stems:1})}
+ ${smpTempo({bpm:'93.50',sel:'4'})}
+ ${view}
+ ${smpInfo(['44.1 kHz','16 bit','stereo','3:42.180','87 bars at 93.50 BPM','Selection: bar 17 to bar 21, 10.267 s','4 slices picked, 2 lanes ticked'])}</div>`;
+const rows=[[1,'Bar 17','0:41.5','1 bar',1],[2,'Bar 18','0:44.0','1 bar',1],[3,'Bar 19','0:46.6','1 bar',1],[4,'Bar 20','0:49.2','1 bar',1]];
+const ln=(n,c,x,on)=>`<div class="kv"><span class="row" style="gap:7px">${cb(on)}<i style="width:9px;height:9px;border-radius:2px;background:${c};display:inline-block"></i><span style="color:var(--ink)">${n}</span></span><span class="dim mono" style="font-size:11px">${x}</span></div>`;
+const right=`<div class="side r" style="width:340px"><div class="shead"><h4>Stems and slices</h4></div>
+ <div class="sbody" style="gap:12px">
+  <div class="card" style="padding:11px 12px"><div class="row"><b>4 stems</b>${chip('from a model file')}<span class="grow"></span><span class="btn sm">${icon('split',11)}Stems...</span></div>
+   <div class="note" style="margin-top:7px">Made for the whole sample. Each stem has a little of the other instruments in it. 96 MB in the project.</div>
+   <div class="note" style="margin-top:5px">S lets a lane be heard alone. M makes it silent. Both are for listening only.</div></div>
+  <div class="sec"><span class="cap">Slices<span class="grow"></span><span style="text-transform:none;letter-spacing:0;font-weight:300">4, every bar of the selection</span></span>
+   ${slicesList(rows,['Bar','Start','Length'])}</div>
+  <div class="sec"><span class="cap">Send from the lanes</span>
+   ${ln('Mix','#9aa4ae','',false)}${ln('Drums',C.orange,'4 slices',true)}${ln('Bass',C.blue,'4 slices',true)}${ln('Voice',C.pink,'',false)}${ln('Rest',C.green,'',false)}
+   <div class="note">Each ticked lane sends its own copy of each picked slice: 8 samples. Their names say the lane: "Night drive - drums - bar 17".</div></div>
+  <div class="row" style="gap:6px"><span class="btn acc grow">${icon('next',13)}Send 8 samples...</span></div>
+  <div class="note" style="padding:0 2px">Trim, cut, delete and paste work on all lanes, so that they stay in step. The other edits work on the ticked lanes.</div>
+ </div></div>`;
+app({dark:true,ws:'pattern',project:'Low Tide',title:'H04 Sample - the stems of a song as lanes',
+ t:{playing:true,pos:'1.1.1',time:'0:00.0',bpm:'124.00',chord:'-',cpu:11,head:.14,mL:.58,mR:.55,db:'-6.4',mode:'Pattern',loop:true},
+ body:`<div class="wbar"><span class="ttl">Sample</span><span class="dim">One editor for every sample of the project. It cuts a sample up and sends the cuts to the slots of any module.</span><span class="grow"></span><span class="mono dim">Night drive.flac - on the bench</span></div>
+ <div class="wbody">${smpList({bench:BENCH('stems'),mods:lowTide()})}${mid}${right}</div>`,
+ help:{ctx:'Sample - lanes',keys:[['S','solo the lane under the pointer'],['M','mute it'],['T','tick it for the send'],['Drag','select in all lanes'],['Space','play the selection']],tip:'The selection, the grid and the slice markers go through all lanes.'},
+ status:{msg:'The selection plays: the drums alone, bar 18',midiOn:true}
+});
+sampleTab();
+</script></body></html>

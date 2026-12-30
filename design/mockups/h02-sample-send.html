@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="smp.css"><script src="ui.js"></script><script src="smp.js"></script></head><body><script>
+// The loop of H01 with the slices of its first bar picked, and the dialog "Send".
+const W=1254;
+const HITS=[[0,1,9],[.0625,.3,22],[.125,.82,10],[.1875,.28,22],[.25,.42,18],[.3125,.95,9],[.375,.8,10],[.4375,.3,22],
+            [.5,1,9],[.5625,.3,22],[.625,.82,10],[.6875,.5,16],[.75,.44,18],[.8125,.92,9],[.875,.84,10],[.9375,.55,14]];
+const env=hitsEnv(HITS);
+const NOTES=['C-3','C#3','D-3','D#3','E-3','F-3','F#3','G-3','G#3','A-3','A#3','B-3','C-4','C#4','D-4','D#4'];
+const secs=3.871,picked=[0,1,2,3,4,5,6,7];
+const view=smpView({
+  ov:{d:envPath(W,32,env,7,2.2),w:W,vp:[0,1]},
+  ruler:[...Array(8)].map((_,i)=>({x:i/8,t:`${Math.floor(i/4)+1}.${i%4+1}`,cls:i%4?'s':'b'})),
+  lanes:[{chl:'L',c:C.brown,d:envPath(W,260,env,41,1.3),w:W,h:260},{chl:'R',c:C.brown,d:envPath(W,260,env,52,1.3),w:W,h:260}],
+  grid:[...Array(8)].map((_,i)=>({x:i/8,bar:i%4===0})),
+  hits:HITS.map(h=>({x:h[0],s:h[1]})),
+  picked:[[0,.5]],
+  marks:HITS.map((h,i)=>({x:h[0],n:i+1,pk:picked.includes(i)})),
+});
+const from=`<span class="dim">slot 1 of</span>${chip('Break',C.brown)}<span class="dim">Beat slicer</span>`;
+const mid=`<div class="smp">${smpTitle({name:'Dusty break',from})}
+ ${smpTools({snap:'Hits',split:'at the hits',sens:.62,found:'16 slices'})}
+ ${smpTempo({bpm:'124.00',sel:'2'})}
+ ${view}
+ ${smpInfo(['44.1 kHz','16 bit','stereo','3.871 s','2 bars at 124.00 BPM, as the song','16 slices, 8 picked: 1.1.1 to 2.1.1'])}</div>`;
+const rows=HITS.map((h,i)=>[i+1,NOTES[i],(h[0]*secs).toFixed(3),(((HITS[i+1]?HITS[i+1][0]:1)-h[0])*secs).toFixed(3),picked.includes(i)]);
+const right=`<div class="side r" style="width:340px"><div class="shead"><h4>Slices</h4>${chip('16')}<span class="grow"></span><span class="dim">8 picked</span></div>
+ <div class="sbody" style="gap:12px">${slicesList(rows.slice(0,12),['Note','Start, s','Length, s'])}
+  <div class="row" style="gap:6px"><span class="btn acc on grow">${icon('next',13)}Send 8 slices...</span><span class="btn">${icon('play',11)}Play them</span></div></div></div>`;
+
+// ---- the dialog ----
+const rad=(on,t,x)=>`<span class="row" style="gap:6px;white-space:nowrap"><span class="rad ${on?'on':''}"></span><span ${on?'style="font-weight:500"':''}>${t}</span>${x?`<span class="dim">${x}</span>`:''}</span>`;
+const tg=(m,sub,cls,x)=>`<div class="tg ${cls||''}">${chip(m.name,m.c)}<span>${m.type}</span><span class="fill"></span><small>${sub}</small>${x||''}</div>`;
+// the 16 slots of "Kit": what they hold now, and what the send does to them
+const KIT={1:'Kick deep',2:'Snare tight',3:'Hat closed',4:'Clap wide',7:'Rim 2',10:'Crash'};
+const slot=n=>{const sent=n>=5&&n<=12,was=KIT[n];
+  if(sent)return `<div class="slot ${was?'over':'new'}"><span class="t"><span>${n}</span><span>${was?'replaces '+was:'new'}</span></span><span class="nm">Dusty break - ${n-4}</span></div>`;
+  return `<div class="slot ${was?'used':''}"><span class="t"><span>${n}</span></span><span class="nm">${was||'free'}</span></div>`};
+const dlg=`<div class="scrim"></div><div class="modal" style="width:1040px">
+ <div class="dl-h">${icon('next',15)}<b>Send to slots</b><span class="dim">A copy of each slice goes into a slot. The sample that is cut stays as it is.</span><span class="grow"></span><span class="btn sm sq ghost">${icon('x',12)}</span></div>
+ <div class="dl-b">
+  <div><span class="cap">What</span><div class="row" style="gap:26px">${rad(false,'The selection','nothing is selected')}${rad(true,'The picked slices','8')}${rad(false,'All slices','16')}</div></div>
+  <div><span class="cap">To</span><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+    ${tg(MODS.brk,'14 of 16 free')}${tg(MODS.kit,'10 of 16 free','on')}${tg(MODS.clips,'5 of 8 free')}
+    ${tg(MODS.grains,'1 slot: takes 1 slice','off')}
+    <div class="tg">${icon('plus',13)}<span>A new module</span><span class="fill"></span>${field('Sample player',{w:150,dd:1})}</div></div></div>
+  <div><div class="row" style="margin-bottom:8px;gap:12px"><span class="cap" style="margin:0">Slots of Kit</span><span class="grow"></span>
+     <span class="dim">First slot</span>${field('5',{w:50,mono:1})}<span class="sep" style="width:1px;height:18px;background:var(--m4)"></span>${sw(false)}<span>Only free slots</span></div>
+   <div class="slots">${[...Array(16)].map((_,i)=>slot(i+1)).join('')}</div>
+   <div class="lgd" style="margin-top:8px"><span><i style="border:1px dashed var(--m5);background:var(--well)"></i>free</span><span><i style="border:1px solid var(--m4);background:var(--m0)"></i>has a sample</span><span><i style="border:1.5px solid var(--ok);background:color-mix(in srgb,var(--ok) 13%,var(--m0))"></i>gets a slice</span><span><i style="border:1.5px solid var(--rec);background:color-mix(in srgb,var(--rec) 12%,var(--m0))"></i>its sample is replaced</span>
+     <span class="grow"></span><span class="dim">A click on a slot makes it the first slot.</span></div></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 28px">
+   <div class="kv"><span>Fade the ends of each slice, 2 ms</span>${sw(true)}</div>
+   <div class="kv"><span>Names</span>${field('Dusty break - 1, 2, 3 ...',{w:230})}</div>
+   <div class="kv" style="opacity:.5"><span>In a beat slicer</span>${seg(['A slot for each slice','One slot, slices as markers'],0)}</div>
+   <div class="kv" style="opacity:.5"><span>Set "beats" of the beat slicer to the length</span>${sw(true)}</div></div>
+ </div>
+ <div class="dl-f">${icon('warn',14)}<span><b>8 slices go to the slots 5 to 12 of Kit.</b> 2 samples are replaced: Rim 2 in slot 7 and Crash in slot 10. One undo takes it all back.</span><span class="grow"></span><span class="btn">Cancel</span><span class="btn acc">${icon('next',13)}Send 8 slices</span></div></div>`;
+app({ws:'pattern',project:'Low Tide',title:'H02 Sample - send slices to the slots of a module',
+ t:{pos:'1.1.1',time:'0:00.0',bpm:'124.00',chord:'-',cpu:9,head:.12,mL:0,mR:0,mode:'Pattern'},
+ body:`<div class="wbar"><span class="ttl">Sample</span><span class="dim">One editor for every sample of the project. It cuts a sample up and sends the cuts to the slots of any module.</span><span class="grow"></span><span class="mono dim">Dusty break - slot 1 of Break</span></div>
+ <div class="wbody">${smpList({bench:BENCH(),mods:lowTide('brk1')})}${mid}${right}</div>`,
+ overlay:dlg,
+ help:{ctx:'Sample - send',keys:[['Click','the module, or the first slot'],['Enter','send'],['Esc','close']],tip:'With "Only free slots" on, a slot that has a sample is passed over.'},
+ status:{msg:'8 slices are picked',midiOn:true}
+});
+sampleTab();
+</script></body></html>
