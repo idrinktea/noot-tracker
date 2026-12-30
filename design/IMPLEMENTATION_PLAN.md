@@ -1472,6 +1472,7 @@ How the new packages are meant to be built:
   - The swell: the steps of the bloom (`SWELLS`) read the sound again, two filters keep what is below `SUB_BASS_HZ`, and it goes into the long echoes of the low end (S6.89) on top of what is there.
   - `LONGEST_SCALE` is 8, for the cavern at its biggest. The damping of an echo is now kept in the echo (`Echo::damp`), because each echo of a dungeon has its own.
   - Tests: five new ones under "Dungeon and cavern". The list of types in the tests has ten.
+  - `./check.sh` passes after S6.90 (2026-12-30): 6730 tests over both profiles, none failed, and the licence check.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
   - Each band is two state variable filters, tuned a little under and a little over its middle (a Butterworth band pass). Every second band of the carrier is turned over, so that neighbours add up where they meet. The follower of a band is a one-pole with a time up and a time down, and never faster than two turns of the wave of the band.
