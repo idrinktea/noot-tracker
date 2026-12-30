@@ -252,3 +252,27 @@ fn the_settings_of_a_module_are_saved_as_a_preset_from_its_panel_and_loaded_from
     assert_eq!(display.app.doc().module(kit).unwrap().params[root], 48.0);
     assert_eq!(display.app.undo_label(), Some("Load preset Low kit into Kit"));
 }
+
+#[test]
+fn more_presets_than_the_menu_of_a_module_holds_are_reached_by_scrolling_it() {
+    let mut display = Display::new();
+    let kit = display.add("noot.sampler", [200.0, 200.0]);
+    display.run(Action::RenameModule { id: kit, name: "Kit".into() });
+    let presets = display.app.presets();
+    std::fs::create_dir_all(&presets).unwrap();
+    for n in 0..60 {
+        let preset = r#"{"format":1,"module":"noot.sampler","params":{}}"#;
+        std::fs::write(presets.join(format!("kit {n:02}.nootpreset")), preset).unwrap();
+    }
+    // The saved presets are known once the browser has looked for them.
+    display.run(Action::ShowBrowser(true));
+    wait(&mut display);
+    display.run(Action::ShowBrowser(false));
+
+    display.click_on("Presets");
+    display.scroll(display.find("kit 00"), 8000.0);
+    let last = display.find("kit 59");
+    assert!(last.y < common::SCREEN.y, "the last preset is on the screen, not below it: {last:?}");
+    display.click(last);
+    assert_eq!(display.app.undo_label(), Some("Load preset kit 59 into Kit"));
+}

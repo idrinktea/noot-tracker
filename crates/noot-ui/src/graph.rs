@@ -1843,12 +1843,14 @@ fn module_panel(
             let mut chosen = None;
             egui::Popup::menu(&button).show(|ui| {
                 ui.set_min_width(180.0);
-                for item in presets {
-                    let saved = if item.path.as_os_str().is_empty() { "" } else { "saved" };
-                    if theme::menu_row(ui, theme, &item.name, saved, false) {
-                        chosen = Some(item);
+                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                    for item in presets {
+                        let saved = if item.path.as_os_str().is_empty() { "" } else { "saved" };
+                        if theme::menu_row(ui, theme, &item.name, saved, false) {
+                            chosen = Some(item);
+                        }
                     }
-                }
+                });
             });
             if let Some(item) = chosen {
                 app.run(Action::UseItem { item: Box::new(item), on: Target::Module(id) });
