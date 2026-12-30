@@ -459,6 +459,20 @@ fn a_change_of_rate_keeps_the_sound_and_its_length_in_time() {
 }
 
 #[test]
+fn a_change_of_rate_keeps_a_tone_whether_or_not_the_two_rates_have_a_small_common_step() {
+    // From 48 kHz, each new frame of 44.1 kHz is at one of 147 places between the old frames,
+    // and the weights of each place are worked out once. 44.101 kHz has no such row of places.
+    for rate in [44_100, 44_101] {
+        let (mut studio, _) = editing(&sine(1000.0, 4800));
+        edit(&mut studio, SampleEdit::Rate(rate));
+        let (_, sound) = studio.app.sample_in_editor().unwrap();
+        assert_eq!((sound.rate, sound.frames()), (rate as f64, 4410), "still a tenth of a second");
+        assert!(cycles(&sound.data).abs_diff(100) <= 1, "still 1000 Hz at {rate}");
+        assert!((peak(&sound.data[200..4200]) - 0.5).abs() < 0.01, "as loud as it was at {rate}");
+    }
+}
+
+#[test]
 fn a_lower_rate_takes_away_what_it_cannot_hold() {
     // 10 kHz is above half of 16 kHz. Left in, it would come out as a tone that was never there.
     let (mut studio, _) = editing(&sine(10_000.0, 4800));
@@ -1994,6 +2008,7 @@ fn hits_and_tones_puts_the_drum_hits_in_one_stem_and_a_held_note_in_the_other() 
 fn the_making_of_stems_says_how_far_it_is_and_can_be_stopped() {
     let mut studio = on_the_bench(&sine(220.0, 480_000));
     studio.run(Action::ShowStems(true));
+    studio.run(Action::SetStemWay(StemWay::HitsAndTones));
     studio.run(Action::MakeStems);
     let (doing, done, _) = studio.app.stems_at_work().unwrap();
     assert_eq!(doing, "Making the hits and the tones of song.wav");

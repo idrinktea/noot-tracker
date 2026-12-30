@@ -129,6 +129,8 @@ pub const SAMPLE_BITS: [u32; 4] = [8, 16, 24, 32];
 const NORMAL: f32 = 0.966;
 /// How many crossings of the curve, to each side, go into each frame of a change of rate.
 const REACH: f64 = 16.0;
+/// A change of rate keeps the weights of this many places between two old frames at the most.
+const MOST_PLACES: u64 = 4096;
 
 /// How many frames each entry of a peak table covers.
 const PEAK_RUN: usize = 256;
@@ -213,18 +215,48 @@ fn at_rate(sample: &Sample, rate: u32) -> Sample {
     let (frames, cutoff) = (sample.frames() as i64, ratio.min(1.0));
     let reach = (REACH / cutoff).ceil() as i64;
     let new_frames = (frames as f64 * ratio).round() as usize;
+    // How much the old frame that is `distance` frames before a new one counts in it.
+    let weight = |distance: f64| {
+        let x = distance * cutoff;
+        let sinc = if x == 0.0 { 1.0 } else { (PI * x).sin() / (PI * x) };
+        let window = if x.abs() < REACH { 0.5 + 0.5 * (PI * x / REACH).cos() } else { 0.0 };
+        sinc * window * cutoff
+    };
+    // Between two whole rates, the new frames fall between the old ones in a row of places
+    // that comes round again: 147 places from 48 kHz to 44.1 kHz. The weights of each place
+    // are worked out once.
+    let (old, new) = (sample.rate as u64, rate as u64);
+    let step = old / gcd(old, new).max(1);
+    let places = new / gcd(old, new).max(1);
+    if sample.rate.fract() == 0.0 && places <= MOST_PLACES {
+        let taps = 2 * reach as usize;
+        let weights: Vec<f64> = (0..places)
+            .flat_map(|place| (0..taps as i64).map(move |tap| (place, tap)))
+            .map(|(place, tap)| weight(place as f64 / places as f64 - (tap - reach + 1) as f64))
+            .collect();
+        let frame = |wave: &[f32], i: usize| {
+            let (whole, place) = ((i as u64 * step / places) as i64, (i as u64 * step % places) as usize);
+            let weights = &weights[place * taps..][..taps];
+            let first = whole - reach + 1;
+            let taps = (-first).max(0)..(frames - first).min(taps as i64);
+            taps.map(|tap| wave[(first + tap) as usize] as f64 * weights[tap as usize]).sum::<f64>() as f32
+        };
+        return Sample {
+            rate: rate as f64,
+            ..remade(sample, |wave| (0..new_frames).map(|i| frame(wave, i)).collect())
+        };
+    }
     let frame = |wave: &[f32], i: usize| {
         let at = i as f64 / ratio;
         let around = (at.floor() as i64 - reach + 1).max(0)..(at.floor() as i64 + reach + 1).min(frames);
-        let weighed = around.map(|k| {
-            let x = (at - k as f64) * cutoff;
-            let sinc = if x == 0.0 { 1.0 } else { (PI * x).sin() / (PI * x) };
-            let window = if x.abs() < REACH { 0.5 + 0.5 * (PI * x / REACH).cos() } else { 0.0 };
-            wave[k as usize] as f64 * sinc * window * cutoff
-        });
-        weighed.sum::<f64>() as f32
+        around.map(|k| wave[k as usize] as f64 * weight(at - k as f64)).sum::<f64>() as f32
     };
     Sample { rate: rate as f64, ..remade(sample, |wave| (0..new_frames).map(|i| frame(wave, i)).collect()) }
+}
+
+/// The largest number that divides both.
+fn gcd(a: u64, b: u64) -> u64 {
+    if b == 0 { a } else { gcd(b, a % b) }
 }
 
 /// A copied piece as another sample can take it: with that sample's number of channels, at
