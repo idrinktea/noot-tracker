@@ -199,7 +199,8 @@ The [reference](REFERENCE.md#modules) lists every module with all its settings. 
 
 | Group | Modules |
 |---|---|
-| Synths | Simple synth, drum synth, metal drums, plucked string, tuned percussion, piano, bowed strings, woodwind, brass, drone, rave synth, EDM Bass, acid synth, FM synth, wavetable synth, organ, chip synth, noise source, sine |
+| Synths | Simple synth, plucked string, tuned percussion, piano, bowed strings, woodwind, brass, drone, rave synth, EDM Bass, acid synth, FM synth, wavetable synth, organ, chip synth, noise source, sine |
+| Drums | Drum machine, drum synth, metal drums, FM drum, electronic drum, kick |
 | Sample-Based | Sample player, beat slicer, clip player, SF2 player, long file player, granular synth |
 | Other Input | Sound card in, looper, MIDI out |
 | Voice Manipulation | VocalNoot, AutoNoot, UtaNoot (section 8) |
@@ -218,6 +219,24 @@ Some things that are not plain from the knobs:
 
 - **Beat repeat.** Its panel has a button, "Repeat", and not a switch. The repeats run for as long as the button is held, and stop when it is let go. Hold Shift and click the button to keep it down: it stays down when you let the mouse go, and the next click lets it go. Every button that is held does this: "Cut/fx" on the effects loop, "Swell" on the Feedbacker, and a "hold" button of the controller editor. A right click on the button opens the menu of a knob: with "MIDI learn", a pad of the hardware holds it. A button of the controller editor and a column of a pattern can hold it too.
 - **Drum synth.** In any octave, C is the kick, C sharp the rimshot, D the snare and D sharp the clap. F, G and A are the three toms. F sharp and A sharp are the closed and the open hat, and G sharp is the cowbell. Five kits come with it: Plain kit, Boom, Punch, Tight and Deep.
+- **Drum machine.** Recorded drums, in five kits. The switch "kit" chooses one. The drums are on the notes of the drum synth, so a pattern for one plays on the other. E has one more piece of percussion and B the cymbal. The notes below C-5 play the first set of a kit. The notes from C-5 up play its second set, where the kit has one: more drums on the same notes. A note that the kit has no drum for is silent. Each group of the panel has a "pitch" (the recording plays faster or slower), a "decay" (how long the piece rings: at the top of its range, as long as it was recorded) and a "level". A hit on a hat stops a hat that rings. All the sounds are in the public domain. The file `crates/noot-modules/kits/README.md` of the source code says where each sound is from, and so does the file `THIRD-PARTY.txt` of a download.
+
+  | Note | analog 1980 | analog 1981 | rhythm box 1978 | modern analog | acoustic |
+  |---|---|---|---|---|---|
+  | C | kick | kick | kick | kick. Second set: a second kick | kick. Second set: a heavy kick |
+  | C sharp | rimshot | - | rimshot | rimshot | - |
+  | D | snare | snare | snare | snare. Second set: a second snare | snare |
+  | D sharp | clap | clap | - | clap. Second set: a second clap | - |
+  | E | clave. Second set: maracas | the clap again | clave. Second set: maracas | maracas. Second set: a tambourine | the hat, closed with the foot |
+  | F | low tom. Second set: low conga | low tom | low conga | low tom. Second set: low conga | low tom |
+  | F sharp | closed hat | closed hat | hat | closed hat. Second set: a second one | closed hat |
+  | G | middle tom. Second set: middle conga | the low tom, played higher | low bongo | the low tom, played higher. Second set: high conga | middle tom |
+  | G sharp | cowbell | - | - | Second set only: a tambourine that rings | cowbell |
+  | A | high tom. Second set: high conga | high tom | high bongo | high tom. Second set: a zap | high tom |
+  | A sharp | open hat | open hat | the hat again | open hat. Second set: a second one | open hat |
+  | B | cymbal | cymbal | cymbal | cymbal. Second set: a cymbal played backwards | cymbal. Second set: a splash cymbal |
+
+  "analog 1980", "analog 1981" and "modern analog" are recordings of drum machines that work their sounds out. "rhythm box 1978" is an early drum machine. "acoustic" is a kit of real drums: a note that is played at less than half its force plays a recording of a soft hit, for the kick, the snare, the toms and the cymbals.
 - **Acid synth.** One note at a time, a filter that opens at each note, and two pattern effects: a slide to the note, and an accent. Five sounds come with it: Classic, Rubber, Scream, Deep and Pluck.
 - **Metal drums.** A kit of twelve pieces of metal that are hit. Each piece stands where the drum of the drum synth stands that does the same work, so a pattern for one kit plays on the other. In any octave, C is the barrel (the kick), C sharp the bar, D the lid (the snare), D sharp the chain and E the can. F, G and A are the three pipes. F sharp is the tick and A sharp the plate (the two hats: a tick stops a plate that rings). G sharp is the anvil and B the sheet. Each piece has a pitch, a ring time and a level. Four knobs are for the whole kit. "Beater" goes from a soft mallet to a steel hammer. "Dull" makes the high tones of a piece die sooner. "Bend" is how far a hard hit lifts the pitch of a thin piece. "Rattle" is the loose parts. A piece that still rings is not started again by the next hit: the hit adds to it. A key that is hit harder is louder and brighter.
 - **FM drum, Electronic drum and Kick.** Three drums of one voice each. A module is one drum, and the note says how high it is, so one module also plays a row of toms or a bass line. Give each drum a track of its own for a kit. All three have "pitch" (how far the drum is from its note), "bend" (how far over its pitch it starts) and "bend time" (how long it takes to come down).

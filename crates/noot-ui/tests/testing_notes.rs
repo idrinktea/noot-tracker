@@ -199,11 +199,16 @@ fn the_list_of_effects_has_those_of_the_module_and_escape_puts_it_away() {
 fn the_list_for_adding_a_module_is_in_groups_by_what_the_modules_do() {
     let mut display = Display::new();
     display.click_on("+ Add module");
-    // The inputs are on one page, in four groups with a column each. The SoundFont player is
-    // with the modules that load samples.
+    // The inputs are on one page, in five groups. The synths, the drums and the modules that
+    // load samples have a column each, and the two short groups share the last one. The
+    // SoundFont player is with the modules that load samples.
     display.click_on("Inputs");
-    let across = ["SYNTHS", "SAMPLE-BASED", "OTHER INPUT", "VOICE MANIPULATION"].map(|text| display.find(text));
+    let across = ["SYNTHS", "DRUMS", "SAMPLE-BASED", "OTHER INPUT"].map(|text| display.find(text));
     assert!(across.is_sorted_by(|a, b| a.x + 100.0 < b.x && a.y == b.y), "{across:?}");
+    let (other, voice) = (display.find("OTHER INPUT"), display.find("VOICE MANIPULATION"));
+    assert!((voice.x - other.x).abs() < 60.0 && voice.y > other.y, "{other:?}, {voice:?}");
+    let drums = ["DRUMS", "Drum machine", "Drum synth", "Metal drums"].map(|text| display.find(text));
+    assert!(drums.is_sorted_by(|a, b| a.y < b.y && (a.x - b.x).abs() < 60.0), "{drums:?}");
     let (synths, piano) = (display.find("SYNTHS"), display.find("Piano"));
     assert!(piano.x - synths.x < 60.0 && synths.y < piano.y);
     let loaded = ["SAMPLE-BASED", "Sample player", "SF2 player"].map(|text| display.find(text));

@@ -217,7 +217,7 @@ impl Module for Kick {
             Str::new("How loud the kick is."),
         ],
     );
-    const LISTING: Listing = Listing::new(group::SYNTH);
+    const LISTING: Listing = Listing::new(group::DRUMS);
     const PARTS: &'static [Part] = &[
         Part::group("pitch", &[PITCH as u32, BEND as u32, BEND_TIME as u32]),
         Part::group("tail", &[DECAY as u32, SUSTAIN as u32, RELEASE as u32]),

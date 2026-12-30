@@ -9,7 +9,7 @@ pub mod host;
 
 /// A module is refused unless its major version is this one. Minor versions only add.
 pub const ABI_MAJOR: u32 = 0;
-pub const ABI_MINOR: u32 = 37;
+pub const ABI_MINOR: u32 = 38;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -703,6 +703,8 @@ pub mod group {
     pub const SYNTH: u32 = 14;
     /// Sources that play samples that they load. Since 0.28.
     pub const SAMPLE_BASED: u32 = 15;
+    /// Sources that are drums, worked out or recorded. Since 0.38.
+    pub const DRUMS: u32 = 16;
 }
 
 /// An effect command of the pattern that a module acts on when it is sent as `NOTE_EFFECT`.

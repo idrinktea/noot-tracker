@@ -1,0 +1,10 @@
+kick 6158
+rimshot 299
+snare 3061
+clave 2169
+low-conga 7906
+hat 2513
+low-bongo 1784
+high-bongo 1563
+cymbal 18379
+maracas 1625

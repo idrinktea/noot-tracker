@@ -38,39 +38,6 @@ Inputs: none. Outputs: out.
 | volume | -inf dB to +6.0 dB | How loud the module is. |
 | octave | -3, -2, -1, 0, +1, +2, +3 | Moves the whole synth up or down by whole octaves. |
 
-#### Drum synth
-
-Ten drums, worked out and not recorded. In any octave, C plays the kick, C sharp the rimshot, D the snare and D sharp the clap. F, G and A play the low, the middle and the high tom. F sharp plays the closed hat, G sharp the cowbell and A sharp the open hat. E and B play the drum below them.
-
-Inputs: none. Outputs: out.
-
-| Setting | Values | What it does |
-|---|---|---|
-| kick pitch | 30 Hz to 120 Hz | The note the kick settles on. |
-| kick sweep | 0.0 octaves to 4.0 octaves | How far above its pitch the kick starts, in octaves. More gives more click. |
-| kick decay | 20 ms to 2.00 s | How long the kick rings. |
-| kick level | 0 % to 100 % | How loud the kick is. |
-| snare pitch | 100 Hz to 400 Hz | The pitch of the body of the snare. |
-| snare noise | 0 % to 100 % | How much of the snare is noise, and how little is body. |
-| snare decay | 20 ms to 1.00 s | How long the snare rings. |
-| snare level | 0 % to 100 % | How loud the snare is. |
-| hat tone | 2.00 kHz to 12.00 kHz | Where the noise of the hat starts: higher is thinner and brighter. |
-| hat decay | 5.0 ms to 400 ms | How long the closed hat rings. |
-| open hat decay | 50 ms to 2.00 s | How long the open hat rings. |
-| hat level | 0 % to 100 % | How loud the hats are. |
-| volume | -inf dB to +6.0 dB | How loud the whole kit is. |
-| clap decay | 50 ms to 1.00 s | How long the clap rings after its three quick claps. |
-| clap level | 0 % to 100 % | How loud the clap is. |
-| tom pitch | 60 Hz to 300 Hz | The pitch of the low tom. The middle tom is a fifth above it and the high tom an octave above it. |
-| tom decay | 50 ms to 2.00 s | How long the toms ring. |
-| tom level | 0 % to 100 % | How loud the toms are. |
-| rimshot pitch | 200 Hz to 2.00 kHz | The pitch of the ring of the rimshot. |
-| rimshot level | 0 % to 100 % | How loud the rimshot is. |
-| cowbell pitch | 300 Hz to 1.20 kHz | The pitch of the cowbell. |
-| cowbell decay | 20 ms to 1.00 s | How long the cowbell rings. |
-| cowbell level | 0 % to 100 % | How loud the cowbell is. |
-| kit | four drums, ten drums | Which notes play a drum. A kit of four drums is the kick, the snare and the two hats, and a note between them plays the drum below it: this is how a drum synth from an older project plays. |
-
 #### Plucked string
 
 A string that is plucked. The sound is worked out from a model of the string as it plays, not from a recording. For guitars, harps, basses and the sounds in between. A note that is played harder is brighter as well as louder. Several notes can ring at once.
@@ -480,6 +447,92 @@ Inputs: none. Outputs: out.
 | volume | -inf dB to +6.0 dB | How loud the module is. |
 | punch | 0 % to 100 % | The hit at the start of a note: how much louder its first moment is than the rest of it. All the way up, the note starts four times as loud and is back at its level after a twentieth of a second. |
 
+#### Sine
+
+A plain sine wave, one note at a time: a new note takes over from the one before it. The simplest sound there is: for testing, and for sub bass.
+
+Inputs: none. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| level | 0 % to 100 % | How loud each note is. |
+| attack | 0.1 ms to 1.00 s | How long a note takes to reach its level. |
+| release | 1.0 ms to 5.00 s | How long a note takes to die away after its key is let go. |
+
+### Drums
+
+#### Drum synth
+
+Ten drums, worked out and not recorded. In any octave, C plays the kick, C sharp the rimshot, D the snare and D sharp the clap. F, G and A play the low, the middle and the high tom. F sharp plays the closed hat, G sharp the cowbell and A sharp the open hat. E and B play the drum below them.
+
+Inputs: none. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| kick pitch | 30 Hz to 120 Hz | The note the kick settles on. |
+| kick sweep | 0.0 octaves to 4.0 octaves | How far above its pitch the kick starts, in octaves. More gives more click. |
+| kick decay | 20 ms to 2.00 s | How long the kick rings. |
+| kick level | 0 % to 100 % | How loud the kick is. |
+| snare pitch | 100 Hz to 400 Hz | The pitch of the body of the snare. |
+| snare noise | 0 % to 100 % | How much of the snare is noise, and how little is body. |
+| snare decay | 20 ms to 1.00 s | How long the snare rings. |
+| snare level | 0 % to 100 % | How loud the snare is. |
+| hat tone | 2.00 kHz to 12.00 kHz | Where the noise of the hat starts: higher is thinner and brighter. |
+| hat decay | 5.0 ms to 400 ms | How long the closed hat rings. |
+| open hat decay | 50 ms to 2.00 s | How long the open hat rings. |
+| hat level | 0 % to 100 % | How loud the hats are. |
+| volume | -inf dB to +6.0 dB | How loud the whole kit is. |
+| clap decay | 50 ms to 1.00 s | How long the clap rings after its three quick claps. |
+| clap level | 0 % to 100 % | How loud the clap is. |
+| tom pitch | 60 Hz to 300 Hz | The pitch of the low tom. The middle tom is a fifth above it and the high tom an octave above it. |
+| tom decay | 50 ms to 2.00 s | How long the toms ring. |
+| tom level | 0 % to 100 % | How loud the toms are. |
+| rimshot pitch | 200 Hz to 2.00 kHz | The pitch of the ring of the rimshot. |
+| rimshot level | 0 % to 100 % | How loud the rimshot is. |
+| cowbell pitch | 300 Hz to 1.20 kHz | The pitch of the cowbell. |
+| cowbell decay | 20 ms to 1.00 s | How long the cowbell rings. |
+| cowbell level | 0 % to 100 % | How loud the cowbell is. |
+| kit | four drums, ten drums | Which notes play a drum. A kit of four drums is the kick, the snare and the two hats, and a note between them plays the drum below it: this is how a drum synth from an older project plays. |
+
+#### Drum machine
+
+Five kits of recorded drums. The notes are those of the drum synth: C plays the kick, C sharp the rimshot, D the snare and D sharp the clap. F, G and A play the low, the middle and the high tom. F sharp plays the closed hat, G sharp the cowbell and A sharp the open hat. E plays one more piece of percussion and B the cymbal. The notes below C-5 play the first set of the kit. The notes from C-5 up play its second set: more drums, where the kit has them. A note that the kit has no drum for is silent. A hit on a hat stops a hat that rings.
+
+Inputs: none. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| kick pitch | -12 semitones to +12 semitones | How far the kick is from the pitch it was recorded at. Lower is also slower. |
+| kick decay | 10 ms to 4.00 s | How long the kick rings. At the top, it rings as it was recorded. |
+| kick level | 0 % to 100 % | How loud the kick is. |
+| snare pitch | -12 semitones to +12 semitones | How far the snare is from the pitch it was recorded at. |
+| snare decay | 10 ms to 4.00 s | How long the snare rings. At the top, it rings as it was recorded. |
+| snare level | 0 % to 100 % | How loud the snare is. |
+| hat pitch | -12 semitones to +12 semitones | How far the hats are from the pitch they were recorded at. |
+| hat decay | 10 ms to 4.00 s | How long the closed hat rings. At the top, it rings as it was recorded. |
+| open hat decay | 10 ms to 4.00 s | How long the open hat rings. At the top, it rings as it was recorded. |
+| hat level | 0 % to 100 % | How loud the hats are. |
+| clap pitch | -12 semitones to +12 semitones | How far the clap is from the pitch it was recorded at. |
+| clap decay | 10 ms to 4.00 s | How long the clap rings. At the top, it rings as it was recorded. |
+| clap level | 0 % to 100 % | How loud the clap is. |
+| tom pitch | -12 semitones to +12 semitones | How far the toms are from the pitch they were recorded at. The congas and the bongos of a kit go with them. |
+| tom decay | 10 ms to 4.00 s | How long the toms ring. At the top, they ring as they were recorded. |
+| tom level | 0 % to 100 % | How loud the toms are. |
+| rimshot pitch | -12 semitones to +12 semitones | How far the rimshot is from the pitch it was recorded at. |
+| rimshot decay | 10 ms to 4.00 s | How long the rimshot rings. At the top, it rings as it was recorded. |
+| rimshot level | 0 % to 100 % | How loud the rimshot is. |
+| cowbell pitch | -12 semitones to +12 semitones | How far the cowbell is from the pitch it was recorded at. |
+| cowbell decay | 10 ms to 4.00 s | How long the cowbell rings. At the top, it rings as it was recorded. |
+| cowbell level | 0 % to 100 % | How loud the cowbell is. |
+| percussion pitch | -12 semitones to +12 semitones | How far the piece on E is from the pitch it was recorded at. The piece is a clave, maracas, a tambourine or a hat closed with the foot: it goes by the kit. |
+| percussion decay | 10 ms to 4.00 s | How long the piece on E rings. At the top, it rings as it was recorded. |
+| percussion level | 0 % to 100 % | How loud the piece on E is. |
+| cymbal pitch | -12 semitones to +12 semitones | How far the cymbal is from the pitch it was recorded at. |
+| cymbal decay | 10 ms to 4.00 s | How long the cymbal rings. At the top, it rings as it was recorded. |
+| cymbal level | 0 % to 100 % | How loud the cymbal is. |
+| kit | analog 1980, analog 1981, rhythm box 1978, modern analog, acoustic | Which drums play. "analog 1980", "analog 1981" and "modern analog" are drum machines that work their sounds out. "rhythm box 1978" is an early drum machine with bongos and a conga. "acoustic" is a kit of real drums: a note played softly plays a drum that was hit softly. |
+| volume | -inf dB to +6.0 dB | How loud the whole kit is. |
+
 #### Metal drums
 
 Twelve pieces of metal that are hit, worked out and not recorded. In any octave, C plays the barrel, C sharp the bar, D the lid, D sharp the chain and E the can. F, G and A play the low, the middle and the high pipe. F sharp plays the tick, G sharp the anvil, A sharp the plate and B the sheet. Each piece stands where the drum of the drum synth stands that does the same work: the barrel is the kick, the lid the snare, the pipes the toms, and the tick and the plate the two hats. A hit on the tick stops the plate. A key that is hit harder is louder and brighter.
@@ -578,18 +631,6 @@ Inputs: none. Outputs: out.
 | drive | 0 % to 100 % | How hard the kick is pushed into a soft ceiling. This makes its wave square and its tail as loud as its start, with a buzz on top. |
 | cutoff | 100 Hz to 20.00 kHz | Where the filter after the drive is. It takes the buzz above this away. |
 | volume | -inf dB to +6.0 dB | How loud the kick is. |
-
-#### Sine
-
-A plain sine wave, one note at a time: a new note takes over from the one before it. The simplest sound there is: for testing, and for sub bass.
-
-Inputs: none. Outputs: out.
-
-| Setting | Values | What it does |
-|---|---|---|
-| level | 0 % to 100 % | How loud each note is. |
-| attack | 0.1 ms to 1.00 s | How long a note takes to reach its level. |
-| release | 1.0 ms to 5.00 s | How long a note takes to die away after its key is let go. |
 
 ### Sample-Based
 

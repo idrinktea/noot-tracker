@@ -270,7 +270,7 @@ impl Module for Drums {
         ],
     );
 
-    const LISTING: noot_module_api::Listing = noot_module_api::Listing::new(noot_module_api::group::SYNTH);
+    const LISTING: noot_module_api::Listing = noot_module_api::Listing::new(noot_module_api::group::DRUMS);
     const PRESETS: &'static [Preset] = &[
         // A new module is this one.
         Preset::new("Plain kit", &[]),

@@ -315,7 +315,7 @@ fn add_list(ui: &Ui, app: &mut App, theme: &Theme, at: Pos2, bottom: f32, new_mo
     // the effects with what sound leaves by, and what moves settings. No column is so long
     // that its page has to scroll in a window of 1280 by 720.
     const PAGES: [&[&[u32]]; 3] = [
-        &[&[group::SYNTH], &[group::SAMPLE_BASED], &[group::SOURCE], &[group::VOICE]],
+        &[&[group::SYNTH], &[group::DRUMS], &[group::SAMPLE_BASED], &[group::SOURCE, group::VOICE]],
         &[
             &[group::DYNAMICS, group::EQ_AND_FILTER, group::DELAY_AND_REVERB],
             &[group::DRIVE, group::MODULATION],

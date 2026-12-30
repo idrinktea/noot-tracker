@@ -1,0 +1,8 @@
+kick 11401
+snare 9704
+clap 26282
+low-tom 14155
+closed-hat 5286
+high-tom 13400
+open-hat 75933
+cymbal 110250

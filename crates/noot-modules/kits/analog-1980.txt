@@ -1,0 +1,16 @@
+kick 52672
+rimshot 1739
+snare 8610
+clap 71452
+clave 1632
+low-tom 27856
+closed-hat 5598
+mid-tom 29511
+cowbell 61433
+high-tom 23674
+open-hat 29457
+cymbal 110250
+maracas 2604
+low-conga 23524
+mid-conga 13761
+high-conga 12255

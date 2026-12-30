@@ -230,7 +230,7 @@ impl Module for FmDrum {
             Str::new("How loud the drum is."),
         ],
     );
-    const LISTING: Listing = Listing::new(group::SYNTH);
+    const LISTING: Listing = Listing::new(group::DRUMS);
     const PARTS: &'static [Part] = &[
         Part::group("pitch", &[PITCH as u32, BEND as u32, BEND_TIME as u32]),
         Part::group("fm", &[FM as u32, FM_RATIO as u32, FM_DECAY as u32, FM_FEEDBACK as u32]),

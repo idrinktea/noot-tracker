@@ -310,6 +310,7 @@ Built-in modules, user-made native modules (section 14) and plugins (VST3, CLAP,
 - **Sound card input** - live audio in (microphone, guitar, etc.).
 - **Simple synth** - a basic built-in synth (a few oscillators, filter, envelopes) so people can make sound with no plugins at all.
 - **Drum synth** - a small synth made for kicks, snares and hats, with a clap, toms, a rimshot and a cowbell beside them.
+- **Drum machine** - recorded drums in five kits that are inside the program, on the notes of the drum synth (asked for on 2026-12-30: item 4 of the block of that day).
 - **Plucked string** - a string that is plucked. The sound is worked out from a model of the string as it plays, not from a recording. For guitars, harps, basses and the sounds in between.
 - **Piano** (see "Piano and bowed strings details") - a piano, worked out from a model of its strings and hammers, that sounds as real as it can.
 - **Bowed strings** (see "Piano and bowed strings details") - a violin, a viola, a cello or a double bass, worked out from a model of a string under a bow, that sounds as real as it can.
@@ -1517,7 +1518,7 @@ A side panel that can be shown or hidden on any workspace.
 - Drag anything from the browser onto the module editor, a sample slot, a launcher slot or the timeline.
 - **The source code of noot is not looked through (asked for on 2026-12-24).** "I notice that under Browser, noot scans for suitable files to load, but it has scanned it's own source directory, and has filled up with "corpus" files - can you add a simple check to not scan if Noot finds its own source code." The browser does not look into a folder that holds the source code of noot: a folder with the file `crates/noot-app/Cargo.toml` in it. This is so for the folder of samples, the folder of projects, and every folder inside them.
 - Modules are listed in groups by what they do, not in one long list:
-  - The inputs, in three groups: **Synths**, for sounds that are worked out. **Sample-Based**, for modules that load samples (the SoundFont player is one of them). **Other Input**, for the rest.
+  - The inputs, in four groups: **Synths**, for sounds that are worked out. **Drums**, for the drum machine and the drum synths (asked for on 2026-12-30). **Sample-Based**, for modules that load samples (the SoundFont player is one of them). **Other Input**, for the rest.
   - **Voice Manipulation**: AutoNoot, VocalNoot and UtaNoot
   - **Effects**, in smaller groups: dynamics (compressor, limiter, gate), EQ and filter, delay and reverb, drive (distortion, fuzz, overdrive, bit crusher), modulation effects (chorus, flanger, phaser, ring modulator, vocoder, pitch shifter), note effects, and utility (mixer, splitter, stereo width)
   - **Modulators**
@@ -2013,6 +2014,18 @@ One question was asked at the start, how to record the work in git. The answer: 
    - Decided: with nothing linked to the carrier input, the wave inside is the carrier. No switch is needed for it.
    - Left out: a level for each band, a patch field between the bands, a carrier that follows the pitch of the voice, and a mode by FFT. The design says why.
    - Limits: the wave inside plays one note and takes no notes from a pattern. The module was measured in tests and was not listened to.
+4. **A drum machine of recorded drums, and the group "Drums"** (section 7, "Drum machine"). Where each sound is from: `crates/noot-modules/kits/README.md`.
+   - The research found four sets of classic drum machines and one of real drums that are in the public domain (CC0): more than the two that were asked for. So the module was built, with five kits.
+   - Decided, the kits and their names: "analog 1980" (16 sounds, recorded from a Roland TR-08), "analog 1981" (8, from a Behringer RD-6), "rhythm box 1978" (10, from a Roland CR-78), "modern analog" (21, from an Arturia DrumBrute) and "acoustic" (19, real drums, from the samples of Sonic Pi). The names in the program name no maker and no machine. The credits name them.
+   - Left out, because their sounds are copies of the memory of a machine or their source is not clear: the drum machines of 1983 and after that play samples (the TR-909 and TR-707 kind, the LinnDrum, the DMX), and the Simmons drums.
+   - The sounds are inside the program, as asked, packed with Ogg Vorbis: 660 KB for all five kits. Decided against the four-bit packing of the first piano: it adds a hiss that is louder than a hat in the low part of the sound.
+   - The notes are those of the drum synth, as asked: C kick, C sharp rimshot, D snare, D sharp clap, F, G and A the toms, F sharp the closed hat, G sharp the cowbell, A sharp the open hat. Decided: E is one more piece of percussion and B is the cymbal. The drum synth has no drum of its own there, so a pattern for one plays on the other. The drum synth was not changed.
+   - Decided: the notes below C-5 play the first set of a kit, and the notes from C-5 up its second set: the congas, the maracas, a second kick and so on. A note of the second set that the kit has no sound for plays the first set.
+   - Decided: a note that the kit has no drum for is silent. Two things are borrowed: a kit with two toms plays its low tom four semitones higher as the middle tom, and in "analog 1981" E plays the clap, as E does in the drum synth.
+   - Decided: each group of drums has "pitch", "decay" and "level", as the metal drums have. At the top of its range the decay changes nothing.
+   - Decided: in the kit of real drums a note at less than half its force plays the recording of a soft hit.
+   - A new group "Drums" in the list for adding a module, as asked, in a column of its own. It has the drum machine, the drum synth, the metal drums, the FM drum, the electronic drum and the kick. "Other Input" and "Voice Manipulation" share the last column.
+   - Limits: the sounds of four kits are from the previews of Freesound, which are packed, because the files as they were uploaded need an account. The module was measured in tests and was not listened to.
 
 **Asked for on 2026-12-30, later that day: seven more tasks, for after the mockups of the sample editor**
 

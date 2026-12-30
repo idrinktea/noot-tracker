@@ -34,7 +34,9 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Module editor | The editor where modules are added and linked (the Modules tab). |
 | Floor | The area of the module editor that holds the modules. |
 | Box | A module as it is drawn on the floor. Its foot shows its level and how much of the processor it takes. |
-| Input module | A module that makes sound: a synth, a sample-based module, a voice, the sound card input. The code calls it a source. |
+| Input module | A module that makes sound: a synth, a drum module, a sample-based module, a voice, the sound card input. The code calls it a source. |
+| Drum machine | The input module that plays recorded drums. It has five kits inside it. The drum synth, the metal drums and the three drums of one voice work their sounds out. |
+| Kit | The drums that one drum module plays together. In the drum machine it is also the name of the switch that chooses which recorded drums play. |
 | Effect | A module that changes the sound that goes through it: a delay, a filter, a compressor. |
 | Note effect | A module that takes notes and sends on notes of its own: the arpeggiator, the chord generator, the bouncing ball. |
 | Utility | A module that leads sound and does not change its character: stereo width, mixer, splitter, routing matrix. |

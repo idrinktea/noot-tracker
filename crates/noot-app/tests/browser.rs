@@ -229,6 +229,7 @@ fn modules_are_listed_in_groups_by_what_they_do_and_are_found_by_the_name_of_the
         in_order,
         [
             "Synths",
+            "Drums",
             "Sample-Based",
             "Other Input",
             "Voice Manipulation",
@@ -248,8 +249,8 @@ fn modules_are_listed_in_groups_by_what_they_do_and_are_found_by_the_name_of_the
     // Inside a group, by name.
     assert_eq!(listed(&studio)[..4], ["Acid synth", "Bowed strings", "Brass", "Chip synth"]);
 
-    // The inputs are in three groups: what works its sound out, what plays samples that it
-    // loads, and the rest.
+    // The inputs are in four groups: what works its sound out, the drums, what plays
+    // samples that it loads, and the rest.
     studio.run(Action::SearchBrowser("synths".into()));
     assert_eq!(
         listed(&studio),
@@ -259,13 +260,8 @@ fn modules_are_listed_in_groups_by_what_they_do_and_are_found_by_the_name_of_the
             "Brass",
             "Chip synth",
             "Drone",
-            "Drum synth",
             "EDM Bass",
-            "Electronic drum",
-            "FM drum",
             "FM synth",
-            "Kick",
-            "Metal drums",
             "Noise source",
             "Organ",
             "Piano",
@@ -278,6 +274,9 @@ fn modules_are_listed_in_groups_by_what_they_do_and_are_found_by_the_name_of_the
             "Woodwind"
         ]
     );
+    // The drums are together, whether they work their sound out or play recordings.
+    studio.run(Action::SearchBrowser("drums".into()));
+    assert_eq!(listed(&studio), ["Drum machine", "Drum synth", "Electronic drum", "FM drum", "Kick", "Metal drums"]);
     studio.run(Action::SearchBrowser("sample-based".into()));
     assert_eq!(
         listed(&studio),

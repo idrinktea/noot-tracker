@@ -773,7 +773,7 @@ impl Module for MetalDrums {
             Str::new("How loud the whole kit is."),
         ],
     );
-    const LISTING: Listing = Listing::new(group::SYNTH);
+    const LISTING: Listing = Listing::new(group::DRUMS);
     const PARTS: &'static [Group] = &[
         Group::group("barrel", &[BARREL_PITCH as u32, BARREL_RING as u32, BARREL_LEVEL as u32]),
         Group::group("bar", &[BAR_PITCH as u32, BAR_RING as u32, BAR_LEVEL as u32]),

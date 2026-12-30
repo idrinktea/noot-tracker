@@ -1785,6 +1785,7 @@ dependencies = [
  "noot-dsp",
  "noot-module-api",
  "noot-sung",
+ "vorbis_rs",
 ]
 
 [[package]]

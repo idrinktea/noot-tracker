@@ -220,7 +220,7 @@ impl Module for ElectronicDrum {
             Str::new("How loud the drum is."),
         ],
     );
-    const LISTING: Listing = Listing::new(group::SYNTH);
+    const LISTING: Listing = Listing::new(group::DRUMS);
     const PARTS: &'static [Part] = &[
         Part::group("pitch", &[PITCH as u32, BEND as u32, BEND_TIME as u32]),
         Part::group("tone", &[TONE_LEVEL as u32, TONE_DECAY as u32]),

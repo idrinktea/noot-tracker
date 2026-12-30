@@ -18,6 +18,7 @@ pub mod curve;
 pub mod delay;
 pub mod distortion;
 pub mod drone;
+pub mod drum_machine;
 pub mod drums;
 pub mod edm_bass;
 pub mod effects_loop;
@@ -95,6 +96,7 @@ pub use curve::Curve;
 pub use delay::Delay;
 pub use distortion::Distortion;
 pub use drone::Drone;
+pub use drum_machine::DrumMachine;
 pub use drums::Drums;
 pub use edm_bass::EdmBass;
 pub use effects_loop::EffectsLoop;
@@ -161,6 +163,7 @@ pub static MODULES: &[&ModuleTable] = &[
     table::<SoundIn>(),
     table::<Synth>(),
     table::<Drums>(),
+    table::<DrumMachine>(),
     table::<Sampler>(),
     table::<Slicer>(),
     table::<Clip>(),

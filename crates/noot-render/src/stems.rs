@@ -49,7 +49,7 @@ fn as_heard(doc: &Document) -> Document {
 /// The modules that make a sound of their own: the sources, and whatever else has no input.
 fn makers(doc: &Document, kinds: &[&'static ModuleTable]) -> HashSet<Id> {
     let makes = |table: &ModuleTable| {
-        matches!(table.listing.group, group::SYNTH | group::SAMPLE_BASED | group::SOURCE)
+        matches!(table.listing.group, group::SYNTH | group::DRUMS | group::SAMPLE_BASED | group::SOURCE)
             || table.descriptor.inputs.as_slice().is_empty()
     };
     let makers = doc.modules.iter().filter(|module| table(kinds, &module.kind).is_some_and(makes));

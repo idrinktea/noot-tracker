@@ -129,8 +129,9 @@ const SLICER_FIRST_NOTE: usize = 0;
 const SLICER_SLOT: usize = 6;
 
 /// The groups that modules are listed in, in the order they are listed, with the heading of each.
-pub const MODULE_GROUPS: [(u32, &str); 14] = [
+pub const MODULE_GROUPS: [(u32, &str); 15] = [
     (group::SYNTH, "Synths"),
+    (group::DRUMS, "Drums"),
     (group::SAMPLE_BASED, "Sample-Based"),
     (group::SOURCE, "Other Input"),
     (group::VOICE, "Voice Manipulation"),
@@ -2219,7 +2220,7 @@ impl App {
             table.listing.group == group::NOTE_MODULATOR
                 || matches!(
                     MODULE_GROUPS[group_of(table)].0,
-                    group::SYNTH | group::SAMPLE_BASED | group::SOURCE | group::VOICE | group::NOTES
+                    group::SYNTH | group::DRUMS | group::SAMPLE_BASED | group::SOURCE | group::VOICE | group::NOTES
                 )
         })
     }
@@ -3732,7 +3733,7 @@ pub(crate) fn small_view(d: &Descriptor) -> Vec<usize> {
 }
 
 /// The parameters that get a knob on the box of a new module, by name.
-pub const SMALL_VIEWS: [(&str, &[&str]); 38] = [
+pub const SMALL_VIEWS: [(&str, &[&str]); 39] = [
     // These two draw their slots and their squares on their boxes.
     ("noot.looper", &[]),
     ("noot.matrix", &[]),
@@ -3752,6 +3753,7 @@ pub const SMALL_VIEWS: [(&str, &[&str]); 38] = [
     ("noot.chip", &["width", "arpeggio", "volume"]),
     ("noot.noise", &["cutoff", "resonance", "volume"]),
     ("noot.drums", &["kick level", "snare level", "hat level"]),
+    ("noot.drum_machine", &["kick level", "snare level", "hat level", "volume"]),
     ("noot.fm_drum", &["pitch", "decay", "fm", "volume"]),
     ("noot.electronic_drum", &["pitch", "bend", "noise level", "volume"]),
     ("noot.kick", &["bend", "decay", "drive", "volume"]),

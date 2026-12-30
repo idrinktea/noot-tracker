@@ -12,6 +12,7 @@ use noot_modules::{Chord, Curve, Envelope, Maths, MidiCc, NoteValue, Steps};
 use noot_modules::{Chorus, Crusher, Flanger, Gate, Phaser, Width, chorus, crusher, flanger, gate, phaser, width};
 use noot_modules::{Compressor, Delay, Distortion, Drums, Eq, Filter, Lfo, Limiter, Out, Reverb, Sampler, Synth};
 use noot_modules::{Drone, drone};
+use noot_modules::{DrumMachine, drum_machine};
 use noot_modules::{EdmBass, edm_bass};
 use noot_modules::{ElectronicDrum, FmDrum, Kick, electronic_drum, fm_drum, kick};
 use noot_modules::{Follower, LevelGate, follower, level_gate};
@@ -7956,9 +7957,9 @@ fn every_module_plays_at_every_sample_rate_with_its_settings_at_either_end() {
 
 /// Every source that plays a note as it is added: it needs no sample and no words.
 fn sources_that_play_as_they_are() -> Vec<&'static ModuleTable> {
-    use noot_module_api::group::{SAMPLE_BASED, SOURCE, SYNTH, VOICE};
+    use noot_module_api::group::{DRUMS, SAMPLE_BASED, SOURCE, SYNTH, VOICE};
     let by_itself = |table: &&&'static ModuleTable| {
-        [SYNTH, SOURCE, SAMPLE_BASED, VOICE].contains(&table.listing.group)
+        [SYNTH, DRUMS, SOURCE, SAMPLE_BASED, VOICE].contains(&table.listing.group)
             && peak(&Play::new(table).at(0, on(57)).run(table, 24_000).0) > 0.001
     };
     noot_modules::MODULES.iter().filter(by_itself).copied().collect()
@@ -11168,4 +11169,358 @@ fn every_preset_of_the_fm_drum_plays_a_drum_that_does_not_clip() {
     assert!(peak(&hit("Hat")[4800..]) < 0.01 && peak(&hit("Cowbell")[4800..]) > 0.03);
     let turns = |name: &str| cycles(&hit(name)[4800..9600]);
     assert!(names.iter().all(|name| ["Kick", "Hat"].contains(name) || turns(name) > turns("Kick")));
+}
+
+// ---- Drum machine: five kits of recorded drums
+
+/// The drum machine at full volume, with its first kit: "analog 1980".
+fn machine() -> Play<'static> {
+    Play::new(table::<DrumMachine>()).set(drum_machine::VOLUME, 0.0)
+}
+
+/// The drum machine at full volume with one of its kits.
+fn machine_with(kit: f32) -> Play<'static> {
+    machine().set(drum_machine::KIT, kit)
+}
+
+/// Two seconds of the left side of what the drum machine plays.
+fn drummed(play: Play) -> Vec<f32> {
+    play.run(table::<DrumMachine>(), 96_000).0
+}
+
+/// The notes of the drum synth that the tests above do not name, and the two more notes of
+/// the drum machine.
+const PERCUSSION: i32 = 40;
+const CYMBAL: i32 = 47;
+/// From C-5 up, a note plays the second set of a kit. This is how far that is above the
+/// notes of the first set that the tests use.
+const TO_THE_SECOND_SET: i32 = 36;
+const ALL_KITS: [f32; 5] = [
+    drum_machine::ANALOG_1980,
+    drum_machine::ANALOG_1981,
+    drum_machine::RHYTHM_BOX_1978,
+    drum_machine::MODERN_ANALOG,
+    drum_machine::ACOUSTIC,
+];
+const TWELVE_NOTES: [i32; 12] =
+    [KICK, RIMSHOT, SNARE, CLAP, PERCUSSION, LOW_TOM, CLOSED_HAT, MID_TOM, COWBELL, HIGH_TOM, OPEN_HAT, CYMBAL];
+
+#[test]
+fn the_drum_machine_is_silent_until_a_hit_and_each_of_its_twelve_notes_plays_a_drum_of_its_own() {
+    assert_eq!(peak(&drummed(machine())), 0.0);
+    let sounds = TWELVE_NOTES.map(|note| drummed(machine().at(0, on(note))));
+    for (at, sound) in sounds.iter().enumerate() {
+        assert!(peak(sound) > 0.3, "the drum at note {} is heard: {}", TWELVE_NOTES[at], peak(sound));
+        assert!(sounds[..at].iter().all(|other| other != sound), "the drum at note {} is one of its own", at);
+        assert_eq!(&drummed(machine().at(0, on(TWELVE_NOTES[at] + 12))), sound, "it is the same an octave up");
+    }
+}
+
+#[test]
+fn the_drums_of_the_drum_synth_are_on_the_same_notes_of_the_drum_machine() {
+    // A kick is low, a hat is hiss, and a snare is between them: as in the test of the drum synth.
+    let turns = |note: i32| cycles(&drummed(machine().at(0, on(note)))[..2400]);
+    let [kick, snare, hat] = [KICK, SNARE, CLOSED_HAT].map(turns);
+    assert!(kick < 12 && hat > 300 && kick < snare && snare < hat, "{kick}, {snare}, {hat}");
+    // The toms go up from F to G to A.
+    let [low, mid, high] = [LOW_TOM, MID_TOM, HIGH_TOM].map(|note| cycles(&drummed(machine().at(0, on(note)))[..9600]));
+    assert!(low < mid && mid < high, "{low}, {mid}, {high}");
+    // The open hat on A sharp rings for longer than the closed hat on F sharp.
+    let rings = |note: i32| peak(&drummed(machine().at(0, on(note)))[9600..14_400]);
+    assert!(rings(OPEN_HAT) > 10.0 * rings(CLOSED_HAT));
+}
+
+#[test]
+fn a_drum_plays_at_the_pitch_and_the_length_that_it_was_recorded_at() {
+    // The files have 44100 frames a second and the tests play at 48000.
+    let cowbell = drummed(machine().at(0, on(COWBELL)));
+    let turns = cycles(&cowbell[4800..14_400]);
+    assert!((161..=165).contains(&turns), "815 Hz for 200 ms is 163 turns: {turns}");
+    let kick = drummed(machine().at(0, on(KICK)));
+    assert!(peak(&kick[52_800..55_200]) > 0.001, "the kick is 1.19 s long: it still rings after 1.1 s");
+    assert_eq!(peak(&kick[60_000..]), 0.0, "and it is over after 1.25 s");
+}
+
+#[test]
+fn the_notes_from_c_5_up_play_the_second_set_of_a_kit_where_it_has_one() {
+    let first = |note: i32| drummed(machine().at(0, on(note)));
+    let second = |note: i32| drummed(machine().at(0, on(note + TO_THE_SECOND_SET)));
+    // The kit "analog 1980" has maracas for its clave and three congas for its three toms.
+    for note in [PERCUSSION, LOW_TOM, MID_TOM, HIGH_TOM] {
+        assert!(peak(&second(note)) > 0.3);
+        assert_ne!(second(note), first(note), "note {note} has a drum of its own in the second set");
+    }
+    let turns = |sound: &[f32]| cycles(&sound[..9600]);
+    assert!(turns(&second(LOW_TOM)) > turns(&first(HIGH_TOM)), "the low conga is higher than the high tom");
+    // It has one kick and one snare: these notes play the same in both sets.
+    for note in [KICK, SNARE, CLAP, CLOSED_HAT, CYMBAL] {
+        assert_eq!(second(note), first(note), "note {note}");
+    }
+    assert_eq!(second(PERCUSSION + 12), second(PERCUSSION), "the second set goes on in the octaves above");
+}
+
+#[test]
+fn every_kit_has_drums_of_its_own_and_its_kick_leaves_room_for_three_more() {
+    let kicks = ALL_KITS.map(|kit| Play::new(table::<DrumMachine>()).set(drum_machine::KIT, kit).at(0, on(KICK)));
+    let kicks = kicks.map(drummed);
+    for (at, kick) in kicks.iter().enumerate() {
+        // The style guide: one note of a new source has a peak between 0.2 and 0.5.
+        assert!(peak(kick) > 0.2 && peak(kick) < 0.5, "the kick of kit {at}: {}", peak(kick));
+        assert!(kicks[..at].iter().all(|other| other != kick), "the kick of kit {at} is one of its own");
+    }
+}
+
+#[test]
+fn every_drum_of_every_kit_is_heard_and_starts_at_once() {
+    let has_none: [&[i32]; 5] = [&[], &[RIMSHOT, COWBELL], &[CLAP, COWBELL], &[COWBELL], &[RIMSHOT, CLAP]];
+    for (kit, none) in ALL_KITS.into_iter().zip(has_none) {
+        for set in [0, TO_THE_SECOND_SET] {
+            for note in TWELVE_NOTES {
+                let sound = drummed(machine_with(kit).at(0, on(note + set)));
+                // The second set of "modern analog" has a tambourine where the cowbell would be.
+                let silent = none.contains(&note) && !(kit == drum_machine::MODERN_ANALOG && set > 0);
+                if silent {
+                    assert_eq!(peak(&sound), 0.0, "kit {kit} has no drum for note {note}");
+                    continue;
+                }
+                assert!(peak(&sound) > 0.3 && peak(&sound) < 1.0, "kit {kit}, note {}: {}", note + set, peak(&sound));
+                // A cymbal that was recorded backwards grows slowly: it is the one drum with no hit.
+                let backwards = kit == drum_machine::MODERN_ANALOG && note + set == CYMBAL + TO_THE_SECOND_SET;
+                if !backwards {
+                    assert!(peak(&sound[..480]) > 0.03, "kit {kit}, note {}: heard in its first 10 ms", note + set);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_kit_with_two_toms_plays_its_low_tom_higher_for_the_middle_tom() {
+    for kit in [drum_machine::ANALOG_1981, drum_machine::MODERN_ANALOG] {
+        let tom =
+            |pitch: f32, note: i32| drummed(machine_with(kit).set(drum_machine::TOM_PITCH, pitch).at(0, on(note)));
+        let (low, mid, high) = (tom(0.0, LOW_TOM), tom(0.0, MID_TOM), tom(0.0, HIGH_TOM));
+        assert!(mid != low && mid != high, "kit {kit}: the middle tom is a sound of its own");
+        assert_eq!(mid, tom(4.0, LOW_TOM), "kit {kit}: it is the low tom, four semitones up");
+    }
+}
+
+#[test]
+fn in_a_kit_with_nothing_for_e_the_note_plays_the_clap_as_it_does_in_the_drum_synth() {
+    let kit = || machine_with(drum_machine::ANALOG_1981);
+    let clap = drummed(kit().at(0, on(CLAP)));
+    assert!(peak(&clap) > 0.3);
+    // The level of the clap is 0.7 and that of the piece on E is 0.6.
+    let on_e = drummed(kit().set(drum_machine::PERCUSSION_LEVEL, 0.7).at(0, on(PERCUSSION)));
+    assert_eq!(on_e, clap);
+}
+
+#[test]
+fn the_pitch_of_a_piece_plays_its_recording_faster_or_slower() {
+    let kick = |pitch: f32| drummed(machine().set(drum_machine::KICK_PITCH, pitch).at(0, on(KICK)));
+    let turns = |sound: &[f32]| cycles(&sound[4800..24_000]) as f32;
+    let (down, as_recorded, up) = (kick(-12.0), kick(0.0), kick(12.0));
+    assert!((turns(&as_recorded) - 19.0).abs() <= 1.0, "47 Hz for 400 ms: {}", turns(&as_recorded));
+    assert!((turns(&up) / turns(&as_recorded) - 2.0).abs() < 0.15, "an octave up: {}", turns(&up));
+    assert!((turns(&down) / turns(&as_recorded) - 0.5).abs() < 0.1, "an octave down: {}", turns(&down));
+    assert_eq!(peak(&up[31_200..]), 0.0, "an octave up it is over in half the time: 0.6 s");
+    assert!(peak(&down[72_000..]) > 0.001, "an octave down it rings for twice as long");
+    // The pitch of one piece leaves the others where they were.
+    let snare = |play: Play| drummed(play.at(0, on(SNARE)));
+    assert_eq!(snare(machine().set(drum_machine::KICK_PITCH, 12.0)), snare(machine()));
+}
+
+#[test]
+fn each_group_of_the_drum_machine_has_a_pitch_for_its_pieces() {
+    use drum_machine::*;
+    let groups = [
+        (KICK_PITCH, vec![36]),
+        (RIM_PITCH, vec![37]),
+        (SNARE_PITCH, vec![38]),
+        (CLAP_PITCH, vec![39]),
+        (PERCUSSION_PITCH, vec![40, 40 + 36]),
+        (TOM_PITCH, vec![41, 43, 45, 41 + 36, 43 + 36, 45 + 36]),
+        (HAT_PITCH, vec![42, 46]),
+        (COWBELL_PITCH, vec![44]),
+        (CYMBAL_PITCH, vec![47]),
+    ];
+    for (pitch, notes) in &groups {
+        for note in 36..48 {
+            let lower = drummed(machine().set(*pitch, -7.0).at(0, on(note)));
+            let moved = lower != drummed(machine().at(0, on(note)));
+            assert_eq!(moved, notes.contains(&note), "setting {pitch} and note {note}");
+        }
+        // The congas of the second set go with the toms, and the maracas with the clave.
+        for note in notes.iter().filter(|note| **note >= 72) {
+            assert_ne!(drummed(machine().set(*pitch, -7.0).at(0, on(*note))), drummed(machine().at(0, on(*note))));
+        }
+    }
+}
+
+#[test]
+fn the_decay_of_a_piece_is_how_long_it_rings_and_at_the_top_it_rings_as_it_was_recorded() {
+    let kick = |decay: f32| drummed(machine().set(drum_machine::KICK_DECAY, decay).at(0, on(KICK)));
+    let (short, long, as_recorded) = (kick(100.0), kick(1000.0), kick(4000.0));
+    assert!((peak(&short[..480]) / peak(&as_recorded[..480]) - 1.0).abs() < 0.2, "the hit is as it was");
+    assert!(peak(&short[4800..]) < 0.002, "60 dB down after 100 ms: {}", peak(&short[4800..]));
+    assert!(peak(&long[4800..9600]) > 0.1, "with a decay of a second it still rings after 100 ms");
+    assert!(peak(&long[24_000..]) < 0.5 * peak(&as_recorded[24_000..]), "and it is over sooner than the recording");
+    // At the top of its range the decay changes nothing: the recording is all there is.
+    let as_new = Play::new(table::<DrumMachine>()).params[drum_machine::KICK_DECAY];
+    assert_eq!(as_new, 4000.0, "a new drum machine rings as it was recorded");
+    assert!(peak(&as_recorded[24_000..28_800]) > 0.01, "the kick of 1980 still rings after half a second");
+}
+
+#[test]
+fn each_group_of_the_drum_machine_has_a_decay_and_the_open_hat_has_one_of_its_own() {
+    use drum_machine::*;
+    let groups = [
+        (KICK_DECAY, vec![36]),
+        (RIM_DECAY, vec![37]),
+        (SNARE_DECAY, vec![38]),
+        (CLAP_DECAY, vec![39]),
+        (PERCUSSION_DECAY, vec![40]),
+        (TOM_DECAY, vec![41, 43, 45]),
+        (HAT_DECAY, vec![42]),
+        (OPEN_HAT_DECAY, vec![46]),
+        (COWBELL_DECAY, vec![44]),
+        (CYMBAL_DECAY, vec![47]),
+    ];
+    for (decay, notes) in &groups {
+        for note in 36..48 {
+            let short = drummed(machine().set(*decay, 10.0).at(0, on(note)));
+            let as_recorded = drummed(machine().at(0, on(note)));
+            assert_eq!(short != as_recorded, notes.contains(&note), "setting {decay} and note {note}");
+            if notes.contains(&note) {
+                assert!(peak(&short[960..]) < 0.01 * peak(&as_recorded), "gone after 20 ms: note {note}");
+            }
+        }
+    }
+}
+
+#[test]
+fn each_group_of_the_drum_machine_has_a_level_and_a_harder_hit_is_louder() {
+    use drum_machine::*;
+    let groups = [
+        (KICK_LEVEL, vec![36]),
+        (RIM_LEVEL, vec![37]),
+        (SNARE_LEVEL, vec![38]),
+        (CLAP_LEVEL, vec![39]),
+        (PERCUSSION_LEVEL, vec![40]),
+        (TOM_LEVEL, vec![41, 43, 45]),
+        (HAT_LEVEL, vec![42, 46]),
+        (COWBELL_LEVEL, vec![44]),
+        (CYMBAL_LEVEL, vec![47]),
+    ];
+    for (level, notes) in &groups {
+        for note in 36..48 {
+            let silent = peak(&drummed(machine().set(*level, 0.0).at(0, on(note)))) == 0.0;
+            assert_eq!(silent, notes.contains(&note), "setting {level} and note {note}");
+        }
+    }
+    let hard = drummed(machine().at(0, on(KICK)));
+    let half = drummed(machine().set(KICK_LEVEL, 0.45).at(0, on(KICK)));
+    assert!((peak(&hard) / peak(&half) - 2.0).abs() < 0.01, "the level of the kick starts at 0.9");
+    let soft = drummed(machine().at(0, event(NOTE_ON, 1, KICK, 0.25)));
+    assert!((peak(&hard) / peak(&soft) - 4.0).abs() < 0.01);
+}
+
+#[test]
+fn the_volume_of_the_drum_machine_is_how_loud_the_whole_kit_is() {
+    let kit = |volume: f32| Play::new(table::<DrumMachine>()).set(drum_machine::VOLUME, volume);
+    let loud = |volume: f32, note: i32| peak(&drummed(kit(volume).at(0, on(note))));
+    for note in [KICK, CYMBAL] {
+        assert!((loud(0.0, note) / loud(-6.0, note) - 2.0).abs() < 0.02, "6 dB is twice as loud");
+    }
+    assert!((loud(-6.0, KICK) - peak(&drummed(Play::new(table::<DrumMachine>()).at(0, on(KICK))))).abs() < 1e-6);
+}
+
+#[test]
+fn a_hit_on_a_hat_stops_a_hat_that_rings_and_a_hit_on_another_drum_does_not() {
+    let open = drummed(machine().at(0, on(OPEN_HAT)));
+    assert!(peak(&open[9600..14_400]) > 0.02, "the open hat rings: {}", peak(&open[9600..14_400]));
+    let stopped = drummed(machine().set(drum_machine::HAT_LEVEL, 1.0).at(0, on(OPEN_HAT)).at(4800, on(CLOSED_HAT)));
+    assert!(peak(&stopped[14_400..]) < 0.001, "the closed hat stopped it: {}", peak(&stopped[14_400..]));
+    let with_a_snare = drummed(machine().at(0, on(OPEN_HAT)).at(4800, on(SNARE)));
+    let snare = drummed(machine().at(4800, on(SNARE)));
+    let rest: Vec<f32> = with_a_snare.iter().zip(&snare).map(|(both, snare)| both - snare).collect();
+    assert!(rest.iter().zip(&open).all(|(rest, open)| (rest - open).abs() < 1e-6), "the snare left the hat alone");
+    // In the kit of real drums, E is the hat closed with the foot: it stops the open hat too.
+    let acoustic = || machine_with(drum_machine::ACOUSTIC).at(0, on(OPEN_HAT));
+    let ringing = drummed(acoustic());
+    let closed = drummed(acoustic().at(4800, on(PERCUSSION)));
+    assert!(peak(&ringing[38_400..43_200]) > 0.005);
+    assert!(peak(&closed[38_400..43_200]) < 0.1 * peak(&ringing[38_400..43_200]));
+}
+
+#[test]
+fn a_drum_that_is_hit_again_starts_again_and_does_not_pile_up() {
+    let once = drummed(machine().at(0, on(CYMBAL)));
+    let twice = drummed(machine().at(0, on(CYMBAL)).at(24_000, on(CYMBAL)));
+    assert_eq!(twice[..24_000], once[..24_000]);
+    // Ten milliseconds after the second hit, only the second hit is left.
+    assert_eq!(twice[24_480..96_000], once[480..72_000]);
+    assert!(biggest_step(&twice[23_900..24_480]) < 2.0 * biggest_step(&once), "the first one fades: no click");
+}
+
+#[test]
+fn the_first_hit_of_the_drum_machine_is_as_hard_as_the_rest() {
+    let sound = machine().at(0, on(SNARE)).at(48_000, on(SNARE)).run(table::<DrumMachine>(), 52_800).0;
+    assert_eq!(sound[..4800], sound[48_000..], "every hit of a drum is the same sound");
+    assert!(peak(&sound[..96]) > 0.1, "from its first two milliseconds");
+}
+
+#[test]
+fn a_soft_hit_on_the_kit_of_real_drums_plays_a_drum_that_was_hit_softly() {
+    let hit = |kit: f32, force: f32| drummed(machine_with(kit).at(0, event(NOTE_ON, 1, SNARE, force)));
+    // Brought to one loudness, a soft and a hard hit of a drum machine of 1980 are one sound.
+    let scaled = |sound: &[f32]| sound.iter().map(|x| x / peak(sound)).collect::<Vec<f32>>();
+    let apart = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+    let (soft, hard) = (hit(drum_machine::ANALOG_1980, 0.4), hit(drum_machine::ANALOG_1980, 1.0));
+    assert!(apart(&scaled(&soft), &scaled(&hard)) < 0.001);
+    // Those of the real snare are two recordings.
+    let (soft, hard) = (hit(drum_machine::ACOUSTIC, 0.4), hit(drum_machine::ACOUSTIC, 1.0));
+    assert!(apart(&scaled(&soft), &scaled(&hard)) > 0.3, "{}", apart(&scaled(&soft), &scaled(&hard)));
+    assert!(peak(&soft) < 0.5 * peak(&hard), "and the soft hit is softer: {} and {}", peak(&soft), peak(&hard));
+    // From half force up, it is the recording of the hard hit.
+    let half = hit(drum_machine::ACOUSTIC, 0.5);
+    assert!(apart(&scaled(&half), &scaled(&hard)) < 0.001);
+}
+
+#[test]
+fn letting_go_of_the_key_does_nothing_to_a_drum_of_the_drum_machine() {
+    let held = drummed(machine().at(0, on(KICK)));
+    let let_go = drummed(machine().at(0, on(KICK)).at(240, off(KICK)));
+    assert_eq!(let_go, held);
+}
+
+#[test]
+fn a_cut_or_a_stop_fades_a_drum_of_the_drum_machine_out_in_a_few_milliseconds() {
+    for stop in [event(NOTE_CUT, KICK as u32, KICK, 0.0), event(ALL_NOTES_OFF, 0, 0, 0.0)] {
+        let sound = drummed(machine().at(0, on(KICK)).at(4800, stop));
+        assert!(peak(&sound[3840..4800]) > 0.3);
+        assert_eq!(peak(&sound[5280..]), 0.0, "silent 10 ms later");
+        assert!(biggest_step(&sound[4800..]) < 0.05, "{}", biggest_step(&sound[4800..]));
+    }
+    // A cut is for the drum of its note.
+    let cut_the_snare = event(NOTE_CUT, SNARE as u32, SNARE, 0.0);
+    assert_eq!(drummed(machine().at(0, on(KICK)).at(4800, cut_the_snare)), drummed(machine().at(0, on(KICK))));
+}
+
+#[test]
+fn a_pan_and_a_volume_are_for_the_drum_of_their_note() {
+    let to_the_right = event(NOTE_PAN, CYMBAL as u32, CYMBAL, 1.0);
+    let play = machine().at(0, on(CYMBAL)).at(0, to_the_right).at(0, on(KICK));
+    let (left, right) = play.run(table::<DrumMachine>(), 9600);
+    // The kick alone is on the left, and the kick and the cymbal are on the right.
+    assert_eq!(left, drummed(machine().at(0, on(KICK)))[..9600]);
+    assert_ne!(right, left);
+
+    let softer = event(NOTE_VOLUME, CYMBAL as u32, CYMBAL, 0.5);
+    let sound = drummed(machine().at(0, on(CYMBAL)).at(4800, softer));
+    let as_played = drummed(machine().at(0, on(CYMBAL)));
+    assert_eq!(sound[..4800], as_played[..4800]);
+    let ratio = loudness(&sound[9600..19_200]) / loudness(&as_played[9600..19_200]);
+    assert!((ratio - 0.5).abs() < 0.01, "half as loud from there on: {ratio}");
+    assert!(biggest_step(&sound[4700..5300]) <= biggest_step(&as_played[4700..5300]), "with no jump");
 }

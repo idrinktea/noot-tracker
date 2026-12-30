@@ -50,6 +50,10 @@ pack() {
         echo
         cat crates/noot-sung/data/LICENSE
         echo
+        echo "The drum sounds of the drum machine:"
+        echo
+        cat crates/noot-modules/kits/README.md
+        echo
         cargo metadata --format-version 1 --filter-platform "$2" | python3 -I downloads/third-party.py
     } > "$work/$name/THIRD-PARTY.txt"
     chmod 644 "$work/$name"/*
