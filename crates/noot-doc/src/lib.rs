@@ -512,16 +512,26 @@ pub struct Grid {
 impl Grid {
     /// The frame of each beat from the start of a sample of this many frames to its end, at
     /// `rate` frames a second. With each is its number: 0 is the first beat of bar 1, and a
-    /// beat before it has a number under 0.
+    /// beat before it has a number under 0. Before the first beat that was found, and after
+    /// the last, the beats go on at the tempo.
     pub fn lines(&self, rate: f64, frames: usize) -> Vec<(i64, usize)> {
-        if !self.found.is_empty() {
+        let beat = rate * 60.0 / self.tempo.max(1.0);
+        if let (Some(start), Some(end)) = (self.found.first(), self.found.last()) {
             // The beat that was found nearest to the first beat of bar 1 is that beat.
             let nearest = |(_, at): &(usize, &u32)| at.abs_diff(self.first);
             let zero = self.found.iter().enumerate().min_by_key(nearest).map_or(0, |(n, _)| n) as i64;
-            let inside = self.found.iter().enumerate().filter(|(_, at)| **at as usize <= frames);
-            return inside.map(|(n, at)| (n as i64 - zero, *at as usize)).collect();
+            let (start, end, last) = (*start as f64, *end as f64, self.found.len() as i64 - 1);
+            let before = (1..=(start / beat).floor() as i64).rev().map(|n| (-n, start - n as f64 * beat));
+            let found = self.found.iter().enumerate().map(|(n, at)| (n as i64, *at as f64));
+            let after = (1..).map(|n| (last + n, end + n as f64 * beat));
+            return before
+                .chain(found)
+                .chain(after)
+                .map(|(n, at)| (n - zero, at.round()))
+                .take_while(|(_, at)| *at <= frames as f64)
+                .map(|(n, at)| (n, at as usize))
+                .collect();
         }
-        let beat = rate * 60.0 / self.tempo.max(1.0);
         let before = (self.first as f64 / beat).floor() as i64;
         let at = |n: i64| (self.first as f64 + n as f64 * beat).round();
         (-before..)
@@ -550,15 +560,26 @@ impl Grid {
 
     /// How many beats there are from one frame of the sample to another, at `rate` frames a
     /// second: 4 for a bar of four beats. Where the grid follows beats that were found, a
-    /// part of a beat is counted by where it is between two of them.
+    /// part of a beat is counted by where it is between two of them. Before the first of
+    /// them and after the last, the beats are counted at the tempo, as `lines` draws them.
     pub fn beats_between(&self, rate: f64, from: usize, to: usize) -> f64 {
+        let beat = rate * 60.0 / self.tempo.max(1.0);
         if self.found.len() < 2 {
-            return (to as f64 - from as f64) / (rate * 60.0 / self.tempo.max(1.0));
+            return (to as f64 - from as f64) / beat;
         }
+        let last = self.found.len() - 1;
+        let (start, end) = (self.found[0] as f64, self.found[last] as f64);
         let place = |frame: usize| {
-            let after = self.found.partition_point(|at| (*at as usize) < frame).clamp(1, self.found.len() - 1);
+            let frame = frame as f64;
+            if frame <= start {
+                return (frame - start) / beat;
+            }
+            if frame >= end {
+                return last as f64 + (frame - end) / beat;
+            }
+            let after = self.found.partition_point(|at| (*at as f64) < frame);
             let (before, next) = (self.found[after - 1] as f64, self.found[after] as f64);
-            (after - 1) as f64 + (frame as f64 - before) / (next - before).max(1.0)
+            (after - 1) as f64 + (frame - before) / (next - before).max(1.0)
         };
         place(to) - place(from)
     }

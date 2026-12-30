@@ -452,15 +452,17 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
         }
     }
 
-    // In a grid that follows its beats, each beat has a grip on the ruler. A drag moves the beat.
-    if let Some((_, lines)) = lines.as_ref().filter(|(grid, _)| !grid.found.is_empty() && beat(grid) >= 12.0) {
-        for (beat, (_, at)) in lines.iter().enumerate().filter(|(_, (_, at))| (from..=to).contains(at)) {
-            let grip = Rect::from_center_size(pos2(lane.x(*at), ruler.bottom() - 4.0), vec2(7.0, 8.0));
+    // In a grid that follows its beats, each beat that was found has a grip on the ruler. A
+    // drag moves the beat.
+    if let Some(grid) = slot.grid.as_ref().filter(|grid| beat(grid) >= 12.0) {
+        let found = grid.found.iter().map(|at| *at as usize).enumerate();
+        for (beat, at) in found.filter(|(_, at)| (from..=to).contains(at)) {
+            let grip = Rect::from_center_size(pos2(lane.x(at), ruler.bottom() - 4.0), vec2(7.0, 8.0));
             let held = ui.interact(grip.expand(3.0), Id::unique(("sample beat", beat)), Sense::drag());
             let lit = held.hovered() || held.dragged();
             painter.rect_filled(grip, 2.0, if lit { theme.sel } else { theme.ink[2] });
             if held.dragged() || held.drag_stopped() {
-                let to = held.interact_pointer_pos().map_or(*at, |at| lane.frame(at.x));
+                let to = held.interact_pointer_pos().map_or(at, |at| lane.frame(at.x));
                 app.run(Action::MoveSampleBeat { beat, to, done: held.drag_stopped() });
             }
             held.on_hover_cursor(egui::CursorIcon::ResizeHorizontal).on_hover_text("Drag to move the beat.");

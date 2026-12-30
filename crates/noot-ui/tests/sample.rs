@@ -4,7 +4,7 @@ mod common;
 
 use common::{CTRL, Display};
 use egui::{Event, Modifiers, Pos2, pos2, vec2};
-use noot_app::{Action, Place, SnapTo};
+use noot_app::{Action, Place, SampleEdit, SnapTo};
 
 /// How many frames the sample of these tests has. The wave of the sample editor is 1416
 /// pixels wide on the test screen, between the list of samples and the list of slices.
@@ -334,6 +334,37 @@ fn a_beat_of_a_grid_that_follows_its_beats_is_dragged_by_its_grip_on_the_ruler()
 
     display.click_on("Steady");
     assert!(found(&display).is_empty() && display.shows("steady"));
+}
+
+#[test]
+fn only_a_beat_that_was_found_has_a_grip_where_the_grid_goes_on_before_the_first_of_them() {
+    let mut display = four_seconds();
+    display.run(Action::SetSampleTempo { tempo: 120.0, done: true });
+    display.settle();
+    display.click_on("Follows the beats");
+    // The sample is trimmed to start a quarter of a second in, and a second of sound is
+    // pasted in at the start: the first beat that was found is now at 60,000, and the grid
+    // has two beat lines before it, at 12,000 and at 36,000.
+    display.run(Action::SelectInSample { from: 12_000, to: 192_000 });
+    display.run(Action::Sample(SampleEdit::Trim));
+    display.run(Action::SelectInSample { from: 0, to: 48_000 });
+    display.run(Action::Sample(SampleEdit::Copy));
+    display.run(Action::SelectInSample { from: 0, to: 0 });
+    display.run(Action::Sample(SampleEdit::Paste));
+    display.settle();
+    let found = |display: &Display| display.app.sample_grid().unwrap().found.clone();
+    assert_eq!(found(&display)[..3], [60_000, 84_000, 108_000]);
+
+    // The grip at 60,000 is that of the first beat that was found. The sample is 228,000
+    // frames long now.
+    let ruler = display.find("Mono").y - 16.0;
+    let grip = |frame: f32| pos2(262.0 + frame / 228_000.0 * 1416.0, ruler);
+    display.drag(grip(60_000.0), grip(66_000.0));
+    let moved = found(&display);
+    assert!(moved[0].abs_diff(66_000) <= 200 && moved[1..3] == [84_000, 108_000], "{moved:?}");
+    // The line at 36,000 has no grip: a drag there moves no beat.
+    display.drag(grip(36_000.0), grip(40_000.0));
+    assert_eq!(found(&display), moved);
 }
 
 #[test]

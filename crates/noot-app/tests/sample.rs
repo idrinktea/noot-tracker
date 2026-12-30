@@ -1680,6 +1680,21 @@ fn a_piece_of_a_grid_that_follows_its_beats_keeps_the_beats_that_are_in_it() {
 }
 
 #[test]
+fn a_grid_that_follows_its_beats_goes_on_at_its_tempo_before_its_first_beat_and_after_its_last() {
+    // Three beats were found, from 1.0 s to 2.0 s of a sample of four seconds. At 120 beats a
+    // minute, a beat is 24,000 frames.
+    let grid = noot_doc::Grid { tempo: 120.0, first: 48_000, beats: 4, found: vec![48_000, 71_000, 96_000] };
+    let lines = grid.lines(48_000.0, 192_000);
+    let found = [(0, 48_000), (1, 71_000), (2, 96_000)];
+    assert_eq!(lines[..2], [(-2, 0), (-1, 24_000)], "two beats before the first that was found");
+    assert_eq!(lines[2..5], found);
+    assert_eq!(lines[5..], [(3, 120_000), (4, 144_000), (5, 168_000), (6, 192_000)], "and four after the last");
+    // A piece that starts before the beats that were found counts its beats in the same way.
+    assert_eq!(grid.beats_between(48_000.0, 24_000, 120_000), 4.0);
+    assert_eq!(grid.part(48_000.0, 24_000, 100_000).unwrap().found, [0, 24_000, 47_000, 72_000]);
+}
+
+#[test]
 fn a_clip_player_is_told_how_many_beats_each_clip_lasts_that_is_sent_to_it() {
     let mut studio = four_bars();
     // A clip of three beats, and then each of the four bars.
