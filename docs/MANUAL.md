@@ -836,6 +836,27 @@ The tab "Sample" is the sample editor. "Edit" beside a slot in the panel of a mo
 - One undo takes the whole send back.
 - In a beat slicer, set "slot" to a slot with one piece, and the notes play that piece higher or lower.
 
+**Stems and lanes.** A stem is one part of a mix: the drums, the bass, the voice, or the rest. A sample on the bench can have stems. Each stem is a lane under the sample. The sample itself is the lane "Mix".
+
+![A drum loop with its hits and its tones as two stems, each a lane under the sample](images/sample-stems.png)
+
+- "Stems" opens the dialog "Stems". It has three ways to get stems.
+- "Stem files": the files that another program or a web service made from the song. "Add a stem file..." reads one file as one lane, with the name of the file. The dialog stays open for the next file.
+- A stem file must be as long as the sample, to a tenth of a second. So add the stem files before you trim or cut the sample. A file with the name of a lane that is there replaces the sound of that lane.
+- "Hits and tones": two lanes, built in. The hits are what starts suddenly: drums, plucks. The tones are what sounds on: chords, bass, voice. It takes the drums out of a loop. It does not tell instruments apart.
+- "Centre and sides": two lanes of a stereo sample, built in. The centre is what the two sides have in common: often the voice, the kick and the bass together. The sides are what is left.
+- The two built-in ways work on the selection or on the whole sample. Stems of the selection are silent outside it. The two stems add up to the sample. They take the place of the stems that the sample had.
+- The work runs in the background. The dialog and the right column say how far it is, and each has "Stop". "Hits and tones" takes about 11 seconds for four minutes of stereo sound. You can use the editor in that time. If the sound of the sample changes in that time, the sample does not get the stems.
+- The selection, the grid and the slice markers go through all lanes.
+- "S" on the head of a lane: only the lanes with S are heard. "M": the lane is not heard. With an M on a stem, the other stems are heard together, and "Mix" is not. A lane that is not heard is faint. S and M are for listening only.
+- The tick on the head of a lane: the fades, "Silence", "Reverse", "Normalise", "Gain" and "Crossfade loop" work on the ticked lanes. At first only "Mix" is ticked.
+- Trim, cut, delete, paste, "Rate" and "Bits" work on all lanes, so that the lanes stay in step. What is copied from a lane is pasted into the lane of the same name. A paste from a sample with no stems puts silence into the stems.
+- "Send" takes each piece from each ticked lane. The name of a piece of a stem says the stem: "Night drive - drums - bar 17". In one slot of a beat slicer, each ticked lane becomes one sample. A drag of the selection to the list does the same, from the slot that it is dropped on.
+- "Reset" takes the stems off when they are not as long as the sample was when it was loaded.
+- In the dialog, "Take off" beside a stem takes that stem off, and "Take all stems off" takes all of them off.
+- The stems are kept where the sample is kept: in temporary files, or in the project file when the sample has "Keep in the project". Each stem is as large as the sample.
+- A sample in a slot of a module has no stems.
+
 In a pattern of a beat slicer, `E03` plays the slice three times over, `R00` plays it backwards and `O80` starts it half way in.
 
 ---

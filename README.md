@@ -13,6 +13,7 @@ The project name is NootTracker. The program calls itself noot. It is written in
 **In the source after version 0.0.8, and not in the two downloads yet:**
 
 - The tab "Sample": the sample editor with a list of every sample of the project, a bench for samples that are in no slot, "Send to slots" in place of "Extract", and FLAC, Ogg Vorbis and MP3 files.
+- A sample on the bench can have stems, each a lane under it: from the stem files of another program, or from the built-in "Hits and tones" and "Centre and sides". A lane has solo and mute for listening, and a tick for the edits and for "Send".
 - A sample can have a tempo: typed, tapped, set from a selection of some bars, or found by "Detect" with the hits and the beats. The editor has a grid of beats and bars, a snap to hits, beats, bars or markers, and "Slice by grid".
 - A vocoder, a drum machine of recorded drums, a stereo spread, a waveshaper, a notch filter and a lo-fi effect.
 - The reverb types "dungeon" and "cavern", and low notes that ring on at their own pitch in the reverb.
@@ -179,6 +180,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 - The tempo of a sample: typed, tapped, set from a selection of some bars, or found by "Detect". A grid of beats and bars, steady or with a line at each beat that was found, and a tick at each hit.
 - A snap to zero crossings, hits, beats, bars or slice markers. Slice markers at every beat or every few bars.
 - "Send to slots": copies of the selection or of slices go to the slots of any module that loads a sample, or to a new module. The selection can also be dragged to a slot.
+- Stems of a bench sample, each a lane under it: the stem files of another program, or the built-in "Hits and tones" and "Centre and sides". Solo and mute for listening. The edits and "Send" work on the lanes that are ticked.
 - WAV, FLAC, Ogg Vorbis and MP3 files.
 - Reset to the sound as it was loaded.
 - A browser with search, favourites, tags, preview, presets and saved groups.
@@ -577,7 +579,12 @@ Each package in the plan lists its limits. The ones most likely to be met:
 
 - The SF2 player does not read the modulators of a SoundFont file, and the pitch wheel and the sustain pedal do nothing to it. It has no chorus or reverb of its own: link it to those effects.
 - The list of instruments marks the one that is loaded by its name. On another machine, load the SoundFont file again before choosing another instrument.
-- The sample editor has no stems yet. They are designed in [design/SAMPLE_EDITOR.md](design/SAMPLE_EDITOR.md), and are the next steps of the plan.
+- The program does not take a song apart into drums, bass and voice by itself yet. Stems of instruments come from the files of another program, with "Stem files". A model inside the program is the next step of [design/SAMPLE_EDITOR.md](design/SAMPLE_EDITOR.md).
+- "Hits and tones" and "Centre and sides" were measured in tests and were not listened to. "Hits and tones" was tried on sounds that the tests make: a held note with bursts of noise, and a drum loop over a chord. A hit with a long tail, as a kick drum has, is partly in the tones.
+- A stem file must be as long as the sample, to a tenth of a second: add the stem files before the sample is trimmed or cut. A stem file that starts a little early or late is not moved into place.
+- Each stem is a whole sound of the size of the sample, in memory and on the disk. An edit of the length of a long sample writes every lane again: a cut in four minutes of stereo sound with two stems took 1.6 seconds, and the program waits in that time.
+- Stems of the selection take the place of the stems that the sample had. A lane cannot be renamed or moved. "Detect" and "Find slices" look at the sample itself, and not at a stem.
+- The keys of the mockup for the lane under the pointer (S, M and T) are not built: the switches are clicked.
 - "Detect" was tried on sounds that the tests make: drum hits, a drum loop with a bass line, a tempo that gets faster. It was not tried on recorded music. For music with no drums, set the tempo from a selection of some bars.
 - A tempo that "Detect" finds can be half or double the true one: a beat faster than about 170 beats a minute is found at half. "/2" and "x2" correct it. "Detect" does not find where bar 1 is: "Bar 1 here" says it.
 - "Detect" mixes a stereo sample to one channel first. A sound that is on the two sides in opposite phase is not seen.

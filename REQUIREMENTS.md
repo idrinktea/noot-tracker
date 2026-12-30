@@ -2168,6 +2168,25 @@ Decided without asking while step 2 was built (2026-12-30):
 - No new save format for the tempo and the grid of a sample. An older program opens such a project and drops them.
 - The lighter undo of a long sample (step 2 of the design) is not built. It is a limit in the README.
 
+Decided without asking while step 3 was built (2026-12-30):
+
+- The lane of the sample itself is named "Mix".
+- The edits that change the length, the rate or the bits work on all lanes: trim, cut, delete, paste, "Rate" and "Bits". Each other edit works on the ticked lanes, "Crossfade loop" too. The design named only trim, cut, delete and paste.
+- At first only "Mix" is ticked. So an edit does what it did before the sample had stems.
+- With an S on a lane, only the lanes with S are heard. With an M on a stem and no S, the other stems are heard together and "Mix" is not, because "Mix" has the silent stem in it. With no S and no M, "Mix" is heard.
+- A switch that is clicked while the sample plays changes what is heard from where the playing is.
+- A copy takes the selection of every lane. A paste puts into each lane what was copied from the lane of the same name. A lane with no such piece gets silence.
+- Stem files are added one at a time, with the file list of the program. A stem has the name of its file. A file with the name of a lane replaces the sound of that lane. A file is fitted to the channels and the rate of the sample. It can be a tenth of a second shorter or longer.
+- One piece of stem work runs at a time. Its result is dropped when the sound of the sample changed in the meantime.
+- The two built-in ways take the place of the stems that the sample had. A stem file is one more stem.
+- The dialog closes when the built-in stems are made. It stays open after a stem file, for the next file.
+- Stems of the selection are as long as the sample, and silent outside the selection.
+- "Hits and tones" is the median filter method (D. Fitzgerald, 2010), with the FFT that the program has. A look at the sound is 46 ms long, and one starts every quarter of that. The middle value is taken over 31 looks and over 31 pitches. The shares of a point add up to 1, so the hits and the tones add up to the sample. All channels are judged as one, so that the place of a sound between the sides stays.
+- "Reset" takes the stems off when they do not fit the sample as it was loaded. One undo brings them back.
+- "Send" takes the pieces lane after lane. The name of a piece of a stem has the name of the stem before the bar. In one slot of a beat slicer, each ticked lane becomes one sample. With no lane ticked, nothing is sent.
+- No new save format. `stems` of a bench sample is left out of the file when it is empty. An older program drops it.
+- Not built from the mockups H04 and H05: the keys S, M and T for the lane under the pointer. The label that says where the stems came from. The list "Send from the lanes": the ticks are on the heads, and the send button says how many samples go. The time that the work will take, before it starts. The table "What to expect", which is for the model of step 5.
+
 ---
 
 ## 20. Open questions

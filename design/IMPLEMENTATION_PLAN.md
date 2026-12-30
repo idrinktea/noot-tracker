@@ -1516,7 +1516,18 @@ How the new packages are meant to be built:
   - Tests: `sample` of the app (103, of them 29 for the tempo, the snap, "Detect" and the grid) and of the UI (32, of them 6).
   - Limits: "Detect" was tried on sounds that the tests make, and not on recorded music. Nothing was listened to.
   - `./check.sh` passes after S6.95 (2026-12-30): 6942 tests over both profiles, none failed, and the licence check.
-- S6.96 and on: the steps 3 to 6 of the design: lanes and stems from files. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
+- S6.96, done (2026-12-30). The editor "Sample", step 3 of the design: lanes and stems.
+  - a. Stems of a bench sample (`noot_doc::BenchSample::stems`, each a name and the hash of a sound as long as the sample). They are kept where the sample is kept: temporary files, or the project. The question at a save counts them.
+  - b. The edits over lanes (`App::edited` in `crates/noot-app/src/sample.rs`): trim, cut, delete, paste, rate and bits on all lanes, each other edit on the ticked lanes. The clipboard has a piece for each lane. "Reset" takes off stems that do not fit.
+  - c. The switches of a lane (`LaneView`: solo, mute, tick), and playing the lanes that are to be heard.
+  - d. "Send" from the ticked lanes, with the lane in the name of a piece.
+  - e. The dialog "Stems" (`crates/noot-app/src/stems.rs`): stem files, "Hits and tones" (`hits_tones.rs`: the median filter method), "Centre and sides". The work is on another thread, with how far it is and "Stop".
+  - f. The screen: a lane for "Mix" and for each stem, with a head. The stems at the head of the right column.
+  - What differs from the design is in `design/SAMPLE_EDITOR.md` under "Step 3 as it was built".
+  - Tests: `sample` of the app (120, of them 17 for stems and lanes) and of the UI (36, of them 4).
+  - Measured in a release build, on four minutes of stereo sound at 44.1 kHz: "Hits and tones" 10.9 seconds, "Centre and sides" 1.1 seconds, a cut on three lanes 1.6 seconds.
+  - Limits: the two built-in ways were tried on sounds that the tests make, and not on recorded music. Nothing was listened to.
+- S6.97 and on: the steps 4 to 6 of the design. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
 - Then task 7 of the list of 2026-12-30: the visualizers.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.

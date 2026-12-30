@@ -109,7 +109,7 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Song | The whole piece: which pattern each module plays at each time, with the tempo, the key and the chords. |
 | Song editor | The editor where the song is put together (the Song tab). It has two views: the timeline and the launcher. |
 | Timeline | The view of the song editor with time from left to right. |
-| Lane | The row of one module, or one group, in the timeline. |
+| Lane (of the timeline) | The row of one module, or one group, in the timeline. |
 | Block | A piece of a lane that plays one pattern for as long as the block is. If the block is longer than the pattern, the pattern plays round and round. |
 | Linked copy | A second block that plays the same pattern. A change to the pattern is heard in both. |
 | Song cursor | The place in the song that play starts from, and that new things go to. |
@@ -159,6 +159,11 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Detect | Finds the hits, the tempo and the beats of the sample in the sample editor. |
 | Snap | What an end of the selection and a dragged slice marker go to in the sample editor: a zero crossing, a hit, a beat, a bar or a slice marker. |
 | Send (to slots) | To put a copy of the selection of a sample, or of its slices, into slots of a module. The sample that is cut stays as it is. |
+| Stem (of a sample) | One part of the mix that a sample on the bench is: the drums, the bass, the voice, or the rest. It is a sound as long as the sample. |
+| Lane (of a sample) | The row of a sample, or of one of its stems, in the sample editor. The lane "Mix" is the sample itself. A lane has the switches S and M for listening, and a tick. |
+| Tick (of a lane) | The mark that the edits which keep the length work on a lane, and that "Send" takes its pieces from it. |
+| Hits and tones | Two stems that the program makes by itself: what starts suddenly, and what sounds on. |
+| Centre and sides | Two stems that the program makes of a stereo sample by itself: what the two sides have in common, and what is left of each side. |
 | Sync to tempo | The switch of the beat slicer that keeps its slices to the tempo of the song. |
 | Preserve pitch | The switch of the beat slicer that fits a slice by a stretch that keeps its pitch, and not by a change of speed. |
 | Speed (of the beat slicer) | The switch that plays every slice at half or at double its speed: as a tape does, with the pitch an octave lower or higher, or by a stretch that keeps the pitch. |
@@ -221,7 +226,7 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Snapshot | A named place in the history. |
 | Settings folder | The folder that holds the settings, the presets, the saved groups and the modules of your own. |
 | Render | Writes the song to a sound file: wav, flac or ogg. |
-| Stems | A render with one file for each module that makes sound, or for each group. |
+| Stems (of a render) | A render with one file for each module that makes sound, or for each group. |
 | Tail | Time that a render adds at the end, so that reverbs ring out. |
 
 ## Time and sound

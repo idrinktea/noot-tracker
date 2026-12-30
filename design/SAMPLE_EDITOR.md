@@ -318,6 +318,22 @@ Step 2 is built, but for the undo of a long sample. It differs from the sections
 - **Not built in step 2:** the lighter undo of a long sample. "Detect" on the selection only. Lines of a grid that follows the beats before its first beat and after its last. The tempo of a sample that "Send" makes. The keys "B" and "S" of the mockup.
 - **Not tried:** "Detect" on recorded music. The tests make their sounds: drum hits at twelve tempos, a drum loop with a bass drum that is a tone, a mix with a bass line, and a tempo that gets faster.
 
+### Step 3 as it was built (2026-12-30)
+
+Step 3 is built. It differs from the sections above in these points:
+
+- **Lanes (3.9).** The sample itself is the lane "Mix". Each stem is a lane under it, in a colour of its own, with all its channels drawn over each other. The head of a lane has its name, "S", "M" and a tick. A lane that is not heard is faint.
+- **Which edits work on which lanes (3.9).** Trim, cut, delete, paste, "Rate" and "Bits" work on all lanes. Each other edit works on the ticked lanes. At first only "Mix" is ticked.
+- **S and M (3.9).** With an S, only the lanes with S are heard. With an M on a stem and no S, the other stems are heard together, and "Mix" is not. A switch that is clicked while the sample plays changes what is heard from there on.
+- **Stem files (3.9).** One file at a time, with the file list of the program. The stem has the name of the file. The file is fitted to the channels and the rate of the sample, and can be a tenth of a second shorter or longer.
+- **Hits and tones (5.3).** The median filter method, with the FFT that the program has. Looks of 46 ms, one every quarter of that, the middle value over 31 looks and 31 pitches, soft shares that add up to 1. Four minutes of stereo sound take 10.9 seconds in a release build. In a test, a held note with bursts of noise comes apart with 0.1 % of the note missing from the tones and 2 % of the bursts missing from the hits.
+- **Centre and sides (5.3).** The centre is half the sum of the two sides, on both sides. The sides are what is left of each side. It takes 1.1 seconds for four minutes.
+- **The work (3.9).** One piece of work at a time, on another thread, with how far it is, about how long it will still take, and "Stop". Its result is dropped when the sound of the sample changed in the meantime.
+- **Send (3.6).** Each piece is taken from each ticked lane, lane after lane. The name of a piece of a stem says the stem.
+- **Storage (3.10).** A stem is kept as the sample is: in a temporary file, or in the project when the sample is kept. The question at a save counts the stems. No new save format.
+- **Not built in step 3:** the keys S, M and T. The label that says where the stems came from. The list "Send from the lanes". The time that the work will take, before it starts. A new name or a new place for a lane. "Detect" and "Find slices" on a stem.
+- **Not tried:** "Hits and tones" and "Centre and sides" on recorded music. Nothing was listened to.
+
 Steps 1 to 3 give the whole way of working that was asked for: load a song, see its tempo and its bars, cut it by bars, send the cuts to slots, with stems from files. Step 5 puts the separation inside.
 
 ## 10. Questions, and the answers of the user (2026-12-30)
