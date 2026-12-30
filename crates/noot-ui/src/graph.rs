@@ -3,7 +3,7 @@
 
 use crate::theme::{self, BODY, CAPS, MONO, SMALL, STRONG, Surfaces, Theme, Turn, mix, text};
 use egui::epaint::{CubicBezierShape, Shadow};
-use egui::{Align2, Color32, Id, Pos2, Rect, Scene, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
+use egui::{Align2, Color32, Id, Pos2, Rect, Scene, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2};
 use noot_app::{
     ADD_PAGES, Action, App, CLIP_PLAYER, CONTROL_MULTIPLIER, ClipLength, Flag, Item, ItemKind, LENGTHS, LINK_CEILING,
     LINK_GATE_LEVEL, LINK_GATE_RELEASE, LINK_MAKEUP, LINK_PAN, LINK_RATIO, LINK_THRESHOLD, MODULE_GROUPS,
@@ -23,11 +23,13 @@ pub struct State {
     /// A modulator that was let go of on a module, beside its knobs, that module, and where
     /// on the screen: the settings of the module are listed there until one is chosen.
     settings: Option<(noot_doc::Id, noot_doc::Id, Pos2)>,
+    /// What was typed to filter the list of modules that can be added.
+    add_filter: String,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { view: Rect::ZERO, wire: None, settings: None }
+        Self { view: Rect::ZERO, wire: None, settings: None, add_filter: String::new() }
     }
 }
 
@@ -275,7 +277,10 @@ pub fn show(
     }
     if app.view.adding {
         let free = free_place(app, state, body);
-        add_list(ui, app, theme, floor.left_top() + vec2(150.0, 4.0), ui.ctx().content_rect().bottom() - 8.0, free);
+        let (at, bottom) = (floor.left_top() + vec2(150.0, 4.0), ui.ctx().content_rect().bottom() - 8.0);
+        add_list(ui, app, theme, at, bottom, free, &mut state.add_filter);
+    } else {
+        state.add_filter.clear();
     }
     settings_list(ui, app, theme, state);
 }
@@ -302,9 +307,10 @@ pub fn free_place(app: &App, state: &State, body: Rect) -> Pos2 {
 }
 
 /// The modules that can be added, as a list over the floor: one page of `ADD_PAGES` at a
-/// time, with a button for each page over it. It ends at `bottom` at the latest, and
-/// scrolls where it is longer than that.
-fn add_list(ui: &Ui, app: &mut App, theme: &Theme, at: Pos2, bottom: f32, new_module_at: Pos2) {
+/// time, with a button for each page over it. While something is typed in `filter`, it
+/// lists instead the modules of every page that have that in their name, in any case. It
+/// ends at `bottom` at the latest, and scrolls where it is longer than that.
+fn add_list(ui: &Ui, app: &mut App, theme: &Theme, at: Pos2, bottom: f32, new_module_at: Pos2, filter: &mut String) {
     // The groups on each page of built-in modules, with a list for each column: the inputs,
     // the effects with what sound leaves by, and what moves settings. No column is so long
     // that its page has to scroll in a window of 1280 by 720.
@@ -321,8 +327,8 @@ fn add_list(ui: &Ui, app: &mut App, theme: &Theme, at: Pos2, bottom: f32, new_mo
     const COLUMNS: usize = 4;
     const WIDE: f32 = 180.0;
     const ROW: f32 = 24.0;
-    /// The height of the part with the buttons of the pages.
-    const BAR: f32 = 34.0;
+    /// The height of the part with the buttons of the pages and the filter.
+    const BAR: f32 = 62.0;
     /// How far down a column the plugins go before the next column starts.
     const PLUGINS_DOWN: usize = 16;
     // A row is a heading, or the id and the name of a module.
@@ -365,12 +371,28 @@ fn add_list(ui: &Ui, app: &mut App, theme: &Theme, at: Pos2, bottom: f32, new_mo
             favourites.push(rows);
         }
     }
+    let wanted = filter.trim().to_lowercase();
+    let mut found: Vec<Row> = Vec::new();
+    for (page, name) in pages.iter().zip(&ADD_PAGES[1..]) {
+        let named = |(kind, module): &&Row| kind.is_some() && module.to_lowercase().contains(&wanted);
+        let mut rows = page.iter().flatten().filter(named).cloned().peekable();
+        if rows.peek().is_some() {
+            found.push((None, name.to_uppercase()));
+            found.extend(rows);
+        }
+    }
     pages.insert(0, favourites);
 
     let page = app.view.add_page;
-    let columns = pages.swap_remove(page);
+    let columns = if wanted.is_empty() {
+        pages.swap_remove(page)
+    } else {
+        let down = found.len().div_ceil(COLUMNS).max(PLUGINS_DOWN);
+        found.chunks(down).map(<[Row]>::to_vec).collect()
+    };
     let nothing: &[&str] = match page {
         _ if !columns.is_empty() => &[],
+        _ if !wanted.is_empty() => &["No module has that in its name."],
         0 => &[
             "No module is a favourite yet.",
             "To make one a favourite, click the star beside its name on another page.",
@@ -387,6 +409,7 @@ fn add_list(ui: &Ui, app: &mut App, theme: &Theme, at: Pos2, bottom: f32, new_mo
         ui.painter().add(Shadow { offset: [0, 3], blur: 10, spread: 0, color: theme.lo }.as_shape(list, 7.0));
         ui.painter().rect(list, 7.0, theme.m[0], Stroke::new(1.0, theme.m[4]), StrokeKind::Inside);
         if let Some(to) = theme::segmented(ui, at + vec2(5.0, 5.0), &ADD_PAGES, page, theme) {
+            filter.clear();
             app.run(Action::TurnAddPage(to as i32 - page as i32));
         }
         let keys = ["modules.add", "modules.add_back"].map(|command| crate::key_of(app, command));
@@ -394,6 +417,11 @@ fn add_list(ui: &Ui, app: &mut App, theme: &Theme, at: Pos2, bottom: f32, new_mo
             let hint = format!("{} next page - {} page before", keys[0], keys[1]);
             let at = pos2(list.right() - 10.0, list.top() + 18.0);
             text(ui.painter(), at, Align2::RIGHT_CENTER, &hint, SMALL, theme.ink[2]);
+        }
+        let field = Rect::from_min_size(list.left_top() + vec2(8.0, 34.0), vec2(300.0, 22.0));
+        if ui.put(field, TextEdit::singleline(filter).hint_text("Filter by name")).changed() {
+            // The list above was made before the field was read.
+            ui.ctx().request_repaint();
         }
         for (n, line) in nothing.iter().enumerate() {
             let at = list.left_top() + vec2(12.0, BAR + 16.0 + n as f32 * 18.0);
