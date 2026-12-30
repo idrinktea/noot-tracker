@@ -157,3 +157,41 @@ fn a_bridge_ends_when_its_host_goes_while_the_plugin_is_still_loading() {
     let _ = bridge.kill();
     assert!(ended, "the bridge was left running");
 }
+
+#[test]
+#[cfg(all(windows, target_env = "msvc"))]
+fn a_note_key_in_the_window_of_a_32_bit_plugin_is_handed_to_the_program() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, FindWindowW, MSG, PM_REMOVE, PeekMessageW, PostMessageW, WM_KEYDOWN, WM_KEYUP,
+    };
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    // A window that stands for that of the program.
+    let (class, nothing) = (wide("STATIC"), std::ptr::null());
+    let program = unsafe { CreateWindowExW(0, class.as_ptr(), nothing, 0, 0, 0, 10, 10, 0, 0, 0, nothing.cast()) };
+    noot_io::set_main_window(program as _);
+
+    let plugin = small_module("keys");
+    let mut rig = Rig::new(&[plugin]);
+    let source = sine(&mut rig, plugin, 69);
+    rig.hear(256);
+    rig.plugin(source).open_window("Keys of a small one").unwrap();
+    let (kind, title) = (wide("noot-editor"), wide("Keys of a small one"));
+    let editor = unsafe { FindWindowW(kind.as_ptr(), title.as_ptr()) };
+    assert!(editor != 0, "the bridge made no window");
+    let z = 0x2c << 16;
+    for message in [WM_KEYDOWN, WM_KEYUP] {
+        unsafe { PostMessageW(editor, message, 0, z) };
+    }
+    let mut got = Vec::new();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while got.len() < 2 && std::time::Instant::now() < until {
+        let mut message: MSG = unsafe { std::mem::zeroed() };
+        if unsafe { PeekMessageW(&mut message, program, WM_KEYDOWN, WM_KEYUP, PM_REMOVE) } != 0 {
+            got.push(message.message);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    rig.plugin(source).close_window();
+    noot_io::set_main_window(std::ptr::null_mut());
+    assert_eq!(got, [WM_KEYDOWN, WM_KEYUP]);
+}

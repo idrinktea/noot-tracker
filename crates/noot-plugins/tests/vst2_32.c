@@ -95,7 +95,8 @@ __declspec(dllexport) Effect *old_main(Call call_host) {
     plugin->programs = 1;
     plugin->params = 3;
     plugin->inputs = plugin->outputs = 2;
-    plugin->flags = 1 << 4 | 1 << 5;
+    /* A window, which it leaves empty, replacing, and a chunk. */
+    plugin->flags = 1 | 1 << 4 | 1 << 5;
     plugin->ratio = 1;
     plugin->id = 0x4E6F6F32; /* Noo2 */
     plugin->version = 1;

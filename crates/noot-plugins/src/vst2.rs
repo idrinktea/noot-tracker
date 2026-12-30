@@ -490,7 +490,12 @@ impl Plugin for Vst2 {
         if self.bridged {
             let title = std::ffi::CString::new(title.replace('\0', "")).expect("it has no nul");
             self.calls.closed.store(false, Relaxed);
-            self.ask(EDIT_OPEN, 0, 0, title.as_ptr().cast_mut().cast(), 0.0);
+            // The window that the note keys of its window go to.
+            #[cfg(windows)]
+            let program = noot_io::main_window();
+            #[cfg(not(windows))]
+            let program = 0;
+            self.ask(EDIT_OPEN, 0, program, title.as_ptr().cast_mut().cast(), 0.0);
             self.bridged_window.set(true);
             return Ok(());
         }

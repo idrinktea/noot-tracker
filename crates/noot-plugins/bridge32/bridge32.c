@@ -65,7 +65,7 @@ static Effect *effect;
 static double time_now[11];
 static float sample_rate = 48000;
 static int32_t block_size = 512;
-static HWND desk, window;
+static HWND desk, window, program;
 
 static void queue(Queue *to, int32_t opcode, int32_t index, int32_t value, float opt, const void *data,
                   uint32_t size) {
@@ -160,6 +160,23 @@ static LRESULT CALLBACK editor_proc(HWND at, UINT message, WPARAM wide, LPARAM o
     return DefWindowProcW(at, message, wide, other);
 }
 
+/* As noot-io/src/window_win.rs does for the windows that the program makes: a note key that
+   went to the window goes to the program instead, so that it plays while a plugin has the
+   keys. Under Wine on Linux there is no window of the program that this could reach. */
+static int hand_on_note_key(const MSG *message) {
+    static const unsigned char keys[] = { 0x2c, 0x1f, 0x2d, 0x20, 0x2e, 0x2f, 0x22, 0x30, 0x23, 0x31, 0x24, 0x32, 0x33,
+                                          0x10, 0x03, 0x11, 0x04, 0x12, 0x13, 0x06, 0x14, 0x07, 0x15, 0x08, 0x16, 0x17 };
+    int down = message->message == WM_KEYDOWN, scan = (message->lParam >> 16) & 0x1ff;
+    if (!program || !(down || message->message == WM_KEYUP) || scan > 0xff || !memchr(keys, scan, sizeof keys)) return 0;
+    if (down && (GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0)) return 0;
+    wchar_t kind[64] = L"";
+    GetClassNameW(message->hwnd, kind, 64);
+    _wcslwr_s(kind, 64);
+    if (message->hwnd != window && wcsstr(kind, L"edit")) return 0;
+    if (message->hwnd != window && !IsChild(window, message->hwnd)) return 0;
+    return PostMessageW(program, message->message, message->wParam, message->lParam);
+}
+
 static void open_editor(const char *title) {
     wchar_t wide[ROOM] = L"";
     MultiByteToWideChar(CP_UTF8, 0, title, -1, wide, ROOM - 1);
@@ -214,6 +231,7 @@ static void dispatch(Job *job) {
         break;
     }
     case EDIT_OPEN:
+        program = (HWND)(intptr_t)ask->value;
         if (!window) open_editor(job->data);
         break;
     case EDIT_CLOSE: close_editor(); break;
@@ -383,6 +401,7 @@ int wmain(int argc, wchar_t **argv) {
     CreateThread(NULL, 0, reader_thread, NULL, 0, NULL);
     MSG message;
     while (GetMessageW(&message, NULL, 0, 0) > 0) {
+        if (hand_on_note_key(&message)) continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
