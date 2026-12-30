@@ -1515,6 +1515,7 @@ How the new packages are meant to be built:
   - What differs from the design is in `design/SAMPLE_EDITOR.md` under "Step 2 as it was built".
   - Tests: `sample` of the app (103, of them 29 for the tempo, the snap, "Detect" and the grid) and of the UI (32, of them 6).
   - Limits: "Detect" was tried on sounds that the tests make, and not on recorded music. Nothing was listened to.
+  - `./check.sh` passes after S6.95 (2026-12-30): 6942 tests over both profiles, none failed, and the licence check.
 - S6.96 and on: the steps 3 to 6 of the design: lanes and stems from files. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
 - Then task 7 of the list of 2026-12-30: the visualizers.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
