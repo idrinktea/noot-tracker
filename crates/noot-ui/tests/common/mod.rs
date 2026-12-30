@@ -69,6 +69,8 @@ impl Display {
         let live = Arc::new(LiveInput::default());
         let mut app = App::new(noot_modules::MODULES.to_vec(), card, folder.join("config"), live);
         app.keep_bench_files_in(folder.join("bench"));
+        // A test does not find the Demucs that this computer can have.
+        app.demucs_program = folder.join("no-demucs");
         let ctx = egui::Context::default();
         theme::install_fonts(&ctx);
         let (drawn, curves, uprights, filled, levels) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());

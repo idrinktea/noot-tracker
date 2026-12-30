@@ -8,8 +8,8 @@ use egui::{
     Ui, vec2,
 };
 use noot_app::{
-    Action, App, Depth, Format, KeyFor, Place, Purpose, RATES, Range, SEND_KINDS, STEM_WAYS, SendPlan, SendTo, Sending,
-    Sent, StemWay, clock, counted, size_text,
+    Action, App, Depth, Format, KeyFor, MODEL_LICENCE, MODEL_PAGE, MODEL_SERVED_BY, Place, Purpose, RATES, Range,
+    SEND_KINDS, STEM_WAYS, SendPlan, SendTo, Sending, Sent, StemWay, clock, counted, size_text,
 };
 use noot_music::{FAMILIES, SCALES};
 
@@ -36,7 +36,12 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
     } else if let Some(picker) = app.picker.clone() {
         let loading = matches!(
             picker.purpose,
-            Purpose::Open | Purpose::ImportMidi | Purpose::Sample { .. } | Purpose::Bench | Purpose::Stem
+            Purpose::Open
+                | Purpose::ImportMidi
+                | Purpose::Sample { .. }
+                | Purpose::Bench
+                | Purpose::Stem
+                | Purpose::Model
         );
         let saving = !loading;
         // A voice bank is a zip file, or a folder: the one that is shown can be chosen.
@@ -48,6 +53,7 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
             Purpose::Sample { .. } => ("Load a sample", ""),
             Purpose::Bench => ("Load a sample to the bench", ""),
             Purpose::Stem => ("Load a stem file: a file as long as the sample", ""),
+            Purpose::Model => ("Choose one file of the model: the others are taken from its folder", ""),
             Purpose::Render => ("Render to", "Choose"),
             Purpose::SampleCopy => ("Save a copy of the sample as", "Save"),
             Purpose::Preset { .. } => ("Save the settings of the module as a preset", "Save"),
@@ -211,6 +217,10 @@ fn stems(ctx: &Context, app: &App, theme: &Theme) -> Option<Action> {
     let seconds = |frames: usize| clock(frames as f64 / sound.rate);
     let (a, b) = view.selection;
     let work = app.stems_at_work();
+    // The model of the way "Spleeter model": whether it is here, and how far a fetch of it is.
+    let (here, fetching) = (app.model_is_here(), app.model_fetch_at_work());
+    let model = &app.model_source;
+    let model_size = size_text(model.bytes() as usize);
     let modal = Modal::new(Id::unique("stems")).show(ctx, |ui| {
         ui.set_width(640.0);
         ui.label(RichText::new("Stems").strong().size(14.0));
@@ -220,16 +230,72 @@ fn stems(ctx: &Context, app: &App, theme: &Theme) -> Option<Action> {
 
         heading(ui, "WHERE THE STEMS COME FROM");
         for (way, name, needs, about) in STEM_WAYS {
+            // Demucs is offered only when it was found on this computer.
+            if way == StemWay::Demucs && now.demucs.is_none() {
+                continue;
+            }
+            let needs = match way {
+                StemWay::Model if here => "the model is on this computer".to_string(),
+                StemWay::Model => format!("needs the model: {model_size}"),
+                _ => needs.to_string(),
+            };
             ui.horizontal(|ui| {
                 if ui.radio(now.way == way, name).clicked() {
                     chosen = Some(Action::SetStemWay(way));
                 }
-                ui.label(quiet(needs));
+                ui.label(quiet(&needs));
             });
             ui.indent(name, |ui| ui.label(RichText::new(about).color(theme.ink[1])));
         }
 
-        if now.way != StemWay::Files {
+        if now.way == StemWay::Model && !here {
+            heading(ui, "THE MODEL");
+            let fact = |ui: &mut Ui, what: &str, text: &str| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(quiet(what));
+                    ui.label(text);
+                });
+            };
+            if let Some(done) = fetching {
+                ui.label(format!("Fetching the model: {} of {model_size}", size_text(done as usize)));
+                ui.add(ProgressBar::new(done as f32 / model.bytes().max(1) as f32));
+                ctx.request_repaint();
+            } else if now.ask {
+                ui.label(RichText::new("The program will fetch the model from the internet.").strong());
+                fact(ui, "From:", MODEL_PAGE);
+                fact(ui, "What:", &format!("{} files, {model_size} together", model.files.len()));
+                fact(ui, "Served by:", MODEL_SERVED_BY);
+                fact(ui, "Licence:", MODEL_LICENCE);
+                let folder = app.model_folder();
+                let how = format!(
+                    "The program fetches over https only, with the curl or the wget of this computer. It uses a \
+                     file only when it is the file that this version of the program knows. The files go to {}. \
+                     Nothing else is fetched, now or later.",
+                    folder.display()
+                );
+                ui.label(quiet(&how));
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if ui.button(format!("Fetch {model_size}")).clicked() {
+                        chosen = Some(Action::FetchModel);
+                    }
+                    if ui.button("Not now").clicked() {
+                        chosen = Some(Action::AskForModel(false));
+                    }
+                });
+            } else {
+                let files = model.files.len();
+                let missing = format!(
+                    "The model is not on this computer. It is {files} files, {model_size} together. The program \
+                     can fetch it when you say so. Or fetch the files with a browser, and give them to the program."
+                );
+                ui.label(missing);
+            }
+        }
+
+        // While the question about the fetch is open, the rest waits: the dialog stays low.
+        let asking = now.way == StemWay::Model && !here && now.ask && fetching.is_none();
+        if now.way != StemWay::Files && !asking {
             heading(ui, "WHAT");
             ui.horizontal(|ui| {
                 let of = if a < b { format!("The selection: {}", seconds(b - a)) } else { "The selection".into() };
@@ -246,7 +312,7 @@ fn stems(ctx: &Context, app: &App, theme: &Theme) -> Option<Action> {
         }
 
         let has = app.stems_in_editor();
-        if !has.is_empty() {
+        if !has.is_empty() && !asking {
             heading(ui, &format!("THE STEMS OF {}", sample.name.to_uppercase()));
             ui.horizontal_wrapped(|ui| {
                 for (stem, one) in has.iter().enumerate() {
@@ -282,6 +348,19 @@ fn stems(ctx: &Context, app: &App, theme: &Theme) -> Option<Action> {
                 (true, _) => {
                     if ui.button("Stop").clicked() {
                         chosen = Some(Action::StopStems);
+                    }
+                }
+                (false, StemWay::Model) if fetching.is_some() => {
+                    if ui.button("Stop the fetch").clicked() {
+                        chosen = Some(Action::StopModelFetch);
+                    }
+                }
+                (false, StemWay::Model) if !here => {
+                    if !now.ask && ui.button("Get the model...").clicked() {
+                        chosen = Some(Action::AskForModel(true));
+                    }
+                    if ui.button("Model files on this computer...").clicked() {
+                        chosen = Some(Action::Browse(Purpose::Model));
                     }
                 }
                 (false, StemWay::Files) => {

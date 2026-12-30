@@ -1026,6 +1026,21 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
             Tab::Sample,
             [a_loop_on_the_bench(), hits_and_tones(), vec![Action::ShowStems(true)]].concat(),
         ),
+        // The dialog asks before it fetches the model: what, from where, and under which licence.
+        (
+            "sample-stems-model",
+            small(),
+            Tab::Sample,
+            [a_loop_on_the_bench(), vec![Action::ShowStems(true), Action::AskForModel(true)]].concat(),
+        ),
+        // The dialog on a computer that has Demucs.
+        (
+            "sample-stems-demucs",
+            small(),
+            Tab::Sample,
+            [a_loop_on_the_bench(), vec![Action::ShowStems(true), Action::SetStemWay(noot_app::StemWay::Demucs)]]
+                .concat(),
+        ),
         // A sample on the bench of S6.94, with the samples of the modules in the list.
         (
             "sample-bench",
@@ -1500,7 +1515,8 @@ fn a_loop_on_the_bench() -> Vec<Action> {
 
 /// Makes the two built-in stems of the sample in the editor.
 fn hits_and_tones() -> Vec<Action> {
-    vec![Action::ShowStems(true), Action::SetStemsWhole(true), Action::MakeStems]
+    let way = Action::SetStemWay(noot_app::StemWay::HitsAndTones);
+    vec![Action::ShowStems(true), way, Action::SetStemsWhole(true), Action::MakeStems]
 }
 
 /// The hits are heard alone, and the two stems are ticked in place of the sample itself.
@@ -1772,6 +1788,12 @@ fn shots(folder: &std::path::Path, only: Option<&str>, size: [u32; 2]) {
             let files = if name.contains("plugin") || name == "settings" { plugin_files() } else { Vec::new() };
             app.set_plugins(files.clone(), Arc::new(move |_, _| files.clone()));
             app.wait();
+            // A picture does not show the Demucs that this computer can have. In one picture,
+            // this program stands for it.
+            app.demucs_program = match name {
+                "sample-stems-demucs" => std::env::current_exe().unwrap(),
+                _ => "no-demucs-in-pictures".into(),
+            };
             set_up(&mut app, &audio, doc, tab, first, dark);
             // With LONG_NAMES set, the pictures show how long names are drawn.
             if std::env::var_os("LONG_NAMES").is_some() {

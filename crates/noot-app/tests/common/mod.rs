@@ -46,6 +46,8 @@ impl Studio {
             App::new(noot_modules::MODULES.to_vec(), card(audio.clone()), folder.join("config"), live.clone());
         // The temporary files of the bench of the sample editor, where the next session finds them.
         app.keep_bench_files_in(folder.join("bench"));
+        // A test does not find the Demucs that this computer can have.
+        app.demucs_program = folder.join("no-demucs");
         Self { app, live, audio, folder }
     }
 

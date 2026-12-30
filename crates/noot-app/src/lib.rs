@@ -30,6 +30,7 @@ mod clips;
 pub mod commands;
 mod controllers;
 mod cue;
+mod demucs;
 mod files;
 mod follow;
 mod freeze;
@@ -48,6 +49,7 @@ mod long_file;
 mod loops;
 mod midi;
 mod midi_file;
+mod model;
 mod module_files;
 mod pattern;
 mod plugins;
@@ -90,6 +92,7 @@ pub use live::{LiveSettings, NUDGES, Ready};
 pub use long_file::LongFile;
 pub use loops::LoopNow;
 pub use midi::{Midi, MidiPort, MidiPorts, MidiSettings, NoMidi, midi_due};
+pub use model::{MODEL_LICENCE, MODEL_PAGE, MODEL_SERVED_BY, MODEL_STEMS, ModelFile, ModelSource};
 pub use module_files::{ModuleFile, ReadModules, kinds_with, modules_folder};
 pub use noot_doc::GROUP_OUT;
 pub use noot_engine::OUT;
@@ -1105,6 +1108,14 @@ pub enum Action {
     LoadStemFile(PathBuf),
     /// Takes a stem off the sample in the editor, or all of its stems.
     TakeStemsOff(Option<usize>),
+    /// Shows, in the dialog "Stems", what a fetch of the model brings and from where. Or
+    /// takes that away again.
+    AskForModel(bool),
+    /// Fetches the model for stems from its address. The user has seen what is fetched.
+    FetchModel,
+    StopModelFetch,
+    /// Takes the model from the folder of this file, which is on the computer already.
+    LoadModelFiles(PathBuf),
     /// Turns a switch on the head of a lane of the sample editor on or off: lane 0 is the
     /// sample itself, lane 1 its first stem.
     SwitchLane {
@@ -1985,6 +1996,11 @@ pub struct App {
     stem_clips: Vec<(String, Sample)>,
     /// The stems that are being made, and the number of the job that makes them.
     stem_job: Option<stems::StemJob>,
+    /// Where the model for stems comes from, and which files it is.
+    pub model_source: ModelSource,
+    /// The name of the program Demucs, which is looked for in the folders of PATH. Or its path.
+    pub demucs_program: PathBuf,
+    model_fetch: Option<model::FetchJob>,
     stem_serial: u64,
     /// The frame of the sample in the editor that what is heard of it started at, when the
     /// lanes are heard as a sound of their own. And the frame that it plays to.
@@ -2179,6 +2195,9 @@ impl App {
             sample_clip: None,
             stem_clips: Vec::new(),
             stem_job: None,
+            model_source: ModelSource::default(),
+            demucs_program: "demucs".into(),
+            model_fetch: None,
             stem_serial: 0,
             audition_from: 0,
             audition_end: 0,
@@ -3214,6 +3233,17 @@ impl App {
             StopStems => self.stop_stems(),
             LoadStemFile(path) => self.load_stem_file(path),
             TakeStemsOff(stem) => self.take_stems_off(stem),
+            AskForModel(ask) => {
+                if let Some(dialog) = &mut self.view.stems {
+                    dialog.ask = ask;
+                }
+            }
+            FetchModel => {
+                self.run(AskForModel(false));
+                self.fetch_model();
+            }
+            StopModelFetch => self.stop_model_fetch(),
+            LoadModelFiles(path) => self.load_model_files(&path),
             SwitchLane { lane, switch } => self.switch_lane(lane, switch),
             SliceByGrid { every, bars } => self.slice_by_grid(every, bars),
             DetectBeats => self.detect_beats(true),

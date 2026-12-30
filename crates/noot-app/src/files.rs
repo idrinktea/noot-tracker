@@ -95,6 +95,8 @@ pub enum Purpose {
     Bench,
     /// A file that is a stem of the sample in the sample editor.
     Stem,
+    /// One of the files of the model for stems. The others are taken from its folder.
+    Model,
     /// The file the settings of a module are written to, as a preset.
     Preset {
         module: Id,
@@ -150,6 +152,8 @@ pub(crate) enum Done {
         all: bool,
         result: Result<Vec<crate::stems::Made>, String>,
     },
+    /// The model for stems was fetched, or was not.
+    ModelFetched(Result<(), String>),
     /// A sample read from a file for the bench of the sample editor.
     ForBench {
         session: u64,
@@ -738,6 +742,7 @@ impl App {
             Done::SampleStems { session, serial, bench, hash, label, all, result } if session == self.session => {
                 self.stems_made((serial, bench, hash), label, all, result)
             }
+            Done::ModelFetched(result) => self.model_fetched(result),
             Done::ForBench { session, name, result } if session == self.session => match result {
                 Ok((stored, sound, sample)) => self.sample_onto_bench(stored, sound, sample),
                 Err(why) => self.status = format!("{name} was not loaded: {why}"),
@@ -837,6 +842,8 @@ impl App {
                     let _ = std::fs::create_dir_all(folder);
                 })
             }
+            // The files of the model are where the user put them: the list starts at home.
+            Purpose::Model => None,
             // The folder the render would go to, or the nearest one above it that is there.
             Purpose::Render => self.render_file().ancestors().skip(1).find(|f| f.is_dir()).map(PathBuf::from),
             _ => self.settings.projects.clone(),
@@ -865,6 +872,7 @@ impl App {
                             e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("zip"))
                         }
                         Purpose::Sample { .. } | Purpose::Bench | Purpose::Stem => is_sound_file(&e.path()),
+                        Purpose::Model => e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("onnx")),
                         Purpose::SampleCopy => crate::format_of(&e.path()) == Some(crate::Format::Wav),
                         Purpose::Render => crate::format_of(&e.path()).is_some(),
                         Purpose::Preset { .. } => e.path().extension().is_some_and(|x| x == crate::PRESET),
@@ -903,6 +911,7 @@ impl App {
                 self.settings.samples = folder;
                 self.run(Action::LoadStemFile(path));
             }
+            Purpose::Model => self.run(Action::LoadModelFiles(path)),
             Purpose::SampleCopy => {
                 self.settings.samples = folder;
                 let wav = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"));

@@ -20,10 +20,30 @@ pub enum StemWay {
     HitsAndTones,
     /// What is in the middle of a stereo mix, and what is at its sides.
     CentreAndSides,
+    /// The voice, the drums, the bass and the rest, from the Spleeter model.
+    Model,
+    /// The same four, from the Demucs that is installed on the computer.
+    Demucs,
 }
 
 /// Each way with its name, what it needs, and what the dialog says about it.
-pub const STEM_WAYS: [(StemWay, &str, &str, &str); 3] = [
+pub const STEM_WAYS: [(StemWay, &str, &str, &str); 5] = [
+    (
+        StemWay::Model,
+        "Spleeter model",
+        "needs the model",
+        "Four lanes: vocals, drums, bass and other, which is the rest. The model is from 2019: each stem has some of \
+         the other sounds in it, and can sound thin or watery. It is good enough to sample from.",
+    ),
+    (
+        StemWay::Demucs,
+        "Demucs",
+        "found on this computer",
+        "Four lanes: vocals, drums, bass and other, cleaner than those of the Spleeter model. NootTracker runs the \
+         Demucs that is installed on this computer, and reads its files back. This can take minutes. The first \
+         time, Demucs fetches its own model from the internet. Its makers say that the licence of that model is not \
+         clear: it was trained on music that was for research only.",
+    ),
     (
         StemWay::Files,
         "Stem files",
@@ -58,6 +78,10 @@ pub struct StemsDialog {
     /// The stems are made of the whole sample. Else of the selection, and they are silent
     /// outside it.
     pub whole: bool,
+    /// The dialog shows what a fetch of the model brings and from where, and asks.
+    pub ask: bool,
+    /// Where Demucs is on this computer, when it was found. The dialog offers Demucs only then.
+    pub demucs: Option<PathBuf>,
 }
 
 /// A lane of the sample editor: the sample itself, or one of its stems.
@@ -118,8 +142,21 @@ fn centre_and_sides(sound: &Sample, part: Range<usize>) -> [Sample; 2] {
     [(); 2].map(|()| Sample { data: made.next().expect("there are two"), ..part_of(sound, 0..0) })
 }
 
+/// A piece of the kind of a sound, as a sound of its length: the piece at its part, and
+/// silence around it. A piece that is a frame longer or shorter than the part is cut or filled.
+pub(crate) fn in_place(piece: &Sample, sound: &Sample, part: &Range<usize>) -> Sample {
+    let mut channels = piece.data.chunks(piece.frames().max(1));
+    remade(sound, |wave| {
+        let mut whole = vec![0.0; wave.len()];
+        let from = channels.next().unwrap_or(&[]);
+        let length = part.len().min(from.len());
+        whole[part.start..part.start + length].copy_from_slice(&from[..length]);
+        whole
+    })
+}
+
 /// A stem file as a lane of this sample: with its channels and at its rate, and as long.
-fn fitted(file: Sample, sound: &Sample) -> Result<Sample, String> {
+pub(crate) fn fitted(file: Sample, sound: &Sample) -> Result<Sample, String> {
     let stem = like(&file, sound);
     let (has, wanted) = (stem.frames(), sound.frames());
     if has.abs_diff(wanted) as f64 > NEAR * sound.rate {
@@ -200,7 +237,9 @@ impl App {
             self.status = "Stems are for a sample on the bench: load the file to the bench first".into();
             return;
         }
-        let dialog = StemsDialog { way: StemWay::HitsAndTones, whole: view.selection.0 == view.selection.1 };
+        let whole = view.selection.0 == view.selection.1;
+        let demucs = show.then(|| crate::demucs::find_program(&self.demucs_program)).flatten();
+        let dialog = StemsDialog { way: StemWay::Model, whole, ask: false, demucs };
         self.view.stems = show.then_some(dialog);
     }
 
@@ -256,6 +295,31 @@ impl App {
                 self.start_stems(doing, "Make stems: centre and sides".into(), true, move |_| {
                     let [centre, sides] = centre_and_sides(&sound, part);
                     Ok(vec![stored("centre", &centre), stored("sides", &sides)])
+                });
+            }
+            StemWay::Model if !self.model_is_here() => {
+                self.status = "The model is not on this computer: get it first".into();
+            }
+            StemWay::Model => {
+                let (folder, source) = (self.model_folder(), self.model_source.clone());
+                let doing = format!("Making the stems of {name} with the Spleeter model");
+                self.start_stems(doing, "Make stems: Spleeter model".into(), true, move |progress| {
+                    let nets = crate::model::nets(&folder, &source)?;
+                    let made = crate::model::model_stems(&nets, &sound, part, progress)?.ok_or("it was stopped")?;
+                    Ok(crate::MODEL_STEMS.iter().zip(made).map(|(name, stem)| stored(name, &stem)).collect())
+                });
+            }
+            StemWay::Demucs => {
+                let Some(program) = crate::demucs::find_program(&self.demucs_program) else {
+                    self.status = "Demucs was not found on this computer".into();
+                    return;
+                };
+                let folder = self.bench_folder.join(format!("demucs-{}-{}", std::process::id(), self.stem_serial));
+                let doing = format!("Making the stems of {name} with Demucs");
+                self.start_stems(doing, "Make stems: Demucs".into(), true, move |progress| {
+                    let made = crate::demucs::demucs_stems(&program, &sound, part, &folder, progress)?;
+                    let made = made.ok_or("it was stopped")?;
+                    Ok(made.iter().map(|(name, stem)| stored(name, stem)).collect())
                 });
             }
             StemWay::HitsAndTones => {

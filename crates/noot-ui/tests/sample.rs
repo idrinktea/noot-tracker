@@ -735,6 +735,7 @@ fn reset_puts_the_sound_back_as_it_was_loaded() {
 fn with_stems() -> Display {
     let mut display = a_drum_loop();
     display.click_on("Stems");
+    display.click_on("Hits and tones");
     display.click_on("Make the stems");
     display.app.wait();
     display.settle();
@@ -765,6 +766,7 @@ fn the_dialog_stems_makes_the_hits_and_the_tones_and_each_is_a_lane_under_the_sa
 
     // While the work runs, the dialog and the right column say how far it is, each with a way
     // to stop it. The status line says what is done too.
+    display.click_on("Hits and tones");
     display.click_on("Make the stems");
     assert_eq!(display.count("Making the hits and the tones of loop.wav"), 3);
     assert_eq!(display.count("Stop"), 2);
@@ -821,4 +823,104 @@ fn the_dialog_stems_takes_a_stem_off_or_all_of_them() {
     assert!(display.app.stems_in_editor().is_empty());
     display.click_on("Close");
     assert!(display.shows("Mono") && !display.shows("Mix") && !display.shows("STEMS"));
+}
+
+// ---- Stems from the Spleeter model
+
+/// Files of the size of the model, in the folder of the model. The dialog asks only whether
+/// the files are there.
+fn a_model_on_the_computer(display: &mut Display) {
+    let folder = display.app.model_folder();
+    std::fs::create_dir_all(&folder).unwrap();
+    for file in &mut display.app.model_source.files {
+        file.bytes = 100;
+        std::fs::write(folder.join(&file.name), [0; 100]).unwrap();
+    }
+}
+
+#[test]
+fn the_dialog_stems_asks_before_it_fetches_the_model_and_says_what_and_from_where() {
+    let mut display = a_drum_loop();
+    display.click_on("Stems");
+    assert!(display.shows("Spleeter model") && display.shows("needs the model: 78.7 MB"));
+    let (missing, _) = display.starting("The model is not on this computer.");
+    assert!(missing.contains("It is 4 files, 78.7 MB together."), "{missing}");
+    assert!(display.shows("Model files on this computer...") && !display.shows("Make the stems"));
+
+    // The question says where the files come from, how large they are, who serves them and
+    // under which licence. Nothing is fetched yet.
+    display.click_on("Get the model...");
+    assert!(display.shows("The program will fetch the model from the internet."));
+    assert!(display.shows("https://huggingface.co/Best-Practice/spleeter-4stems-onnx"));
+    assert!(display.shows("4 files, 78.7 MB together"));
+    let (served, _) = display.starting("Hugging Face, from the account");
+    assert!(served.contains("not of Deezer, who made the model, and not of the makers of NootTracker"), "{served}");
+    let (licence, _) = display.starting("The files say Apache-2.0.");
+    assert!(licence.contains("names the licence of the code only"), "{licence}");
+    let (how, _) = display.starting("The program fetches over https only");
+    assert!(how.contains("Nothing else is fetched, now or later."), "{how}");
+    assert!(display.shows("Fetch 78.7 MB") && !display.shows("Get the model..."));
+    assert_eq!(display.app.model_fetch_at_work(), None);
+    assert!(!display.app.model_folder().exists());
+
+    display.click_on("Not now");
+    assert!(!display.shows("Fetch 78.7 MB") && display.shows("Get the model..."));
+    assert_eq!(display.app.model_fetch_at_work(), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fetch_of_the_model_shows_how_far_it_is_and_can_be_stopped() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut display = a_drum_loop();
+    // A stand-in for curl that never ends.
+    let program = display.folder.join("curl");
+    std::fs::write(&program, "#!/bin/sh\nexec sleep 30\n").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    display.app.model_source.fetchers = vec![program];
+
+    display.click_on("Stems");
+    display.click_on("Get the model...");
+    display.click_on("Fetch 78.7 MB");
+    assert!(display.shows("Fetching the model: 0 bytes of 78.7 MB") && !display.shows("Fetch 78.7 MB"));
+    display.click_on("Stop the fetch");
+    display.app.wait();
+    display.settle();
+    assert!(display.shows("The model was not fetched: it was stopped") && display.shows("Get the model..."));
+}
+
+#[test]
+fn with_the_model_on_the_computer_the_dialog_makes_its_stems() {
+    let mut display = a_drum_loop();
+    a_model_on_the_computer(&mut display);
+    display.click_on("Stems");
+    assert!(display.shows("the model is on this computer") && !display.shows("Get the model..."));
+    assert!(display.shows("Make the stems"));
+    display.click_on("Make the stems");
+    display.app.wait();
+    display.settle();
+    // These files are no nets. The status line says so, and the dialog stays.
+    let (status, _) = display.starting("No stem was made:");
+    assert!(status.contains("is not the file that this version of the program knows"), "{status}");
+    assert!(display.shows("WHERE THE STEMS COME FROM"));
+}
+
+#[test]
+fn the_dialog_stems_offers_demucs_only_when_it_is_on_the_computer() {
+    let mut display = a_drum_loop();
+    display.click_on("Stems");
+    assert!(display.shows("Spleeter model") && !display.shows("Demucs"));
+    display.click_on("Close");
+
+    // A file stands for the program.
+    let program = display.folder.join("demucs");
+    std::fs::write(&program, "").unwrap();
+    display.app.demucs_program = program;
+    display.click_on("Stems");
+    assert!(display.shows("Demucs") && display.shows("found on this computer"));
+    let (about, _) = display.starting("Four lanes: vocals, drums, bass and other, cleaner");
+    assert!(about.contains("The first time, Demucs fetches its own model from the internet."), "{about}");
+    assert!(about.contains("the licence of that model is not clear"), "{about}");
+    display.click_on("Demucs");
+    assert!(display.shows("Make the stems"));
 }
