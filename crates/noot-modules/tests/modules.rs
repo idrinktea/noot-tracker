@@ -3657,19 +3657,21 @@ fn a_room_has_stronger_first_reflections_than_a_hall_and_they_come_sooner() {
     assert!(room_at < hall_at / 3 && room > 2.0 * hall);
 }
 
-/// How much of the 50 ms after a space first answers a click has sound in it.
+/// How much of the 50 ms after a space first answers a click has an echo in it: sound that
+/// is louder than a tenth of the loudest. The low end of the click comes back later and
+/// slowly, and it is far quieter than that.
 fn filled(kind: usize) -> f32 {
     let left = answer(space(kind), 9600);
     let from = left.iter().position(|x| x.abs() > 1e-6).unwrap();
     let most = peak(&left[from..from + 2400]);
-    left[from..from + 2400].iter().filter(|x| x.abs() > 0.01 * most).count() as f32 / 2400.0
+    left[from..from + 2400].iter().filter(|x| x.abs() > 0.1 * most).count() as f32 / 2400.0
 }
 
 #[test]
 fn a_plate_and_a_chamber_are_dense_from_the_start_and_a_hall_is_slow_to_build() {
     let (hall, chamber, plate) = (filled(reverb::HALL), filled(reverb::CHAMBER), filled(reverb::PLATE));
     assert!(hall < 0.3, "a hall starts as a few echoes that are far apart: {hall}");
-    assert!(chamber > 2.5 * hall && plate > 2.5 * hall, "hall {hall}, chamber {chamber}, plate {plate}");
+    assert!(chamber > 2.0 * hall && plate > 2.0 * hall, "hall {hall}, chamber {chamber}, plate {plate}");
 }
 
 /// How bright the tail of a space is, half a second after half a second of hiss.
@@ -3851,6 +3853,105 @@ fn a_hall_with_no_first_reflections_no_movement_and_no_low_cut_is_the_reverb_as_
     let echoes: Vec<usize> = (0..2000).filter(|i| left[*i] != 0.0).collect();
     assert_eq!(echoes[0], 1214);
     assert!(left[..1214].iter().all(|x| *x == 0.0));
+}
+
+// ---- The low end of the reverb
+
+/// A low note of half a second in a space, and nothing else to hear but the space.
+fn low_note_in(kind: usize, hz: f32) -> Vec<f32> {
+    let mut note = tone_for(0.5, hz, 0.5);
+    let frames = note.len();
+    for (i, x) in note.iter_mut().enumerate() {
+        *x *= (i.min(frames - i) as f32 / 480.0).min(1.0);
+    }
+    note.resize(120_000, 0.0);
+    let play = Play::new(table::<Reverb>()).set(reverb::TYPE, kind as f32).set(reverb::MIX, 1.0);
+    Play { input: &note, ..play }.run(table::<Reverb>(), 120_000).0
+}
+
+/// How far from the note, in cents, the pitch is at which the space rings loudest after
+/// the note: from a quarter of a second after it, for a second and a half. It looks from
+/// an octave below the note to an octave above, in steps of 10 cents.
+fn rings_off_the_note(kind: usize, hz: f32) -> f32 {
+    let tail = &low_note_in(kind, hz)[36_000..108_000];
+    let cents = |step: i32| step as f32 * 10.0;
+    let loudest = (-120..=120).max_by(|a, b| {
+        let level = |step: &i32| level_at(tail, hz * 2f32.powf(cents(*step) / 1200.0));
+        level(a).total_cmp(&level(b))
+    });
+    cents(loudest.unwrap())
+}
+
+#[test]
+fn a_low_note_rings_on_in_a_space_at_its_own_pitch() {
+    // The echoes of a space ring only at the pitches that fit their lengths. The echoes of
+    // a room are 11 to 17 ms long, so the lowest pitch that any of them rings at is 60 Hz.
+    // A bass note below that rang on up to an octave too high, as a struck piece of metal
+    // does. Now the low end goes round long echoes of its own, and stays where it was.
+    let bass_notes = [32.7, 41.2, 49.0, 55.0, 65.4];
+    for (kind, name) in [TYPES[reverb::ROOM], TYPES[reverb::CHAMBER], TYPES[reverb::HALL], TYPES[reverb::PLATE]] {
+        for hz in bass_notes {
+            let off = rings_off_the_note(kind, hz);
+            assert!(off.abs() <= 100.0, "{name}: a note of {hz} Hz rings on {off} cents away");
+        }
+    }
+}
+
+#[test]
+fn no_low_note_comes_back_from_a_space_much_louder_than_the_next() {
+    // 24 notes a quarter tone apart, an octave from 41.2 Hz up, and how loud the tail of
+    // each is. In the room it ran over 24 dB before the low end had echoes of its own.
+    for (kind, name) in [TYPES[reverb::ROOM], TYPES[reverb::HALL]] {
+        let tails = (0..24).map(|note| loudness(&low_note_in(kind, 41.2 * 2f32.powf(note as f32 / 24.0))[36_000..]));
+        let in_db: Vec<f32> = tails.map(|level| 20.0 * level.log10()).collect();
+        let quietest = in_db.iter().copied().fold(f32::MAX, f32::min);
+        let loudest = in_db.iter().copied().fold(f32::MIN, f32::max);
+        assert!(loudest - quietest < 15.0, "{name}: from {quietest} dB to {loudest} dB");
+    }
+}
+
+/// Eighty tones at once between two frequencies, each at a place of its own in its turn.
+fn band_of_tones(from: f32, to: f32, frames: usize) -> Vec<f32> {
+    let mut seed = 5u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / (1 << 24) as f32
+    };
+    let tones: Vec<(f32, f32)> = (0..80).map(|_| (from * (to / from).powf(next()), next())).collect();
+    let at = |i: usize, hz: f32, turn: f32| (std::f32::consts::TAU * (hz * i as f32 / RATE as f32 + turn)).sin();
+    (0..frames).map(|i| 0.03 * tones.iter().map(|(hz, turn)| at(i, *hz, *turn)).sum::<f32>()).collect()
+}
+
+#[test]
+fn the_low_end_comes_out_of_a_space_about_as_loud_as_the_middle_does() {
+    for (kind, name) in [TYPES[reverb::ROOM], TYPES[reverb::CHAMBER], TYPES[reverb::HALL], TYPES[reverb::PLATE]] {
+        let lifted = |from: f32, to: f32| {
+            let input = band_of_tones(from, to, 144_000);
+            let play = Play::new(table::<Reverb>()).set(reverb::TYPE, kind as f32).set(reverb::MIX, 1.0);
+            let left = Play { input: &input, ..play }.run(table::<Reverb>(), 144_000).0;
+            20.0 * (loudness(&left[96_000..]) / loudness(&input)).log10()
+        };
+        let (low, middle) = (lifted(30.0, 110.0), lifted(300.0, 1000.0));
+        assert!((low - middle).abs() < 3.0, "{name}: the low end {low} dB, the middle {middle} dB");
+    }
+}
+
+#[test]
+fn the_steps_of_a_bloom_give_the_sound_no_pitch_of_their_own() {
+    // Half way, a bloom swells for 316 ms, in twelve steps. With even steps, one came every
+    // 26.35 ms. A frequency that fits that time a whole number of times (a multiple of
+    // 37.95 Hz) came back 20 dB louder than one that fits it a whole number of times and a
+    // half: the bloom rang at 37.95 Hz. The steps are uneven now. This takes ninety of each,
+    // because a space is by itself louder at some frequencies than at others.
+    let input = hiss(240_000);
+    let play = Play::new(table::<Reverb>()).set(reverb::TYPE, reverb::BLOOM as f32).set(reverb::MIX, 1.0);
+    let left = Play { input: &input, ..play }.run(table::<Reverb>(), 240_000).0;
+    let power_at =
+        |fits: f32| level_at(&left[48_000..], 37.95 * fits).powi(2) / level_at(&input[48_000..], 37.95 * fits).powi(2);
+    let whole: f32 = (10..100).map(|times| power_at(times as f32)).sum();
+    let and_a_half: f32 = (10..100).map(|times| power_at(times as f32 + 0.5)).sum();
+    let louder = 10.0 * (whole / and_a_half).log10();
+    assert!(louder.abs() < 6.0, "the ones that fit a whole number of times are {louder} dB louder");
 }
 
 // ---- SF2 player

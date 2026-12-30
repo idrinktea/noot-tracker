@@ -2052,6 +2052,14 @@ These seven are in the queue behind the five tasks above. The work on them start
    - Decided: it is a module of its own beside "Stereo width", which stays the plain tool. It is listed with the modulation effects, as the chorus is.
    - Left out of what the research found: a guard that holds the difference below the middle, a high cut of the made-up side, and a width for each band.
    - Limit: it was measured in tests and was not listened to.
+2. **The reverb and low notes** (section 7, "Reverb"). The review found two faults, and both are fixed. It was done by reading the code and by measuring, and not by ear.
+   - Fault 1, in every type. A space was made of echoes that go round, 11 to 17 ms long in the room and 25 to 37 ms in the hall. An echo that goes round rings only at the pitches that fit its length. Below about 100 Hz those pitches are few and far apart. So a bass note rang on at the nearest of them and not at its own pitch, as a struck piece of metal does. Measured, with 42 notes from 32.7 Hz to 107 Hz: in the room, half of the notes rang on more than 220 cents away, and some an octave away. In the hall, one note in ten rang on more than 170 cents away. The level of the tail also changed by up to 24 dB from one note to the next.
+   - Fix 1. The low end of what goes into a space now goes round eight long echoes of its own (97 to 199 ms in the hall), and what comes out of each goes into all of them. Together they are 1.2 seconds long, so the pitches they ring at are less than 1 Hz apart. The rest of the sound goes round the echoes as before. Where the two part depends on the size of the space: 130 Hz in the hall, 290 Hz in the room, 65 Hz in the cloud.
+   - Measured after: in every type, nine notes in ten ring on within 70 cents, which is as near as a note of half a second can be told. The level of the tails changes by 11 to 12 dB. The low end comes out as loud as the middle, within 3 dB.
+   - Fault 2, in the bloom. Its swell brought the sound in twelve times, at even steps. Half way, a step is 26 ms. Every frequency that fits a step a whole number of times (the multiples of 38 Hz) came back 20 dB louder than the ones between, so the bloom rang at 38 Hz and its multiples, whatever was played. This is why the bloom was the worst.
+   - Fix 2. The twelve steps are uneven now, and some bring the sound in upside down.
+   - What changes for the ear: the middle and the top of every type are as they were. The low end of every type is different: it rings at the pitch of the note, and it is no longer louder on some notes. A project that used a reverb on bass will sound different, and this is the fix that was asked for. No new version of the module was made, because 1.0.0 is not tagged.
+   - Limit: this was measured and was not listened to.
 
 ---
 

@@ -1,4 +1,4 @@
-use noot_dsp::{DelayLine, Shifter, approach};
+use noot_dsp::{DelayLine, Filter, HIGH, LOW, Shifter, approach};
 use noot_module_api::*;
 use std::f32::consts::TAU;
 
@@ -133,8 +133,34 @@ const MOVES_MS: f32 = 0.4;
 const DRIP_STAGES: usize = 100;
 const DRIP: f32 = 0.62;
 const DRIP_BELOW_HZ: f32 = 4300.0;
-/// A bloom swells in this many steps.
-const SWELLS: usize = 12;
+/// A bloom swells in these steps. Each is how far through the swell the sound comes in
+/// again, and how loud. The steps are not even, and some come in upside down: with even
+/// steps, every frequency that fits the step a whole number of times came back 20 dB louder
+/// than those between, and the bloom rang at those frequencies. With these, the ones that
+/// come back loudest are not evenly spaced, so they make no pitch.
+const SWELLS: [f32; 12] = [-0.052, 0.200, -0.279, 0.304, -0.436, -0.488, -0.565, -0.669, 0.719, 0.855, -0.951, -1.000];
+/// The low end of the sound goes round long echoes of its own. An echo rings only at the
+/// pitches that fit its length, and the short echoes of the space have few of those below
+/// this frequency (in the hall at its usual size): a low note rang on at another pitch.
+const LOWS_BELOW_HZ: f32 = 130.0;
+/// The lengths of the long echoes, in ms, in the hall at its usual size. Together they are
+/// 1.2 seconds, so the pitches they ring at are less than 1 Hz apart.
+const LOWS_MS: [f32; 8] = [97.3, 113.9, 127.1, 139.7, 151.3, 167.9, 181.1, 199.3];
+/// Which way up the low end goes into each long echo, and which way up each comes out to
+/// the left and to the right. With all of them the same way up, some low notes came back
+/// 15 dB quieter than the rest. With these it is 6 dB. They were found by trying them all.
+const LOWS_IN: [f32; 8] = [1.0, 1.0, -1.0, -1.0, -1.0, 1.0, -1.0, 1.0];
+const LOWS_OUT: [[f32; 8]; 2] =
+    [[1.0, 1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 1.0], [1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0]];
+/// The long echoes are at the least and at the most this long, against those of the hall.
+const LOWS_SHORTEST: f32 = 0.6;
+const LOWS_LONGEST: f32 = 2.0;
+/// The short echoes that smear the others make them this much louder on the way out. The
+/// long echoes do not go through those, so they are turned up by as much. With this, a low
+/// sound comes out of the space as loud as a sound from the middle does.
+const LOWS_LEVEL: f32 = 5.4;
+/// The resonance at which the filter that takes the low end out has no bump.
+const FLAT: f32 = 0.308;
 /// A shimmer feeds the sound back into the space an octave higher after this long, in ms,
 /// and at the most this much of it each time.
 const CLIMB_MS: f32 = 150.0;
@@ -206,6 +232,8 @@ struct Now {
     moves: f32,
     /// What makes up for echoes of another length being louder or quieter than the hall's.
     level: f32,
+    /// The same for the long echoes of the low end.
+    low_level: f32,
     /// How loud the first reflections are.
     first: f32,
     character: f32,
@@ -224,6 +252,10 @@ struct Now {
 struct Space {
     kind: usize,
     sides: [Side; 2],
+    /// The long echoes of the low end, and the filters that take the low end out for them:
+    /// one that parts the two, and one more for each part to make the cut steep.
+    long: [Echo; 8],
+    split: [Filter; 3],
     spreads: [Echo; 4],
     drip: Drip,
     shifter: Shifter,
@@ -247,10 +279,11 @@ fn rings(length: f32, decay: f32) -> f32 {
 impl Space {
     fn clear(&mut self) {
         let sides = self.sides.iter_mut().flat_map(|side| side.echoes.iter_mut().chain(&mut side.smears));
-        for echo in sides.chain(&mut self.spreads) {
+        for echo in sides.chain(&mut self.spreads).chain(&mut self.long) {
             echo.line.clear();
             echo.dull = 0.0;
         }
+        self.split = Default::default();
         self.drip.kept.fill(0.0);
         self.shifter.clear();
         self.climb.clear();
@@ -273,6 +306,14 @@ impl Space {
         for (spread, ms) in self.spreads.iter_mut().zip(SPREADS_MS) {
             spread.length = (ms * kind.smear * 0.001 * rate) as usize as f32;
         }
+        let low_longer = longer.clamp(LOWS_SHORTEST, LOWS_LONGEST);
+        for (echo, ms) in self.long.iter_mut().zip(LOWS_MS) {
+            echo.length = (ms * low_longer * 0.001 * rate) as usize as f32;
+            echo.again = 10f32.powf(-3.0 * echo.length / decay);
+        }
+        // The shorter the echoes of the space, the higher the pitches they start to be few at.
+        self.split.iter_mut().for_each(|filter| filter.set(LOWS_BELOW_HZ / longer, FLAT, rate));
+        let low_length = LOWS_MS.iter().sum::<f32>() / 8.0 * low_longer * 0.001 * rate;
         let keep = |hz: f32| 1.0 - (-TAU * hz / rate).exp();
         let character = set[CHARACTER];
         self.now = Now {
@@ -281,6 +322,7 @@ impl Space {
             dense: if self.kind == CLOUD { 0.3 + 0.5 * character } else { kind.dense },
             moves: (set[MOVEMENT] + kind.moves) * MOVES_MS * 0.001 * rate,
             level: (rings(hall, decay) / rings(hall * longer, decay)).sqrt(),
+            low_level: LOWS_LEVEL * (rings(hall, decay) / rings(low_length, decay)).sqrt(),
             first: character * FIRST / (2.0 * INTO),
             character,
             // From 50 ms to 2 seconds.
@@ -292,7 +334,7 @@ impl Space {
             slide: approach(200.0, rate),
         };
         if self.fresh {
-            let echoes = self.sides.iter_mut().flat_map(|side| &mut side.echoes);
+            let echoes = self.sides.iter_mut().flat_map(|side| &mut side.echoes).chain(&mut self.long);
             echoes.for_each(|echo| echo.back = echo.length);
             self.fresh = false;
         }
@@ -304,8 +346,8 @@ impl Space {
         let (kind, now) = (&KINDS[self.kind], self.now);
         let mut goes_in = if self.kind == BLOOM {
             // The sound comes in again and again, louder each time, over the time of the swell.
-            let steps = (1..=SWELLS).map(|step| step as f32 / SWELLS as f32);
-            steps.map(|step| before.read(wait + 1.0 + now.swell * step) * step).sum::<f32>() / 2.55
+            let steps = SWELLS.iter().map(|step| before.read(wait + 1.0 + now.swell * step.abs()) * step);
+            steps.sum::<f32>() / SWELLS.iter().map(|step| step * step).sum::<f32>().sqrt()
         } else {
             before.read(wait + 1.0)
         };
@@ -332,6 +374,8 @@ impl Space {
             self.highs += (goes_in - self.highs) * now.high;
             self.climb.write(self.shifter.next(self.highs, 2.0));
         }
+        let [below, _, above] = self.split[0].next(goes_in);
+        let (low, high) = (self.split[1].next(below)[LOW], self.split[2].next(above)[HIGH]);
         let mut wet = [0.0; 2];
         for (side, wet) in self.sides.iter_mut().zip(&mut wet) {
             for echo in &mut side.echoes {
@@ -344,7 +388,7 @@ impl Space {
                 }
                 let back = echo.line.read(at);
                 echo.dull = back + (echo.dull - back) * now.damp;
-                echo.line.write(goes_in + echo.dull * echo.again);
+                echo.line.write(high + echo.dull * echo.again);
                 *wet += back;
             }
             for smear in &mut side.smears {
@@ -353,6 +397,24 @@ impl Space {
                 *wet = back - *wet;
             }
             *wet *= now.level;
+        }
+        // The long echoes of the low end. What comes out of each goes into all of them, so
+        // that they ring at many pitches that are close together, and not each at its own.
+        let mut round = [0.0; 8];
+        for (k, (echo, round)) in self.long.iter_mut().zip(&mut round).enumerate() {
+            echo.back += (echo.length - echo.back) * now.slide;
+            let back = echo.line.read(echo.back);
+            wet[0] += back * LOWS_OUT[0][k] * now.low_level;
+            wet[1] += back * LOWS_OUT[1][k] * now.low_level;
+            *round = back * echo.again;
+        }
+        for step in [1, 2, 4] {
+            for k in (0..8).filter(|k| k & step == 0) {
+                (round[k], round[k + step]) = (round[k] + round[k + step], round[k] - round[k + step]);
+            }
+        }
+        for ((echo, round), way_up) in self.long.iter_mut().zip(round).zip(LOWS_IN) {
+            echo.line.write(low * way_up + round * std::f32::consts::FRAC_1_SQRT_2 * 0.5);
         }
         for (wet, later) in wet.iter_mut().zip([1.0, 1.11]) {
             for (ms, level) in kind.first {
@@ -455,6 +517,9 @@ impl Module for Reverb {
             }
             for (spread, length) in space.spreads.iter_mut().zip(SPREADS_MS) {
                 spread.line = DelayLine::new(ms(length * 5.0) + 2);
+            }
+            for (echo, length) in space.long.iter_mut().zip(LOWS_MS) {
+                echo.line = DelayLine::new(ms(length * LOWS_LONGEST) + 4);
             }
             space.drip = Drip::new(self.rate);
             space.shifter = Shifter::new(ms(50.0));
