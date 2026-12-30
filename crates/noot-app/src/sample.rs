@@ -155,17 +155,17 @@ impl Peaks {
 }
 
 /// The channels of a sample, one after another.
-fn channels(sample: &Sample) -> impl Iterator<Item = &[f32]> {
+pub(crate) fn channels(sample: &Sample) -> impl Iterator<Item = &[f32]> {
     sample.data.chunks(sample.frames().max(1))
 }
 
 /// A sample of the same kind, with each channel made from the old one.
-fn remade(sample: &Sample, channel: impl FnMut(&[f32]) -> Vec<f32>) -> Sample {
+pub(crate) fn remade(sample: &Sample, channel: impl FnMut(&[f32]) -> Vec<f32>) -> Sample {
     let data = channels(sample).flat_map(channel).collect();
     Sample { channels: sample.channels, rate: sample.rate, bits: sample.bits, data, state: Vec::new() }
 }
 
-fn part_of(sample: &Sample, frames: Range<usize>) -> Sample {
+pub(crate) fn part_of(sample: &Sample, frames: Range<usize>) -> Sample {
     remade(sample, |wave| wave[frames.clone()].to_vec())
 }
 
@@ -182,7 +182,7 @@ fn replaced(sample: &Sample, frames: Range<usize>, piece: &Sample) -> Sample {
 
 /// Each frame of each part multiplied by a gain, which is worked out from how far into its
 /// part the frame is and how long the part is.
-fn scaled(sample: &Sample, parts: &[Range<usize>], gain: impl Fn(usize, usize) -> f32) -> Sample {
+pub(crate) fn scaled(sample: &Sample, parts: &[Range<usize>], gain: impl Fn(usize, usize) -> f32) -> Sample {
     remade(sample, |wave| {
         let mut wave = wave.to_vec();
         for part in parts {
@@ -588,58 +588,6 @@ impl App {
         }
     }
 
-    /// Puts each slice that is picked into a slot of its own, as a sample with no markers:
-    /// the first of them in the sample goes to the first empty slot of the module, and so on.
-    /// The sample they are from stays as it is.
-    pub(crate) fn extract_slices(&mut self) {
-        let Some((wanted, sound)) = self.sample_in_editor().map(|(wanted, sound)| (wanted.clone(), sound.clone()))
-        else {
-            return;
-        };
-        let view = self.view.sample.clone().expect("there is a sample in it");
-        let Some(module) = view.place.module() else { return };
-        let mut picked = view.slices.clone();
-        picked.sort_unstable();
-        if picked.is_empty() {
-            self.status = "Click the slices that are to go to slots of their own first".into();
-            return;
-        }
-        let slots = self.doc.module(module).map_or(&[][..], |module| &module.samples);
-        let empty: Vec<usize> = (0..slots.len()).filter(|slot| slots[*slot].is_none()).collect();
-        if empty.len() < picked.len() {
-            use crate::history::counted;
-            self.status = match empty.len() {
-                0 => "The module has no empty slot".into(),
-                n => format!("The module has {} for {}", counted(n, "empty slot"), counted(picked.len(), "slice")),
-            };
-            return;
-        }
-        let stem = wanted.name.rsplit_once('.').map_or(wanted.name.as_str(), |(stem, _)| stem);
-        let mut made = Vec::new();
-        for (slice, slot) in picked.iter().zip(empty) {
-            let start = if *slice == 0 { 0 } else { wanted.slices[slice - 1] as usize };
-            let end = wanted.slices.get(*slice).map_or(sound.frames(), |at| *at as usize);
-            let bytes = noot_storage::encode(&part_of(&sound, start..end));
-            let (hash, name) = (noot_storage::hash(&bytes), format!("{stem} slice {}", slice + 1));
-            // What is kept in memory is what the file gives back.
-            let new = noot_storage::decode(&bytes).expect("it was written a moment ago");
-            self.samples.insert(hash.clone(), Arc::new(new));
-            if !self.unsaved.iter().any(|sample| sample.hash == hash) {
-                self.unsaved.push(Arc::new(StoredSample { hash: hash.clone(), name: name.clone(), bytes }));
-            }
-            made.push((slot, SampleRef { hash, name, ..Default::default() }));
-        }
-        let (first, last) = (made[0].0 + 1, made[made.len() - 1].0 + 1);
-        let (label, went) = match made.len() {
-            1 => ("Extract slice", format!("The slice is in slot {first}")),
-            n => ("Extract slices", format!("The {n} slices are in slots {first} to {last}")),
-        };
-        let put = |m: &mut noot_doc::Module| made.into_iter().for_each(|(slot, sample)| m.samples[slot] = Some(sample));
-        if self.edit(label, |e| e.change_module(module, put)) {
-            self.status = went;
-        }
-    }
-
     pub(crate) fn edit_sample(&mut self, edit: SampleEdit) {
         use SampleEdit::*;
         let Some((wanted, sound)) = self.sample_in_editor().map(|(wanted, sound)| (wanted.clone(), sound.clone()))
@@ -857,7 +805,7 @@ impl App {
                     view.shown = (0, frames);
                 }
             }
-            None => self.view.sample = None,
+            None => (self.view.sample, self.view.send) = (None, None),
         }
     }
 }

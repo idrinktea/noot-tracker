@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use noot_app::{Action, Cursor, Pick, SampleEdit, Selected, Tab};
+use noot_app::{Action, Cursor, Pick, SampleEdit, Selected, Sending, Tab};
 use noot_doc::Id;
 use std::f32::consts::TAU;
 
@@ -379,18 +379,28 @@ fn in_slot(studio: &Studio, slicer: Id, slot: usize) -> Option<noot_doc::SampleR
     studio.app.doc().module(slicer).unwrap().samples[slot].clone()
 }
 
+/// Sends what is picked to the next free slots of the beat slicer, as it is cut: with no
+/// fade at the ends.
+fn send(studio: &mut Studio) {
+    studio.run(Action::ShowSend(true));
+    let sending = studio.app.view.send.clone().unwrap();
+    studio.run(Action::SetSend(Sending { fade: false, ..sending }));
+    studio.run(Action::SendNow);
+}
+
 #[test]
-fn extract_puts_each_slice_that_is_picked_into_an_empty_slot_of_its_own() {
+fn send_puts_each_slice_that_is_picked_into_a_free_slot_of_its_own() {
     let (mut studio, slicer) = slicing();
     studio.run(Action::SliceEvenly(4));
     // The last slice is picked first. They go to the slots in the order they have in the loop.
     select_slice(&mut studio, 3, Pick::Only);
     select_slice(&mut studio, 1, Pick::Toggle);
-    studio.run(Action::ExtractSlices);
-    assert_eq!(studio.app.status, "The 2 slices are in slots 2 to 3");
+    send(&mut studio);
+    assert_eq!(studio.app.status, "The 2 slices are in slots 2 to 3 of Beat slicer");
+    assert_eq!(studio.app.undo_label(), Some("Send 2 slices to Beat slicer"));
 
     let (second, fourth) = (in_slot(&studio, slicer, 1).unwrap(), in_slot(&studio, slicer, 2).unwrap());
-    assert_eq!((second.name.as_str(), fourth.name.as_str()), ("loop slice 2", "loop slice 4"));
+    assert_eq!((second.name.as_str(), fourth.name.as_str()), ("loop - 2", "loop - 4"));
     assert!(second.slices.is_empty() && fourth.slices.is_empty(), "each is one slice: it has no markers");
     let sound = |slot: usize| studio.app.sample(slicer, slot).unwrap().data.clone();
     assert_eq!((sound(1).len(), sound(2).len()), (HIT, HIT));
@@ -403,25 +413,23 @@ fn extract_puts_each_slice_that_is_picked_into_an_empty_slot_of_its_own() {
 }
 
 #[test]
-fn extract_says_what_is_missing_when_no_slice_is_picked_or_too_few_slots_are_empty() {
+fn send_does_nothing_by_halves_when_too_few_slots_are_free() {
     let (mut studio, slicer) = slicing();
     studio.run(Action::SliceEvenly(16));
-    studio.run(Action::ExtractSlices);
-    assert_eq!(studio.app.status, "Click the slices that are to go to slots of their own first");
-
-    // The loop is in the first of the sixteen slots.
-    select_slice(&mut studio, 0, Pick::Only);
-    select_slice(&mut studio, 15, Pick::Through);
-    studio.run(Action::ExtractSlices);
-    assert_eq!(studio.app.status, "The module has 15 empty slots for 16 slices");
+    // With no slice picked, all sixteen go. The loop is in the first of the sixteen slots.
+    send(&mut studio);
+    assert_eq!(studio.app.status, "No slot is left for 1 slice");
     assert!(in_slot(&studio, slicer, 1).is_none(), "nothing is done by halves");
+    assert!(studio.app.view.send.is_some(), "the dialog stays, so that the user can change it");
 
+    select_slice(&mut studio, 0, Pick::Only);
     select_slice(&mut studio, 14, Pick::Through);
-    studio.run(Action::ExtractSlices);
-    assert_eq!(studio.app.status, "The 15 slices are in slots 2 to 16");
+    send(&mut studio);
+    assert_eq!(studio.app.status, "The 15 slices are in slots 2 to 16 of Beat slicer");
+    assert_eq!(studio.app.view.send, None, "the dialog closes when the slices are sent");
     select_slice(&mut studio, 15, Pick::Only);
-    studio.run(Action::ExtractSlices);
-    assert_eq!(studio.app.status, "The module has no empty slot");
+    send(&mut studio);
+    assert_eq!(studio.app.status, "No slot is left for 1 slice");
 }
 
 /// How many times a sound rises through zero.
@@ -434,8 +442,8 @@ fn a_slot_with_one_slice_is_played_higher_or_lower_by_the_note() {
     let (mut studio, slicer) = slicing();
     studio.run(Action::SliceEvenly(4));
     select_slice(&mut studio, 3, Pick::Only);
-    studio.run(Action::ExtractSlices);
-    assert_eq!(studio.app.status, "The slice is in slot 2");
+    send(&mut studio);
+    assert_eq!(studio.app.status, "The slice is in slot 2 of Beat slicer");
     // The notes play the second slot now.
     studio.run(Action::SetParam { module: slicer, param: SLOT, value: 1.0, done: true });
     studio.settle();

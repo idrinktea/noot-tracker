@@ -765,13 +765,13 @@ pub static COMMANDS: &[Command] = &[
         Action::AddSlice,
     ),
     command(
-        "sample.extract",
-        "Extract the slices",
+        "sample.send",
+        "Send to slots",
         "",
         Sample,
         Edit,
-        "Puts each slice that is picked into a slot of its own: the next empty slots of the module. A beat slicer plays such a slot higher or lower by the note",
-        Action::ExtractSlices,
+        "Puts a copy of the selection, or of each slice, into the slots of a module: any module that loads a sample, or a new one. The sample that is cut stays as it is",
+        Action::ShowSend(true),
     ),
     command(
         "sample.reset",

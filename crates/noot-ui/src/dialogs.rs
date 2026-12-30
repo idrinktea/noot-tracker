@@ -1,10 +1,16 @@
 //! What is shown over the window: a question to answer, the file list, the render dialog or
 //! the key picker.
 
-use crate::theme::Theme;
+use crate::theme::{self, BODY, SMALL, Theme, mix};
 use crate::timeline::place;
-use egui::{Checkbox, Context, DragValue, Id, Key, Modal, ProgressBar, RichText, ScrollArea, TextEdit, Ui};
-use noot_app::{Action, App, Depth, Format, KeyFor, Purpose, RATES, Range, clock, counted};
+use egui::{
+    Align2, Checkbox, Context, DragValue, Id, Key, Modal, ProgressBar, RichText, ScrollArea, Sense, Stroke, TextEdit,
+    Ui, vec2,
+};
+use noot_app::{
+    Action, App, Depth, Format, KeyFor, Purpose, RATES, Range, SEND_KINDS, SendPlan, SendTo, Sending, Sent, clock,
+    counted,
+};
 use noot_music::{FAMILIES, SCALES};
 
 pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String, scale_search: &mut String) {
@@ -115,6 +121,8 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
             }
         });
         ctx.request_repaint();
+    } else if app.view.send.is_some() {
+        chosen = send(ctx, app, theme);
     } else if app.render.open {
         chosen = render(ctx, app, theme);
     } else if app.key_picker.is_some() {
@@ -125,6 +133,200 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
     if let Some(action) = chosen {
         app.run(action);
     }
+}
+
+/// What the dialog "Send to slots" says will be done, or why nothing can be sent yet.
+fn send_summary(app: &App, now: &Sending, plan: &SendPlan, to: &str) -> (bool, String) {
+    let pieces = plan.pieces.len();
+    if pieces == 0 {
+        let why = match now.what {
+            Sent::Selection => "Nothing is selected. Drag across the wave first.",
+            _ => "No slice is picked. Click slices in the wave first.",
+        };
+        return (false, why.into());
+    }
+    if plan.left_over > 0 {
+        let no_slot = match (now.what == Sent::Selection || now.one_slot, plan.left_over) {
+            (true, _) => "No slot is left for it".into(),
+            (false, 1) => "1 slice has no slot to go to".into(),
+            (false, n) => format!("{n} slices have no slot to go to"),
+        };
+        return (false, format!("{no_slot}. Choose another first slot, or another module."));
+    }
+    let taken: Vec<usize> = (0..plan.slots.len()).filter(|slot| plan.slots[*slot].1.is_some()).collect();
+    let goes = match (now.what, pieces) {
+        (Sent::Selection, _) => "The selection goes".into(),
+        (_, 1) => "1 slice goes".into(),
+        (_, n) => format!("{n} slices go"),
+    };
+    let slots = match taken[..] {
+        [one] => format!("slot {}", one + 1),
+        [first, .., last] => format!("the slots {} to {}", first + 1, last + 1),
+        [] => String::new(),
+    };
+    let replaced: Vec<String> = taken
+        .iter()
+        .filter_map(|slot| plan.slots[*slot].0.as_ref().map(|old| format!("{old} in slot {}", slot + 1)))
+        .collect();
+    let replaces = match replaced.len() {
+        0 => String::new(),
+        n => format!(" It replaces {}: {}.", counted(n, "sample"), replaced.join(", ")),
+    };
+    let as_one = if now.one_slot && pieces > 1 && app.sends_to_a_slicer(&now.to) { ", as one sample" } else { "" };
+    (true, format!("{goes} to {slots} of {to}{as_one}.{replaces} One undo takes it back."))
+}
+
+/// The dialog "Send to slots" of the sample editor. Returns what the user asked for in it.
+fn send(ctx: &Context, app: &App, theme: &Theme) -> Option<Action> {
+    let (mut now, plan) = (app.view.send.clone()?, app.send_plan()?);
+    let (view, (sample, _)) = (app.view.sample.as_ref()?, app.sample_in_editor()?);
+    let mut chosen = None;
+    let quiet = |text: &str| RichText::new(text).color(theme.ink[2]);
+    let heading = |ui: &mut Ui, text: &str| {
+        ui.add_space(10.0);
+        ui.label(RichText::new(text).size(9.5).color(theme.ink[2]));
+    };
+    let name_of = |to: &SendTo| match to {
+        SendTo::Module(id) => app.doc().module(*id).map_or(String::new(), |m| m.name.clone()),
+        SendTo::New(kind) => app.descriptor(kind).map_or(String::new(), |d| d.name.as_str().to_string()),
+    };
+    let to = match &now.to {
+        SendTo::Module(_) => name_of(&now.to),
+        SendTo::New(_) => format!("a new {}", name_of(&now.to)),
+    };
+    let (ok, summary) = send_summary(app, &now, &plan, &to);
+    let modal = Modal::new(Id::unique("send")).show(ctx, |ui| {
+        ui.set_width(760.0);
+        ui.label(RichText::new("Send to slots").strong().size(14.0));
+        ui.label(quiet("A copy of each piece goes into a slot. The sample that is cut stays as it is."));
+
+        heading(ui, "WHAT");
+        ui.horizontal(|ui| {
+            let selected = view.selection.0 < view.selection.1;
+            let nothing = if selected { "" } else { " (nothing is selected)" };
+            ui.radio_value(&mut now.what, Sent::Selection, format!("The selection{nothing}"));
+            ui.radio_value(&mut now.what, Sent::Picked, format!("The picked slices: {}", view.slices.len()));
+            ui.radio_value(&mut now.what, Sent::All, format!("All slices: {}", sample.slices.len() + 1));
+        });
+
+        heading(ui, "TO");
+        ui.horizontal_wrapped(|ui| {
+            for id in app.sample_modules() {
+                let module = SendTo::Module(id);
+                let slots = app.sample_slots_of(&module);
+                let free = slots.iter().filter(|slot| slot.is_none()).count();
+                let label = format!("{}: {free} of {} free", name_of(&module), slots.len());
+                ui.selectable_value(&mut now.to, module, label);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("A new module:");
+            for kind in SEND_KINDS {
+                let new = SendTo::New(kind.into());
+                let name = name_of(&new);
+                ui.selectable_value(&mut now.to, new, name);
+            }
+        });
+
+        heading(ui, &format!("SLOTS OF {}", to.to_uppercase()));
+        ui.horizontal(|ui| {
+            ui.label("First slot");
+            let mut first = now.first + 1;
+            ui.add(DragValue::new(&mut first).range(1..=plan.slots.len().max(1)));
+            now.first = first - 1;
+            ui.checkbox(&mut now.only_free, "Only free slots");
+            ui.label(quiet("A click on a slot makes it the first slot."));
+        });
+        const ACROSS: usize = 8;
+        const GAP: f32 = 6.0;
+        let wide = (ui.available_width() - GAP * (ACROSS - 1) as f32) / ACROSS as f32;
+        for (row, slots) in plan.slots.chunks(ACROSS).enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                for (column, (has, takes)) in slots.iter().enumerate() {
+                    let slot = row * ACROSS + column;
+                    let (rect, clicked) = ui.allocate_exact_size(vec2(wide, 56.0), Sense::click());
+                    // A slot that gets a piece, a slot whose sample is replaced, one that
+                    // has a sample, and a free one.
+                    let (colour, note) = match (has, takes) {
+                        (Some(_), Some(_)) => (theme.rec, "replaced"),
+                        (None, Some(_)) => (theme.accent, "new"),
+                        (Some(_), None) => (theme.ink[2], ""),
+                        (None, None) => (theme.m[4], ""),
+                    };
+                    let fill = if takes.is_some() { mix(colour, 0.18, theme.m[1]) } else { theme.m[1] };
+                    ui.painter().rect_filled(rect, 4.0, fill);
+                    ui.painter().rect_stroke(rect, 4.0, Stroke::new(1.0, colour), egui::StrokeKind::Inside);
+                    let number = (slot + 1).to_string();
+                    let ink = if takes.is_some() { colour } else { theme.ink[2] };
+                    theme::text(
+                        ui.painter(),
+                        rect.left_top() + vec2(6.0, 10.0),
+                        Align2::LEFT_CENTER,
+                        &number,
+                        SMALL,
+                        ink,
+                    );
+                    theme::text(
+                        ui.painter(),
+                        rect.right_top() + vec2(-6.0, 10.0),
+                        Align2::RIGHT_CENTER,
+                        note,
+                        SMALL,
+                        ink,
+                    );
+                    let piece = |n: &usize| match now.one_slot {
+                        true => "all pieces",
+                        false => plan.pieces[*n].0.as_str(),
+                    };
+                    let (name, ink) = match (takes, has) {
+                        (Some(n), _) => (piece(n), theme.ink[0]),
+                        (None, Some(old)) => (old.as_str(), theme.ink[1]),
+                        (None, None) => ("free", theme.ink[3]),
+                    };
+                    let at = rect.left_bottom() + vec2(6.0, -5.0);
+                    theme::name_within(ui.painter(), at, Align2::LEFT_BOTTOM, name, BODY, ink, wide - 12.0);
+                    if clicked.clicked() {
+                        now.first = slot;
+                    }
+                }
+            });
+        }
+
+        ui.add_space(8.0);
+        ui.checkbox(&mut now.fade, "Fade the ends of each piece over 2 ms, so that it does not click");
+        if app.sends_to_a_slicer(&now.to) {
+            ui.horizontal(|ui| {
+                ui.label("In a beat slicer:");
+                ui.radio_value(&mut now.one_slot, false, "A slot for each slice");
+                ui.radio_value(&mut now.one_slot, true, "One slot, with a slice marker between the pieces");
+            });
+        }
+
+        ui.add_space(12.0);
+        ui.label(RichText::new(summary).color(if ok { theme.ink[1] } else { theme.rec }));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let label = match (now.what, plan.pieces.len()) {
+                (Sent::Selection, _) => "Send the selection".to_string(),
+                (_, n) => format!("Send {}", counted(n, "slice")),
+            };
+            if ui.add_enabled(ok, egui::Button::new(label)).clicked() || (ok && ui.input(|i| i.key_pressed(Key::Enter)))
+            {
+                chosen = Some(Action::SendNow);
+            }
+            if ui.button("Cancel").clicked() {
+                chosen = Some(Action::ShowSend(false));
+            }
+        });
+    });
+    if modal.should_close() {
+        chosen = chosen.or(Some(Action::ShowSend(false)));
+    }
+    if chosen.is_none() && Some(&now) != app.view.send.as_ref() {
+        chosen = Some(Action::SetSend(now));
+    }
+    chosen
 }
 
 /// The render dialog. Returns what the user asked for in it.

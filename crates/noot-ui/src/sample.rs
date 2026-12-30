@@ -209,7 +209,7 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
     if let Some(evenly) = evenly {
         app.run(Action::SliceEvenly(evenly));
     }
-    let row = [("Clear slices", false, Action::ClearSlices), ("Extract", false, Action::ExtractSlices)];
+    let row = [("Clear slices", false, Action::ClearSlices), ("Send", false, Action::ShowSend(true))];
     let x = buttons(ui, app, theme, x - 8.0, y, &row);
     let hint = "A click on a slice selects it, Shift a run of them, Ctrl one more. \
                 Fades, reverse, normalise and gain then work on each by itself.";

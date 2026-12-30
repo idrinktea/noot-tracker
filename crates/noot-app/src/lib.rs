@@ -55,6 +55,7 @@ mod record_sound;
 mod render;
 mod sample;
 mod saved;
+mod send;
 mod song;
 mod split;
 mod start;
@@ -98,6 +99,7 @@ pub use record::{MOVES_PER_BEAT, RecordMode};
 pub use record_notes::NoteRecording;
 pub use render::{Depth, Format, RATES, Range, Render, RenderOptions, clock, format_of};
 pub use sample::{Peaks, Pick, Place, SAMPLE_BITS, SAMPLE_RATES, SampleEdit, SampleView};
+pub use send::{SEND_KINDS, SendPlan, SendTo, Sending, Sent};
 pub use song::{Snap, display_that_fits};
 pub use split::LAST_NOTE;
 pub use start::{COLUMN, EMPTY, TEMPLATES, Template};
@@ -376,6 +378,8 @@ pub struct View {
     pub mixer: bool,
     /// The sample that the tab "Sample" shows, and how it shows it.
     pub sample: Option<SampleView>,
+    /// The dialog "Send to slots" of the sample editor is open, and says this.
+    pub send: Option<Sending>,
     /// The notes of a recording of a voice are shown in the place of the graph.
     pub voice: Option<VoiceView>,
     /// The list of modules that can be added is open.
@@ -474,6 +478,7 @@ impl Default for View {
             full_view: true,
             mixer: false,
             sample: None,
+            send: None,
             voice: None,
             adding: false,
             add_page: 0,
@@ -1081,9 +1086,13 @@ pub enum Action {
         done: bool,
     },
     ClearSlices,
-    /// Puts each slice that is picked in the sample editor into a slot of its own: the next
-    /// empty slots of the module.
-    ExtractSlices,
+    /// Opens or closes the dialog "Send to slots" of the sample editor.
+    ShowSend(bool),
+    /// Changes what that dialog says.
+    SetSend(Sending),
+    /// Does what that dialog says: copies of the selection or of slices go into the slots
+    /// of a module.
+    SendNow,
     /// Picks a slice of the sample in the editor: 0 is the one the sample starts with.
     SelectSlice {
         slice: usize,
@@ -3061,7 +3070,9 @@ impl App {
             FindSlices => self.find_slices(None),
             SetSliceSensitivity { sensitivity, done } => self.set_slice_sensitivity(sensitivity, done),
             ClearSlices => self.clear_slices(),
-            ExtractSlices => self.extract_slices(),
+            ShowSend(show) => self.show_send(show),
+            SetSend(sending) => self.set_send(sending),
+            SendNow => self.send_now(),
             SelectSlice { slice, how } => self.select_slice(slice, how),
             SetSampleFade(ms) => {
                 if let Some(view) = &mut self.view.sample {
@@ -3335,13 +3346,34 @@ impl App {
 
     /// Adds a module. With `rendered`, it starts with that render in its first sample slot.
     fn add_module(&mut self, kind: &str, pos: [f32; 2], rendered: Option<SampleRef>) {
+        let said = rendered.as_ref().map(|sample| sample.name.clone());
+        let label = |name: &str| match &said {
+            Some(sample) => format!("Render {sample} into {name}"),
+            None => format!("Add {name}"),
+        };
+        self.add_filled(kind, pos, label, |m| {
+            if let Some(slot) = m.samples.first_mut() {
+                *slot = rendered;
+            }
+        });
+    }
+
+    /// Adds a module of a kind and selects it. `fill` changes it in the same step, and
+    /// `label` makes the name of the step from the name of the module. Returns its id.
+    pub(crate) fn add_filled(
+        &mut self,
+        kind: &str,
+        pos: [f32; 2],
+        label: impl Fn(&str) -> String,
+        fill: impl FnOnce(&mut noot_doc::Module),
+    ) -> Option<Id> {
         let Some(d) = self.descriptor(kind) else {
             self.status = format!("there is no module of the kind {kind}");
-            return;
+            return None;
         };
         if kind == GROUP_OUT {
             self.status = "A group gets its output when it is made: select modules and group them".into();
-            return;
+            return None;
         }
         let params = d.params.as_slice();
         let name = self.free_name(d);
@@ -3349,23 +3381,18 @@ impl App {
         // A module that sings starts with every slot sung a syllable for each note.
         let slots = self.table(kind).map_or(0, |table| noot_module_api::text_slots(table.parts.as_slice()));
         let mut id = 0;
-        let label = match &rendered {
-            Some(sample) => format!("Render {} into {name}", sample.name),
-            None => format!("Add {name}"),
-        };
-        self.edit(&label, |e| {
+        self.edit(&label(&name), |e| {
             let values = params.iter().map(|p| p.default).collect();
             id = e.add_module(d.id.as_str(), &name, values, d.sample_slots as usize, pos);
             e.change_module(id, |m| {
                 m.small = small;
                 m.beats.extend(in_beats);
                 m.by_note = (0..slots).collect();
-                if let Some(slot) = m.samples.first_mut() {
-                    *slot = rendered;
-                }
+                fill(m);
             })
         });
         (self.view.selected, self.view.adding) = (Selected::Module(id), false);
+        Some(id)
     }
 
     /// The name of a new module of a kind: "LFO", or "LFO 2" where there is an LFO already.

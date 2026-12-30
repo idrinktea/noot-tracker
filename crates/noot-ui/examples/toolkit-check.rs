@@ -991,17 +991,33 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
             Tab::Pattern,
             vec![Action::SelectPattern(with_moves().patterns.last().unwrap().id)],
         ),
-        ("sample", small(), Tab::Modules, a_sample_in_the_editor(small().modules[1].id)),
+        ("sample", small(), Tab::Sample, a_sample_in_the_editor(small().modules[1].id)),
         (
             "sample-slices",
             small(),
-            Tab::Modules,
+            Tab::Sample,
             [
                 a_sample_in_the_editor(small().modules[1].id),
                 vec![
                     Action::SliceEvenly(8),
                     Action::SelectSlice { slice: 2, how: noot_app::Pick::Only },
                     Action::SelectSlice { slice: 5, how: noot_app::Pick::Toggle },
+                ],
+            ]
+            .concat(),
+        ),
+        // The dialog "Send to slots" of S6.94, for two picked slices.
+        (
+            "sample-send",
+            small(),
+            Tab::Sample,
+            [
+                a_sample_in_the_editor(small().modules[1].id),
+                vec![
+                    Action::SliceEvenly(8),
+                    Action::SelectSlice { slice: 2, how: noot_app::Pick::Only },
+                    Action::SelectSlice { slice: 5, how: noot_app::Pick::Toggle },
+                    Action::ShowSend(true),
                 ],
             ]
             .concat(),

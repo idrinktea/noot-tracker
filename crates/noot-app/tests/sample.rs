@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use noot_app::{Action, Audition, Pick, Place, Purpose, SampleEdit, Tab};
+use noot_app::{Action, Audition, Pick, Place, Purpose, SEND_KINDS, SampleEdit, SendTo, Sending, Sent, Tab};
 use noot_doc::Id;
 use std::f32::consts::TAU;
 
@@ -881,6 +881,178 @@ fn the_editor_goes_from_a_sample_of_a_slot_to_one_of_the_bench_and_back() {
     studio.run(Action::ShowSample(Place::Slot { module: player, slot: 1 }));
     assert_eq!(studio.app.status, "That sample is no longer there");
     assert_eq!(wave(&studio).len(), 100, "the editor goes on with the sample that it shows");
+}
+
+// ---- Send to slots
+
+/// Opens the dialog "Send to slots" and changes what it says.
+fn sending(studio: &mut Studio, change: impl FnOnce(&mut Sending)) {
+    studio.run(Action::ShowSend(true));
+    let mut sending = studio.app.view.send.clone().unwrap();
+    change(&mut sending);
+    studio.run(Action::SetSend(sending));
+}
+
+/// The names of the samples in the slots of a module, up to the last slot that has one.
+fn slot_names(studio: &Studio, module: Id) -> Vec<&str> {
+    let slots = &studio.app.doc().module(module).unwrap().samples;
+    let used = slots.iter().rposition(Option::is_some).map_or(0, |last| last + 1);
+    slots[..used].iter().map(|slot| slot.as_ref().map_or("", |sample| sample.name.as_str())).collect()
+}
+
+#[test]
+fn the_dialog_opens_on_what_is_selected_for_the_module_of_the_sample() {
+    let (mut studio, player) = editing(&ramp(100));
+    studio.run(Action::ShowSend(true));
+    let all =
+        Sending { what: Sent::All, to: SendTo::Module(player), first: 1, only_free: true, one_slot: false, fade: true };
+    assert_eq!(studio.app.view.send, Some(all.clone()), "with nothing selected or picked: every slice");
+
+    studio.run(Action::SliceEvenly(4));
+    studio.run(Action::SelectSlice { slice: 2, how: Pick::Only });
+    studio.run(Action::ShowSend(true));
+    assert_eq!(studio.app.view.send, Some(Sending { what: Sent::Picked, ..all.clone() }));
+
+    select(&mut studio, 20, 60);
+    studio.run(Action::ShowSend(true));
+    assert_eq!(studio.app.view.send, Some(Sending { what: Sent::Selection, ..all }));
+    studio.run(Action::ShowSend(false));
+    assert_eq!(studio.app.view.send, None);
+}
+
+#[test]
+fn the_selection_is_sent_to_a_slot_of_another_module_and_the_sample_stays_as_it_is() {
+    let (mut studio, _) = editing(&ramp(100));
+    let kit = studio.add("noot.sampler");
+    select(&mut studio, 20, 60);
+    sending(&mut studio, |sending| (sending.to, sending.fade) = (SendTo::Module(kit), false));
+    assert_eq!(studio.app.view.send.as_ref().unwrap().first, 0, "another module starts at its first free slot");
+    studio.run(Action::SendNow);
+
+    assert_eq!(studio.app.status, "The selection is in slot 1 of Sample player 2");
+    assert_eq!(studio.app.undo_label(), Some("Send the selection to Sample player 2"));
+    assert_eq!(slot_names(&studio, kit), ["take - selection"]);
+    assert_eq!(studio.app.sample(kit, 0).unwrap().data, ramp(100)[20..60]);
+    assert_eq!((wave(&studio), selection(&studio)), (ramp(100), (20, 60)), "the editor goes on with the sample");
+}
+
+#[test]
+fn a_send_fades_the_ends_of_each_piece_over_two_milliseconds() {
+    let (mut studio, player) = editing(&[0.5; 1000]);
+    studio.run(Action::ShowSend(true));
+    studio.run(Action::SendNow);
+    let sent = studio.app.sample(player, 1).unwrap().data.clone();
+    // Two milliseconds are 96 frames.
+    assert_eq!((sent[0], sent[96], sent[903], sent[999]), (0.0, 0.5, 0.5, 0.0));
+    assert!(sent[48] > 0.24 && sent[48] < 0.26 && sent[951] > 0.24 && sent[951] < 0.26, "half way up at half way");
+}
+
+#[test]
+fn slices_of_a_sample_on_the_bench_go_to_a_new_module_in_one_step() {
+    let mut studio = on_the_bench(&ramp(100));
+    studio.run(Action::SliceEvenly(4));
+    let modules = studio.app.doc().modules.len();
+    // No module of the project loads a sample, so a new sample player is offered.
+    studio.run(Action::ShowSend(true));
+    assert_eq!(studio.app.view.send.as_ref().unwrap().to, SendTo::New("noot.sampler".into()));
+    sending(&mut studio, |sending| sending.fade = false);
+    studio.run(Action::SendNow);
+
+    assert_eq!(studio.app.status, "The 4 slices are in slots 1 to 4 of Sample player");
+    assert_eq!(studio.app.undo_label(), Some("Send 4 slices to a new module, Sample player"));
+    let player = studio.app.doc().modules.last().unwrap().id;
+    assert_eq!(slot_names(&studio, player), ["song - 1", "song - 2", "song - 3", "song - 4"]);
+    assert_eq!(studio.app.sample(player, 2).unwrap().data, ramp(100)[50..75]);
+    assert_eq!((studio.app.view.tab, bench(&studio)), (Tab::Sample, vec!["song.wav"]), "the bench stays as it is");
+
+    studio.run(Action::Undo);
+    assert_eq!(studio.app.doc().modules.len(), modules, "one undo takes the module and its samples back");
+}
+
+#[test]
+fn a_send_passes_over_the_slots_that_have_a_sample_unless_it_is_told_to_replace() {
+    let (mut studio, player) = editing(&ramp(100));
+    let path = wav_file(&studio, "third.wav", 32, &[&ramp(10)]);
+    studio.run(Action::LoadSample { module: player, slot: 2, path });
+    studio.app.wait();
+    studio.run(Action::SliceEvenly(4));
+    studio.run(Action::SelectSlice { slice: 0, how: Pick::Only });
+    studio.run(Action::SelectSlice { slice: 2, how: Pick::Through });
+
+    sending(&mut studio, |sending| sending.first = 0);
+    let takes = |studio: &Studio| -> Vec<Option<usize>> {
+        studio.app.send_plan().unwrap().slots.iter().take(5).map(|(_, takes)| *takes).collect()
+    };
+    assert_eq!(takes(&studio), [None, Some(0), None, Some(1), Some(2)], "the slots 1 and 3 have a sample");
+    sending(&mut studio, |sending| (sending.first, sending.only_free) = (0, false));
+    assert_eq!(takes(&studio), [Some(0), Some(1), Some(2), None, None]);
+    let plan = studio.app.send_plan().unwrap();
+    assert_eq!(plan.slots[2], (Some("third.wav".into()), Some(2)), "the dialog can say what is replaced");
+
+    studio.run(Action::SendNow);
+    assert_eq!(slot_names(&studio, player), ["take - 1", "take - 2", "take - 3"]);
+    assert_eq!(wave(&studio).len(), 25, "the editor shows what is in the slot now: the first slice");
+    studio.run(Action::Undo);
+    assert_eq!(slot_names(&studio, player), ["take.wav", "", "third.wav"]);
+}
+
+#[test]
+fn a_beat_slicer_can_take_the_pieces_in_one_slot_with_a_slice_marker_between_them() {
+    let (mut studio, _) = editing(&ramp(100));
+    studio.run(Action::SliceEvenly(4));
+    studio.run(Action::SelectSlice { slice: 1, how: Pick::Only });
+    studio.run(Action::SelectSlice { slice: 3, how: Pick::Toggle });
+    sending(&mut studio, |sending| sending.one_slot = true);
+    assert!(!studio.app.view.send.as_ref().unwrap().one_slot, "only a beat slicer plays slices of a slot");
+
+    sending(&mut studio, |sending| {
+        (sending.to, sending.one_slot, sending.fade) = (SendTo::New("noot.slicer".into()), true, false)
+    });
+    assert_eq!(studio.app.send_plan().unwrap().samples, 1, "both pieces are one sample");
+    studio.run(Action::SendNow);
+    assert_eq!(studio.app.status, "The 2 slices are in slot 1 of Beat slicer");
+    let slicer = studio.app.doc().modules.last().unwrap();
+    let sample = slicer.samples[0].clone().unwrap();
+    assert_eq!((sample.name.as_str(), &sample.slices), ("take - slices", &vec![25]));
+    let both = [&ramp(100)[25..50], &ramp(100)[75..]].concat();
+    assert_eq!(studio.app.sample(slicer.id, 0).unwrap().data, both);
+}
+
+#[test]
+fn a_module_with_one_slot_takes_one_piece() {
+    let (mut studio, _) = editing(&ramp(100));
+    studio.run(Action::SliceEvenly(4));
+    let modules = studio.app.doc().modules.len();
+    sending(&mut studio, |sending| sending.to = SendTo::New("noot.granular".into()));
+    assert_eq!(studio.app.send_plan().unwrap().left_over, 3);
+    studio.run(Action::SendNow);
+    assert_eq!(studio.app.status, "No slot is left for 3 slices");
+    assert_eq!(studio.app.doc().modules.len(), modules, "no module is made for a send that does not fit");
+
+    studio.run(Action::SelectSlice { slice: 1, how: Pick::Only });
+    sending(&mut studio, |sending| sending.to = SendTo::New("noot.granular".into()));
+    studio.run(Action::SendNow);
+    assert_eq!(studio.app.status, "The slice is in slot 1 of Granular synth");
+}
+
+#[test]
+fn a_send_says_what_is_missing_when_there_is_nothing_to_send() {
+    let (mut studio, _) = editing(&ramp(100));
+    sending(&mut studio, |sending| sending.what = Sent::Selection);
+    studio.run(Action::SendNow);
+    assert_eq!(studio.app.status, "Select a part of the sample first");
+    sending(&mut studio, |sending| sending.what = Sent::Picked);
+    studio.run(Action::SendNow);
+    assert_eq!(studio.app.status, "Click the slices that are to be sent first");
+    assert_eq!(studio.app.undo_label(), Some("Load take.wav into Sample player"), "nothing was done");
+}
+
+#[test]
+fn the_modules_that_a_send_can_go_to_are_those_that_load_a_sample() {
+    let (mut studio, player) = editing(&ramp(100));
+    let (slicer, _synth, _file) = (studio.add("noot.slicer"), studio.add("noot.synth"), studio.add("noot.file"));
+    assert_eq!(studio.app.sample_modules(), [player, slicer], "not a synth, and not a player of long files");
+    assert_eq!(SEND_KINDS, ["noot.sampler", "noot.slicer", "noot.clip", "noot.granular"]);
 }
 
 // ---- Peak tables

@@ -365,21 +365,50 @@ fn a_click_on_a_slice_selects_it_shift_selects_a_run_and_ctrl_one_more() {
 }
 
 #[test]
-fn the_extract_button_puts_each_selected_slice_into_a_slot_of_its_own() {
+fn the_send_button_opens_a_dialog_that_puts_each_picked_slice_into_a_slot() {
     let mut display = in_the_editor();
     display.run(Action::SliceEvenly(4));
-    // With no slice selected, the status line says what to do first.
-    display.click_on("Extract");
-    assert!(display.shows("Click the slices that are to go to slots of their own first"));
-
     display.click(at(600));
     display.click_with(CTRL, at(1500));
-    display.click_on("Extract");
-    assert!(display.shows("The 2 slices are in slots 2 to 3"));
+    display.click_on("Send");
+    assert!(display.shows("Send to slots") && display.shows("SLOTS OF KIT"));
+    assert!(display.shows("The picked slices: 2") && display.shows("All slices: 4"));
+    assert!(display.shows("2 slices go to the slots 2 to 3 of Kit. One undo takes it back."));
+
+    display.click_on("Send 2 slices");
+    assert!(display.shows("The 2 slices are in slots 2 to 3 of Kit"));
+    assert!(!display.shows("Send to slots"), "the dialog closes");
     let module = display.app.view.sample.as_ref().unwrap().place.module().unwrap();
     let name = |slot: usize| display.app.doc().module(module).unwrap().samples[slot].as_ref().map(|s| s.name.clone());
-    assert_eq!((name(1).as_deref(), name(2).as_deref()), (Some("ramp slice 2"), Some("ramp slice 4")));
-    assert_eq!(display.app.undo_label(), Some("Extract slices"));
+    assert_eq!((name(1).as_deref(), name(2).as_deref()), (Some("ramp - 2"), Some("ramp - 4")));
+    assert_eq!(display.app.undo_label(), Some("Send 2 slices to Kit"));
+}
+
+#[test]
+fn the_send_dialog_says_what_is_replaced_and_what_does_not_fit() {
+    let mut display = in_the_editor();
+    display.run(Action::SliceEvenly(4));
+    display.click_on("Send");
+    // Nothing is picked, so all four slices go: to the free slots after the first.
+    assert!(display.shows("4 slices go to the slots 2 to 5 of Kit. One undo takes it back."));
+
+    // A click on a slot makes it the first slot. The first slot has the sample itself.
+    display.click_on("Only free slots");
+    display.click_on("ramp.wav");
+    let replaces =
+        "4 slices go to the slots 1 to 4 of Kit. It replaces 1 sample: ramp.wav in slot 1. One undo takes it back.";
+    assert!(display.shows(replaces) && display.shows("replaced"));
+
+    // A granular synth has one slot.
+    display.click_on("Granular synth");
+    assert!(display.shows("SLOTS OF A NEW GRANULAR SYNTH"));
+    assert!(display.shows("3 slices have no slot to go to. Choose another first slot, or another module."));
+    display.click_on("Send 4 slices");
+    assert!(display.shows("Send to slots"), "nothing is sent while a slice has no slot");
+    assert_eq!(display.app.undo_label(), Some("Slice into 4"));
+
+    display.click_on("Cancel");
+    assert!(!display.shows("Send to slots"));
 }
 
 #[test]
