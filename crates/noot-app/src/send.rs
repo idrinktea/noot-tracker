@@ -157,15 +157,24 @@ impl App {
         let (view, sending) = (self.view.sample.as_ref()?, self.view.send.as_ref()?);
         let (wanted, sound) = self.sample_in_editor()?;
         let stem = wanted.name.rsplit_once('.').map_or(wanted.name.as_str(), |(stem, _)| stem);
+        // A piece that starts on a beat of a sample with a tempo is named by its bar.
+        let lines = wanted.grid.as_ref().map(|grid| (grid, grid.lines(sound.rate, sound.frames())));
+        let on_a_beat = |frame: usize| {
+            let (grid, lines) = lines.as_ref()?;
+            Some(grid.name_of(noot_doc::Grid::beat_at(lines, frame)?))
+        };
         let slice = |n: usize| {
             let start = if n == 0 { 0 } else { wanted.slices[n - 1] as usize };
-            (format!("{stem} - {}", n + 1), start..wanted.slices.get(n).map_or(sound.frames(), |at| *at as usize))
+            let name = on_a_beat(start).unwrap_or((n + 1).to_string());
+            (format!("{stem} - {name}"), start..wanted.slices.get(n).map_or(sound.frames(), |at| *at as usize))
         };
         let (a, b) = view.selection;
         let mut picked = view.slices.clone();
         picked.sort_unstable();
         let pieces: Vec<(String, Range<usize>)> = match sending.what {
-            Sent::Selection if a < b => vec![(format!("{stem} - selection"), a..b)],
+            Sent::Selection if a < b => {
+                vec![(format!("{stem} - {}", on_a_beat(a).unwrap_or("selection".into())), a..b)]
+            }
             Sent::Selection => Vec::new(),
             Sent::Picked => picked.into_iter().map(slice).collect(),
             // A sample with no marker is one slice: all of it, under its own name.

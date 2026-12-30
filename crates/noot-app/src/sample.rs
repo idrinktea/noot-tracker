@@ -573,7 +573,7 @@ impl App {
         self.edit(label, |e| put(e, view.place, sample));
     }
 
-    fn set_slices(&mut self, label: String, done: bool, mut slices: Vec<u32>) {
+    pub(crate) fn set_slices(&mut self, label: String, done: bool, mut slices: Vec<u32>) {
         match self.view.sample.as_ref().map(|view| view.place) {
             Some(Place::Slot { module, slot }) => self.put_slices(module, slot, label, done, slices),
             Some(place @ Place::Bench(_)) => {

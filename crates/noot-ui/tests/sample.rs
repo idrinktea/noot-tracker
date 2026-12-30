@@ -289,6 +289,54 @@ fn the_snap_to_hits_finds_the_hits_and_gives_the_sample_no_tempo() {
 }
 
 #[test]
+fn a_loop_is_sliced_by_its_grid_and_the_list_says_each_slice_in_bars() {
+    let mut display = a_drum_loop();
+    assert!(display.shows("START, S") && !display.shows("START, BAR"));
+    display.click_on("Detect");
+    display.app.wait();
+    display.settle();
+    assert!(display.shows("START, BAR"), "a sample with a tempo has its slices in bars");
+
+    // Ten beats at 150 beats a minute: two bars of four beats, and two beats more.
+    display.click_on("Slice by grid");
+    assert_eq!(display.app.sample_in_editor().unwrap().0.slices, [76_800, 153_600]);
+    assert_eq!(display.count("1 bar"), 3, "two slices, and the stepper");
+    assert!(display.shows("2 beats"), "the last slice ends with the sample, on a beat");
+
+    // A step of the stepper slices again: every 2 bars.
+    display.click(display.beside("every", "+"));
+    assert_eq!(display.app.sample_in_editor().unwrap().0.slices, [153_600]);
+    assert!(display.count("2 bars") == 2, "the stepper and the first slice");
+    assert_eq!(display.misfits(), Vec::<String>::new());
+    // The longest value of the stepper fits in it too.
+    (0..3).for_each(|_| display.click(display.beside("every", "+")));
+    assert!(display.shows("16 bars"));
+    assert_eq!(display.misfits(), Vec::<String>::new());
+}
+
+#[test]
+fn a_beat_of_a_grid_that_follows_its_beats_is_dragged_by_its_grip_on_the_ruler() {
+    let mut display = four_seconds();
+    display.run(Action::SetSampleTempo { tempo: 120.0, done: true });
+    display.settle();
+    display.click_on("Follows the beats");
+    let found = |display: &Display| display.app.sample_grid().unwrap().found.clone();
+    assert_eq!(found(&display)[..3], [0, 24_000, 48_000]);
+    assert!(display.shows("follows the beats"));
+
+    // The grip of the third beat, a second in, is at the foot of the ruler. It goes a quarter
+    // of a second to the right.
+    let ruler = display.find("Mono").y - 16.0;
+    let grip = |second: f32| pos2(at_second(second).x, ruler);
+    display.drag(grip(1.0), grip(1.25));
+    assert!(found(&display)[2].abs_diff(60_000) <= 200, "{:?}", found(&display));
+    assert_eq!(display.app.undo_label(), Some("Move beat of sample"));
+
+    display.click_on("Steady");
+    assert!(found(&display).is_empty() && display.shows("steady"));
+}
+
+#[test]
 fn an_empty_slot_has_no_edit_button() {
     let mut display = Display::new();
     display.add("noot.sampler", [200.0, 200.0]);

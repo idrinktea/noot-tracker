@@ -253,6 +253,8 @@ impl App {
         self.hits.insert(hash.clone(), Arc::new(std::mem::take(&mut found.hits)));
         // It was stopped, or it is the answer to an older question.
         let Some((_, tempo)) = self.detecting.take_if(|(wanted, _)| *wanted == hash) else { return };
+        // The sound in the editor can be another one by now.
+        self.find_hits_to_snap_to();
         let Some((wanted, sound)) = self.sample_in_editor().filter(|(wanted, _)| tempo && wanted.hash == hash) else {
             return;
         };
@@ -320,12 +322,50 @@ impl App {
         if after > before {
             return;
         }
+        // A beat goes to a hit when the snap is to hits. It never snaps to the beats.
+        let to =
+            if self.view.sample.as_ref().is_some_and(|view| view.snap == SnapTo::Hits) { self.snapped(to) } else { to };
         grid.found[beat] = (to as u32).clamp(after, before);
         // The first beat of bar 1 moves with its beat.
         if grid.first == was {
             grid.first = grid.found[beat];
         }
         self.set_grid("Move beat of sample", done, Some(grid));
+    }
+
+    /// Puts a slice marker at each beat of the sample in the editor, or at every `every`-th
+    /// beat or bar. With a selection, the markers go into the selection, counted from its
+    /// start, and its two ends get a marker too: the markers outside it stay. With nothing
+    /// selected, the markers go into all of the sample, counted from bar 1.
+    pub(crate) fn slice_by_grid(&mut self, every: u32, bars: bool) {
+        let (Some(view), Some((wanted, sound))) = (&self.view.sample, self.sample_in_editor()) else { return };
+        let Some(grid) = &wanted.grid else {
+            self.status = "Give the sample a tempo first".into();
+            return;
+        };
+        let frames = sound.frames();
+        let (every, unit) = (every.max(1), if bars { "bar" } else { "beat" });
+        let step = (every * if bars { grid.beats.max(1) } else { 1 }) as i64;
+        let (from, to) = match view.selection {
+            (a, b) if a < b => (a, b),
+            _ => (0, frames),
+        };
+        let lines = grid.lines(sound.rate, frames);
+        let inside = |at: usize| at > from && at < to;
+        let first = if (from, to) == (0, frames) {
+            0
+        } else {
+            lines.iter().find(|(_, at)| *at >= from).map_or(0, |line| line.0)
+        };
+        let at_lines = lines.iter().filter(|(number, at)| inside(*at) && (number - first).rem_euclid(step) == 0);
+        let mut markers: Vec<u32> = at_lines.map(|(_, at)| *at as u32).collect();
+        markers.extend(wanted.slices.iter().filter(|at| !(from..=to).contains(&(**at as usize))));
+        markers.extend([from as u32, to as u32]);
+        let label = match every {
+            1 => format!("Slice at each {unit}"),
+            _ => format!("Slice every {every} {unit}s"),
+        };
+        self.set_slices(label, true, markers);
     }
 
     /// Sets the tempo of the song to that of the sample in the editor.

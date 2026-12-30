@@ -506,6 +506,21 @@ impl Grid {
             .collect()
     }
 
+    /// The number of the beat that is at this frame, of the beats that `lines` gave. None when
+    /// no beat is there.
+    pub fn beat_at(lines: &[(i64, usize)], frame: usize) -> Option<i64> {
+        let after = lines.partition_point(|(_, at)| *at < frame.saturating_sub(1));
+        lines.get(after).filter(|(_, at)| at.abs_diff(frame) <= 1).map(|(number, _)| *number)
+    }
+
+    /// What a beat is called, by its number: "bar 17", or "bar 17 beat 3".
+    pub fn name_of(&self, number: i64) -> String {
+        match self.bar_and_beat(number) {
+            (bar, 1) => format!("bar {bar}"),
+            (bar, beat) => format!("bar {bar} beat {beat}"),
+        }
+    }
+
     /// The bar and the beat of a beat by its number, both counted from 1. The bar before
     /// bar 1 is bar 0.
     pub fn bar_and_beat(&self, number: i64) -> (i64, u32) {

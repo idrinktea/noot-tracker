@@ -1009,6 +1009,13 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
         ),
         // A sample with a tempo: the bars on the ruler, the grid, and a selection of a bar.
         ("sample-tempo", small(), Tab::Sample, a_loop_on_the_bench()),
+        // The same loop with a grid that follows its beats: each beat has a grip on the ruler.
+        (
+            "sample-follows",
+            small(),
+            Tab::Sample,
+            [a_loop_on_the_bench(), vec![Action::SetSampleGridSteady(false)]].concat(),
+        ),
         // A sample on the bench of S6.94, with the samples of the modules in the list.
         (
             "sample-bench",
@@ -1472,6 +1479,7 @@ fn a_loop_on_the_bench() -> Vec<Action> {
     vec![
         Action::LoadToBench(path),
         Action::DetectBeats,
+        Action::SliceByGrid { every: 1, bars: true },
         Action::SetSampleSnap(noot_app::SnapTo::Bars),
         Action::SelectInSample { from: 4 * beat + 900, to: 8 * beat - 700 },
     ]

@@ -22,6 +22,16 @@ const ROW: f32 = 24.0;
 const ZOOM: f32 = 2.0;
 /// How many slices of the same length a sample can be cut into.
 const EVEN_SLICES: [u32; 6] = [2, 4, 8, 16, 32, 64];
+/// How far apart "Slice by grid" puts its markers: how many, whether they are bars, and the name.
+const GRID_SLICES: [(u32, bool, &str); 7] = [
+    (1, false, "1 beat"),
+    (2, false, "2 beats"),
+    (1, true, "1 bar"),
+    (2, true, "2 bars"),
+    (4, true, "4 bars"),
+    (8, true, "8 bars"),
+    (16, true, "16 bars"),
+];
 /// The lengths a fade can have, in milliseconds. 0 is all of what is faded.
 const FADES: [u32; 10] = [0, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 /// How wide the slider for the sensitivity is.
@@ -295,6 +305,25 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
         app.run(Action::SliceEvenly(evenly));
     }
     flow.at.x -= 8.0;
+    // Markers at the beats or the bars of a sample that has a tempo. A step of the stepper
+    // puts them in too.
+    let every_id = Id::unique("sample grid slices");
+    let every = ui.data(|data| data.get_temp::<usize>(every_id)).unwrap_or(2);
+    let by_grid = |every: usize| Action::SliceByGrid { every: GRID_SLICES[every].0, bars: GRID_SLICES[every].1 };
+    buttons(ui, app, theme, flow, &[("Slice by grid", false, by_grid(every))]);
+    flow.at.x -= 6.0;
+    // The value is words: its place is wider than that of a number.
+    let named = theme::width(ui.painter(), "every", BODY) + 8.0;
+    let at = flow.place(named + theme::STEPPER + 24.0 + 16.0);
+    text(ui.painter(), pos2(at.x, at.y + 12.0), Align2::LEFT_CENTER, "every", BODY, theme.ink[1]);
+    let value = GRID_SLICES[every].2;
+    let step = theme::stepper_of(ui, Id::unique("sample slice every"), pos2(at.x + named, at.y), value, 64.0, theme);
+    if step != 0 {
+        let every = (every as i32 + step).clamp(0, GRID_SLICES.len() as i32 - 1) as usize;
+        ui.data_mut(|data| data.insert_temp(every_id, every));
+        app.run(by_grid(every));
+    }
+    flow.at.x -= 8.0;
     let row = [("Clear slices", false, Action::ClearSlices), ("Send", false, Action::ShowSend(true))];
     buttons(ui, app, theme, flow, &row);
 
@@ -333,6 +362,15 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
     let step = stepper(ui, theme, flow, "Beats in a bar", &beats.to_string());
     if step != 0 {
         app.run(Action::SetSampleBeats((beats as i32 + step).max(1) as u32));
+    }
+    // A steady grid, or one that has a line at each beat that was found.
+    let kinds = ["Steady", "Follows the beats"];
+    let named = theme::width(ui.painter(), "Grid", BODY) + 8.0;
+    let at = flow.place(named + theme::segmented_width(ui.painter(), &kinds) + 14.0);
+    text(ui.painter(), pos2(at.x, at.y + 12.0), Align2::LEFT_CENTER, "Grid", BODY, theme.ink[1]);
+    let follows = slot.grid.as_ref().is_some_and(|grid| !grid.found.is_empty());
+    if let Some(kind) = theme::segmented(ui, pos2(at.x + named, at.y - 1.0), &kinds, follows as usize, theme) {
+        app.run(Action::SetSampleGridSteady(kind == 0));
     }
     buttons(ui, app, theme, flow, &[("Song to this tempo", false, Action::SongToSampleTempo)]);
     let tools_end = flow.at.y - 7.0 + BAR;
@@ -395,6 +433,21 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
                 let label = if step < 0.01 { format!("{time:.3}") } else { format!("{time:.2}") };
                 text(&painter, pos2(x + 4.0, ruler.center().y), Align2::LEFT_CENTER, &label, MONO, theme.ink[2]);
             }
+        }
+    }
+
+    // In a grid that follows its beats, each beat has a grip on the ruler. A drag moves the beat.
+    if let Some((_, lines)) = lines.as_ref().filter(|(grid, _)| !grid.found.is_empty() && beat(grid) >= 12.0) {
+        for (beat, (_, at)) in lines.iter().enumerate().filter(|(_, (_, at))| (from..=to).contains(at)) {
+            let grip = Rect::from_center_size(pos2(lane.x(*at), ruler.bottom() - 4.0), vec2(7.0, 8.0));
+            let held = ui.interact(grip.expand(3.0), Id::unique(("sample beat", beat)), Sense::drag());
+            let lit = held.hovered() || held.dragged();
+            painter.rect_filled(grip, 2.0, if lit { theme.sel } else { theme.ink[2] });
+            if held.dragged() || held.drag_stopped() {
+                let to = held.interact_pointer_pos().map_or(*at, |at| lane.frame(at.x));
+                app.run(Action::MoveSampleBeat { beat, to, done: held.drag_stopped() });
+            }
+            held.on_hover_cursor(egui::CursorIcon::ResizeHorizontal).on_hover_text("Drag to move the beat.");
         }
     }
 
@@ -774,8 +827,11 @@ fn slice_list(
     if first_note.is_some() {
         text(&painter, pos2(left + 30.0, y), Align2::LEFT_CENTER, "NOTE", SMALL, theme.ink[2]);
     }
-    text(&painter, pos2(right - 64.0, y), Align2::RIGHT_CENTER, "START, S", SMALL, theme.ink[2]);
-    text(&painter, pos2(right, y), Align2::RIGHT_CENTER, "LENGTH, S", SMALL, theme.ink[2]);
+    // A slice of a sample with a tempo is said in bars when it starts and ends on a beat.
+    let lines = slot.grid.as_ref().map(|grid| (grid, grid.lines(sound.rate, sound.frames())));
+    let (start, length) = if lines.is_some() { ("START, BAR", "LENGTH") } else { ("START, S", "LENGTH, S") };
+    text(&painter, pos2(right - 64.0, y), Align2::RIGHT_CENTER, start, SMALL, theme.ink[2]);
+    text(&painter, pos2(right, y), Align2::RIGHT_CENTER, length, SMALL, theme.ink[2]);
 
     let send = Rect::from_min_size(pos2(left, rect.bottom() - FOOT + 8.0), vec2(rect.width() - 2.0 * PAD, 26.0));
     let label = match (view.selection.0 < view.selection.1, view.slices.len()) {
@@ -793,6 +849,22 @@ fn slice_list(
     theme::text_within(&painter, at, Align2::LEFT_TOP, hint, SMALL, theme.ink[2], send.width(), 5);
 
     let seconds = |frames: usize| format!("{:.3}", frames as f64 / sound.rate);
+    let beat_at = |frame: usize| lines.as_ref().and_then(|(grid, lines)| Some((*grid, Grid::beat_at(lines, frame)?)));
+    // "17" is the first beat of bar 17, and "17.3" its third beat.
+    let start_text = |start: usize| match beat_at(start).map(|(grid, number)| grid.bar_and_beat(number)) {
+        Some((bar, 1)) => bar.to_string(),
+        Some((bar, beat)) => format!("{bar}.{beat}"),
+        None if lines.is_some() => format!("{} s", seconds(start)),
+        None => seconds(start),
+    };
+    let length_text = |start: usize, end: usize| match (beat_at(start), beat_at(end)) {
+        (Some((grid, from)), Some((_, to))) if (to - from) % grid.beats.max(1) as i64 == 0 => {
+            counted(((to - from) / grid.beats.max(1) as i64) as usize, "bar")
+        }
+        (Some((_, from)), Some((_, to))) => counted((to - from) as usize, "beat"),
+        _ if lines.is_some() => format!("{} s", seconds(end - start)),
+        _ => seconds(end - start),
+    };
     let keys = ui.input(|i| i.modifiers);
     let how = match (keys.shift, keys.command || keys.ctrl) {
         (true, _) => Pick::Through,
@@ -822,8 +894,8 @@ fn slice_list(
                     text(painter, row.left_center() + vec2(35.0, 0.0), Align2::LEFT_CENTER, &note, MONO, theme.ink[1]);
                 }
                 let ends = row.right_center() - vec2(6.0, 0.0);
-                text(painter, ends - vec2(64.0, 0.0), Align2::RIGHT_CENTER, &seconds(start), MONO, theme.ink[0]);
-                text(painter, ends, Align2::RIGHT_CENTER, &seconds(end - start), MONO, theme.ink[1]);
+                text(painter, ends - vec2(64.0, 0.0), Align2::RIGHT_CENTER, &start_text(start), MONO, theme.ink[0]);
+                text(painter, ends, Align2::RIGHT_CENTER, &length_text(start, end), MONO, theme.ink[1]);
                 if response.clicked() {
                     picked = Some(Action::SelectSlice { slice, how });
                 }
@@ -884,11 +956,7 @@ fn found(ui: &Ui, app: &App, theme: &Theme, rect: Rect, slot: &SampleRef, sound:
 fn selection_text(view: &SampleView, rate: f64, lines: Option<&(&Grid, Vec<(i64, usize)>)>) -> String {
     let on_a_beat = |frame: usize| {
         let (grid, lines) = lines?;
-        let (number, _) = lines.iter().find(|(_, at)| at.abs_diff(frame) <= 1)?;
-        Some(match grid.bar_and_beat(*number) {
-            (bar, 1) => format!("bar {bar}"),
-            (bar, beat) => format!("bar {bar} beat {beat}"),
-        })
+        Some(grid.name_of(Grid::beat_at(lines, frame)?))
     };
     match view.selection {
         (a, b) if a < b => match (on_a_beat(a), on_a_beat(b)) {

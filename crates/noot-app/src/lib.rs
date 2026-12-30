@@ -1085,6 +1085,12 @@ pub enum Action {
     SetSampleBeats(u32),
     /// Sets the tempo of the song to that of the sample in the editor.
     SongToSampleTempo,
+    /// Puts a slice marker at each beat of the sample in the editor, or at every `every`-th
+    /// beat or bar: in the selection, or in all of the sample when nothing is selected.
+    SliceByGrid {
+        every: u32,
+        bars: bool,
+    },
     /// Looks for the hits, the tempo and the beats of the sample in the editor, in the
     /// background, and gives the sample the tempo that is found.
     DetectBeats,
@@ -3153,6 +3159,7 @@ impl App {
             SetSampleBarOne => self.set_sample_bar_one(),
             SetSampleBeats(beats) => self.set_sample_beats(beats),
             SongToSampleTempo => self.song_to_sample_tempo(),
+            SliceByGrid { every, bars } => self.slice_by_grid(every, bars),
             DetectBeats => self.detect_beats(true),
             StopDetect => self.stop_detect(),
             SetSampleGridSteady(steady) => self.set_sample_grid_steady(steady),
@@ -3396,6 +3403,8 @@ impl App {
         }
         self.keep_sample_view_in_step();
         self.keep_bench_in_step();
+        // An edit makes a new sound, whose hits are not known yet.
+        self.find_hits_to_snap_to();
         if self.view.history.selected.is_some_and(|id| self.snapshot(id).is_none()) {
             self.view.history.selected = None;
         }

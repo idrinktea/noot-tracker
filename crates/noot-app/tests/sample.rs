@@ -1480,6 +1480,74 @@ fn a_trim_keeps_the_beats_where_they_are_in_the_sound() {
     assert!(lines.contains(&(0, 38_000)) && lines.contains(&(-3, 2000)));
 }
 
+fn markers(studio: &Studio) -> Vec<u32> {
+    studio.app.sample_in_editor().unwrap().0.slices.clone()
+}
+
+#[test]
+fn a_sample_is_sliced_at_its_beats_or_at_its_bars() {
+    let mut studio = two_seconds();
+    studio.run(Action::SliceByGrid { every: 1, bars: false });
+    assert_eq!(studio.app.status, "Give the sample a tempo first");
+
+    // A beat is 12,000 frames. Two beats in a bar: a bar line at 24,000, 48,000 and 72,000.
+    tempo(&mut studio, 240.0);
+    studio.run(Action::SetSampleBeats(2));
+    studio.run(Action::SliceByGrid { every: 1, bars: false });
+    assert_eq!(markers(&studio), [12_000, 24_000, 36_000, 48_000, 60_000, 72_000, 84_000]);
+    assert_eq!(studio.app.undo_label(), Some("Slice at each beat"));
+    studio.run(Action::SliceByGrid { every: 1, bars: true });
+    assert_eq!(markers(&studio), [24_000, 48_000, 72_000]);
+    assert_eq!(studio.app.undo_label(), Some("Slice at each bar"));
+    studio.run(Action::SliceByGrid { every: 2, bars: true });
+    assert_eq!((markers(&studio), studio.app.undo_label()), (vec![48_000], Some("Slice every 2 bars")));
+    studio.run(Action::SliceByGrid { every: 4, bars: false });
+    assert_eq!((markers(&studio), studio.app.undo_label()), (vec![48_000], Some("Slice every 4 beats")));
+}
+
+#[test]
+fn a_selection_is_sliced_by_the_grid_from_its_start_and_the_markers_outside_it_stay() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 240.0);
+    studio.run(Action::SetSampleBeats(2));
+    for at in [6000, 30_000, 90_000] {
+        studio.run(Action::SelectInSample { from: at, to: at });
+        studio.run(Action::AddSlice);
+    }
+    // From the second beat of bar 1 to the second beat of bar 4. A bar is counted from there.
+    studio.run(Action::SelectInSample { from: 12_000, to: 84_000 });
+    studio.run(Action::SliceByGrid { every: 1, bars: true });
+    assert_eq!(
+        markers(&studio),
+        [6000, 12_000, 36_000, 60_000, 84_000, 90_000],
+        "the marker at 30,000 was in the selection, and the two ends of the selection have a marker"
+    );
+}
+
+#[test]
+fn a_piece_that_starts_on_a_beat_is_named_by_its_bar_when_it_is_sent() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 240.0);
+    studio.run(Action::SetSampleBeats(2));
+    studio.run(Action::SliceByGrid { every: 1, bars: true });
+    studio.run(Action::SelectInSample { from: 60_000, to: 60_000 });
+    studio.run(Action::AddSlice);
+    studio.run(Action::SelectInSample { from: 70_000, to: 70_000 });
+    studio.run(Action::AddSlice);
+    studio.run(Action::ShowSend(true));
+    let names: Vec<String> = studio.app.send_plan().unwrap().pieces.into_iter().map(|(name, _)| name).collect();
+    // The piece that starts at 70,000 is on no beat: it has its number.
+    assert_eq!(
+        names,
+        ["take - bar 1", "take - bar 2", "take - bar 3", "take - bar 3 beat 2", "take - 5", "take - bar 4"]
+    );
+
+    studio.run(Action::ShowSend(false));
+    studio.run(Action::SelectInSample { from: 36_000, to: 50_000 });
+    studio.run(Action::ShowSend(true));
+    assert_eq!(studio.app.send_plan().unwrap().pieces[0].0, "take - bar 2 beat 2");
+}
+
 // ---- Detect: the hits, the tempo and the beats of a sound
 
 /// A sound at 48 kHz with a drum hit at each of these times, in seconds: a short burst of
@@ -1695,6 +1763,15 @@ fn a_selection_snaps_to_the_hits_of_the_sound() {
     let selection = studio.app.view.sample.as_ref().unwrap().selection;
     assert_eq!(selection, (hits[0] as usize, hits[2] as usize));
     assert!(selection.0.abs_diff(24_000) <= 48 && selection.1.abs_diff(139_200) <= 48);
+
+    // An edit makes a new sound: its hits are looked for again. What is before the second
+    // hit is cut off: the selection snaps to that hit.
+    studio.run(Action::SelectInSample { from: 48_000, to: 192_000 });
+    studio.run(Action::Sample(SampleEdit::Trim));
+    assert!(studio.app.sample_hits().is_none());
+    studio.app.wait();
+    let hits: Vec<u32> = studio.app.sample_hits().unwrap().iter().map(|(at, _)| *at).collect();
+    assert!(hits.len() == 2 && hits[0] == 0 && hits[1].abs_diff(76_800) <= 48, "{hits:?}");
 }
 
 #[test]
