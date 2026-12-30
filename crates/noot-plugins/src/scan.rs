@@ -2,11 +2,14 @@
 //! program, so that one that crashes brings down that run and not this one. What was found in
 //! a file is kept, and the file is tried again only once it has changed.
 
-#[cfg(any(target_os = "linux", windows))]
-use crate::vst3::{self, inside};
 use crate::{About, Format, module};
 #[cfg(target_os = "linux")]
 use crate::{clap, ladspa, lv2};
+#[cfg(any(target_os = "linux", windows))]
+use crate::{
+    vst2,
+    vst3::{self, inside},
+};
 use noot_module_api::ModuleTable;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -83,7 +86,14 @@ pub fn usual_folders() -> Vec<PathBuf> {
         let system = system.map(|folder| Path::new(folder).join(name));
         listed.into_iter().flatten().chain(home).chain(system).collect::<Vec<_>>()
     };
-    [of("CLAP_PATH", "clap"), of("LV2_PATH", "lv2"), of("VST3_PATH", "vst3"), of("LADSPA_PATH", "ladspa")].concat()
+    [
+        of("CLAP_PATH", "clap"),
+        of("LV2_PATH", "lv2"),
+        of("VST_PATH", "vst"),
+        of("VST3_PATH", "vst3"),
+        of("LADSPA_PATH", "ladspa"),
+    ]
+    .concat()
 }
 
 /// True for a library that says it has LADSPA plugins. Such a file has no name of its own
@@ -93,6 +103,20 @@ fn has_ladspa(path: &Path) -> bool {
     std::fs::read(path).is_ok_and(|file| file.windows(asked.len()).any(|part| part == asked))
 }
 
+/// True for a library of this computer that says it has a VST2 plugin. A plugin of that kind
+/// is a DLL like any other: it is known by what a host asks it for.
+#[cfg(any(target_os = "linux", windows))]
+fn has_vst2(path: &Path) -> bool {
+    let Ok(file) = std::fs::read(path) else { return false };
+    let number = |at: usize| file.get(at..at + 2).map(|two| u16::from_le_bytes([two[0], two[1]]));
+    // Where the header of the program is, and there the kind of processor it is for.
+    let header = number(0x3c).map(usize::from);
+    // On Linux the loader says of a library for another processor that it cannot be loaded.
+    let ours = !cfg!(windows) || header.and_then(|header| number(header + 4)) == Some(0x8664);
+    let asked = crate::vst2::ENTRY.as_bytes();
+    ours && file.windows(asked.len()).any(|part| part == asked)
+}
+
 fn format_of(path: &Path) -> Option<Format> {
     match path.extension()?.to_str()? {
         "clap" if path.is_file() => Some(Format::Clap),
@@ -100,6 +124,10 @@ fn format_of(path: &Path) -> Option<Format> {
         // On Windows a VST3 plugin can also be one file.
         "vst3" if inside(path).is_dir() || cfg!(windows) && path.is_file() => Some(Format::Vst3),
         "so" if path.is_file() && has_ladspa(path) => Some(Format::Ladspa),
+        #[cfg(windows)]
+        "dll" if path.is_file() && has_vst2(path) => Some(Format::Vst2),
+        #[cfg(target_os = "linux")]
+        "so" if path.is_file() && has_vst2(path) => Some(Format::Vst2),
         _ => None,
     }
 }
@@ -200,6 +228,7 @@ pub fn describe(path: &Path) -> Result<String, String> {
         Some(Format::Vst3) => vst3::describe(path)?,
         #[cfg(target_os = "linux")]
         Some(Format::Ladspa) => ladspa::describe(path)?,
+        Some(Format::Vst2) => vst2::describe(path)?,
         #[cfg(not(target_os = "linux"))]
         Some(_) => return Err(crate::LINUX_ONLY.into()),
         None => return Err("not a plugin file".into()),
