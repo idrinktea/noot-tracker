@@ -217,23 +217,55 @@ impl App {
 
     /// Whether the tempo of a sample is being looked for.
     pub fn detecting(&self) -> bool {
-        self.detecting.as_ref().is_some_and(|(_, tempo)| *tempo)
+        self.detecting.as_ref().is_some_and(|(_, tempo, _)| *tempo)
     }
 
     /// Looks for the hits and the beats of the sample in the editor, on another thread.
-    /// With `tempo`, the sample gets the tempo and the beats that are found.
+    /// With `tempo`, the sample gets the tempo and the beats that are found. They are those
+    /// of the selection, when there is one, and of the stem that is ticked alone, when there
+    /// is one: the drums of a song say where its beats are. The hits are always those of the
+    /// whole sample.
     pub(crate) fn detect_beats(&mut self, tempo: bool) {
         let Some((wanted, sound)) = self.sample_in_editor() else { return };
         let (hash, name, sound, session) = (wanted.hash.clone(), wanted.name.clone(), sound.clone(), self.session);
-        self.detecting = Some((hash.clone(), tempo));
+        let view = self.view.sample.as_ref().filter(|_| tempo);
+        let stems = self.stems_in_editor();
+        let ticked: Vec<usize> = view.map_or(Vec::new(), |view| {
+            (0..=stems.len()).filter(|lane| view.lanes.get(*lane).is_some_and(|lane| lane.tick)).collect()
+        });
+        let stem = match ticked[..] {
+            [lane] if lane > 0 => {
+                self.samples.get(&stems[lane - 1].hash).map(|sound| (stems[lane - 1].name.clone(), sound.clone()))
+            }
+            _ => None,
+        };
+        let part = view.map(|view| view.selection).filter(|(from, to)| from < to);
+        let from = match (&part, &stem) {
+            (None, None) => String::new(),
+            (Some(_), None) => ", from the selection".into(),
+            (None, Some((lane, _))) => format!(", from the lane {lane}"),
+            (Some(_), Some((lane, _))) => format!(", from the selection of the lane {lane}"),
+        };
+        self.detecting = Some((hash.clone(), tempo, from));
         if tempo {
             self.status = format!("Looking for the beats of {name}");
         }
-        self.job(move || Done::Beats { session, found: crate::beats::find(&sound), hash });
+        self.job(move || {
+            let mut found = crate::beats::find(&sound);
+            if part.is_some() || stem.is_some() {
+                let of = stem.as_ref().map_or(&sound, |(_, stem)| stem);
+                let (from, to) = part.unwrap_or((0, of.frames()));
+                let (from, to) = (from.min(of.frames()), to.min(of.frames()));
+                let inside = crate::beats::find(&crate::sample::part_of(of, from..to));
+                found.tempo = inside.tempo;
+                found.beats = inside.beats.into_iter().map(|(at, on_a_hit)| (at + from as u32, on_a_hit)).collect();
+            }
+            Done::Beats { session, found, hash }
+        });
     }
 
     pub(crate) fn stop_detect(&mut self) {
-        if self.detecting.take().is_some_and(|(_, tempo)| tempo) {
+        if self.detecting.take().is_some_and(|(_, tempo, _)| tempo) {
             self.status = "Stopped looking for the beats".into();
         }
     }
@@ -252,7 +284,7 @@ impl App {
     pub(crate) fn found_beats(&mut self, hash: String, mut found: Found) {
         self.hits.insert(hash.clone(), Arc::new(std::mem::take(&mut found.hits)));
         // It was stopped, or it is the answer to an older question.
-        let Some((_, tempo)) = self.detecting.take_if(|(wanted, _)| *wanted == hash) else { return };
+        let Some((_, tempo, from)) = self.detecting.take_if(|(wanted, ..)| *wanted == hash) else { return };
         // The sound in the editor can be another one by now.
         self.find_hits_to_snap_to();
         let Some((wanted, sound)) = self.sample_in_editor().filter(|(wanted, _)| tempo && wanted.hash == hash) else {
@@ -277,7 +309,7 @@ impl App {
                 (grid, "the grid follows the beats, because the tempo moves".to_string())
             }
         };
-        let says = format!("Found {:.2} beats a minute and {count} beats: {how}", grid.tempo);
+        let says = format!("Found {:.2} beats a minute and {count} beats{from}: {how}", grid.tempo);
         self.set_grid("Detect tempo of sample", true, Some(grid));
         self.status = says;
     }

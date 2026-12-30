@@ -531,6 +531,38 @@ impl Grid {
             .collect()
     }
 
+    /// The grid of a piece that is cut out of the sample: the frames from `from` up to `to`,
+    /// at `rate` frames a second. The first bar line in the piece is its bar 1, or its first
+    /// beat when it has no bar line. None for a piece with fewer than two beats: a single hit
+    /// has no tempo.
+    pub fn part(&self, rate: f64, from: usize, to: usize) -> Option<Grid> {
+        let lines = self.lines(rate, to);
+        let inside: Vec<&(i64, usize)> = lines.iter().filter(|(_, at)| *at >= from).collect();
+        let beats = self.beats.max(1) as i64;
+        let bar = inside.iter().find(|(number, _)| number.rem_euclid(beats) == 0);
+        let first = (bar.or(inside.first())?.1 - from) as u32;
+        let found = match self.found.is_empty() {
+            true => Vec::new(),
+            false => inside.iter().map(|(_, at)| (at - from) as u32).collect(),
+        };
+        (inside.len() >= 2).then_some(Grid { tempo: self.tempo, first, beats: self.beats, found })
+    }
+
+    /// How many beats there are from one frame of the sample to another, at `rate` frames a
+    /// second: 4 for a bar of four beats. Where the grid follows beats that were found, a
+    /// part of a beat is counted by where it is between two of them.
+    pub fn beats_between(&self, rate: f64, from: usize, to: usize) -> f64 {
+        if self.found.len() < 2 {
+            return (to as f64 - from as f64) / (rate * 60.0 / self.tempo.max(1.0));
+        }
+        let place = |frame: usize| {
+            let after = self.found.partition_point(|at| (*at as usize) < frame).clamp(1, self.found.len() - 1);
+            let (before, next) = (self.found[after - 1] as f64, self.found[after] as f64);
+            (after - 1) as f64 + (frame as f64 - before) / (next - before).max(1.0)
+        };
+        place(to) - place(from)
+    }
+
     /// The number of the beat that is at this frame, of the beats that `lines` gave. None when
     /// no beat is there.
     pub fn beat_at(lines: &[(i64, usize)], frame: usize) -> Option<i64> {

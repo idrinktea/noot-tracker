@@ -139,6 +139,8 @@ pub const HELD_IN_BEATS: [(&str, &str, f32); 9] = [
 ];
 const SLICER_FIRST_NOTE: usize = 0;
 const SLICER_SLOT: usize = 6;
+/// The setting of the beat slicer with how many beats a sample lasts.
+const SLICER_BEATS: usize = 8;
 
 /// The groups that modules are listed in, in the order they are listed, with the heading of each.
 pub const MODULE_GROUPS: [(u32, &str); 16] = [
@@ -2001,7 +2003,7 @@ pub struct App {
     hits: HashMap<String, Arc<Vec<(u32, f32)>>>,
     /// The sample whose hits and beats are being looked for, by its hash, and whether its
     /// tempo is to be set from what is found.
-    detecting: Option<(String, bool)>,
+    detecting: Option<(String, bool, String)>,
     /// What was copied in the sample editor.
     sample_clip: Option<Sample>,
     /// What was copied from each stem of that sample, with the name of the stem.

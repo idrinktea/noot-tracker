@@ -1613,6 +1613,134 @@ fn a_piece_that_starts_on_a_beat_is_named_by_its_bar_when_it_is_sent() {
     assert_eq!(studio.app.send_plan().unwrap().pieces[0].0, "take - bar 2 beat 2");
 }
 
+// ---- The tempo goes with what is sent
+
+/// The sample in a slot of a module.
+fn in_slot(studio: &Studio, module: Id, slot: usize) -> noot_doc::SampleRef {
+    studio.app.doc().module(module).unwrap().samples[slot].clone().expect("a sample in the slot")
+}
+
+/// Two seconds at 240 beats a minute with two beats in a bar: a beat every 12,000 frames
+/// and a bar every 24,000.
+fn four_bars() -> Studio {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 240.0);
+    studio.run(Action::SetSampleBeats(2));
+    studio
+}
+
+#[test]
+fn a_piece_that_is_sent_takes_the_tempo_of_the_sample_with_it() {
+    let mut studio = four_bars();
+    let kit = studio.add("noot.sampler");
+    // From half a beat before bar 2 to the end of bar 3.
+    select(&mut studio, 18_000, 72_000);
+    sending(&mut studio, |sending| (sending.to, sending.fade) = (SendTo::Module(kit), false));
+    studio.run(Action::SendNow);
+    // Its bar 1 is the first bar line in it: 6000 frames after its start.
+    let steady = noot_doc::Grid { tempo: 240.0, first: 6000, beats: 2, found: Vec::new() };
+    assert_eq!(in_slot(&studio, kit, 0).grid, Some(steady));
+
+    // A piece with no bar line in it starts its bar 1 at its first beat.
+    select(&mut studio, 30_000, 47_000);
+    sending(&mut studio, |sending| (sending.to, sending.fade) = (SendTo::Module(kit), false));
+    studio.run(Action::SendNow);
+    assert_eq!(in_slot(&studio, kit, 1).grid.map(|grid| grid.first), None, "one beat is in it, at 36,000: no tempo");
+    select(&mut studio, 30_000, 49_000);
+    sending(&mut studio, |sending| (sending.to, sending.fade) = (SendTo::Module(kit), false));
+    studio.run(Action::SendNow);
+    assert_eq!(in_slot(&studio, kit, 2).grid.map(|grid| grid.first), Some(18_000), "the bar line at 48,000");
+}
+
+#[test]
+fn a_piece_with_fewer_than_two_beats_has_no_tempo_of_its_own() {
+    let mut studio = four_bars();
+    let kit = studio.add("noot.sampler");
+    // One hit, somewhere in the first beat.
+    select(&mut studio, 1000, 5000);
+    sending(&mut studio, |sending| (sending.to, sending.fade) = (SendTo::Module(kit), false));
+    studio.run(Action::SendNow);
+    assert_eq!(in_slot(&studio, kit, 0).grid, None);
+}
+
+#[test]
+fn a_piece_of_a_grid_that_follows_its_beats_keeps_the_beats_that_are_in_it() {
+    let found = vec![1000, 13_000, 26_000, 38_000, 51_000, 63_000];
+    let grid = noot_doc::Grid { tempo: 236.0, first: 26_000, beats: 2, found };
+    let part = grid.part(48_000.0, 10_000, 55_000).unwrap();
+    assert_eq!(part.found, [3000, 16_000, 28_000, 41_000], "counted from the start of the piece");
+    assert_eq!((part.first, part.tempo, part.beats), (16_000, 236.0, 2), "the bar line that was at 26,000");
+
+    // From the middle of one beat to the middle of the next but one.
+    assert_eq!(grid.beats_between(48_000.0, 7000, 32_000), 2.0);
+    assert_eq!(grid.beats_between(48_000.0, 13_000, 51_000), 3.0);
+    // A steady grid counts by its tempo.
+    let steady = noot_doc::Grid { tempo: 240.0, first: 0, beats: 2, found: Vec::new() };
+    assert_eq!(steady.beats_between(48_000.0, 6000, 54_000), 4.0);
+}
+
+#[test]
+fn a_clip_player_is_told_how_many_beats_each_clip_lasts_that_is_sent_to_it() {
+    let mut studio = four_bars();
+    // A clip of three beats, and then each of the four bars.
+    select(&mut studio, 12_000, 48_000);
+    sending(&mut studio, |sending| (sending.to, sending.fade) = (SendTo::New("noot.clip".into()), false));
+    studio.run(Action::SendNow);
+    let clips = studio.app.doc().modules.iter().find(|m| m.kind == "noot.clip").unwrap().id;
+    select(&mut studio, 0, 0);
+    studio.run(Action::SliceByGrid { every: 1, bars: true });
+    sending(&mut studio, |sending| {
+        (sending.what, sending.to, sending.fade) = (Sent::All, SendTo::Module(clips), false)
+    });
+    studio.run(Action::SendNow);
+
+    let beats = noot_module_api::clip::BEATS;
+    let set = &studio.app.doc().module(clips).unwrap().params;
+    assert_eq!(
+        set[beats..beats + 6],
+        [3.0, 2.0, 2.0, 2.0, 2.0, 0.0],
+        "the last slot is free: its beats are worked out"
+    );
+    assert_eq!(in_slot(&studio, clips, 1).grid.map(|grid| (grid.tempo, grid.first)), Some((240.0, 0)));
+    studio.keys(&["Ctrl+Z"]);
+    let set = &studio.app.doc().module(clips).unwrap().params;
+    assert_eq!(set[beats..beats + 2], [3.0, 0.0], "one step back takes the clips and their beats away");
+}
+
+#[test]
+fn a_beat_slicer_is_told_how_many_beats_a_loop_lasts_that_is_sent_to_it() {
+    let mut studio = four_bars();
+    let slicer = studio.add_wired("noot.slicer");
+    let beats = |studio: &Studio| studio.app.doc().module(slicer).unwrap().params[8];
+    let descriptor = studio.app.descriptor("noot.slicer").unwrap();
+    assert_eq!(descriptor.params.as_slice()[8].name.as_str(), "beats");
+    assert_eq!(beats(&studio), 0.0, "a new beat slicer works the beats out from the length");
+
+    // Bars 2 and 3 as one loop with a slice for each beat.
+    studio.run(Action::SliceByGrid { every: 1, bars: false });
+    select(&mut studio, 24_000, 72_000);
+    sending(&mut studio, |sending| {
+        (sending.to, sending.one_slot, sending.fade) = (SendTo::Module(slicer), true, false)
+    });
+    studio.run(Action::SendNow);
+    assert_eq!(studio.app.status, "The selection is in slot 1 of Beat slicer. Its \"beats\" is now 4");
+    assert_eq!(beats(&studio), 4.0, "the length alone would have said 2: 1 second is 2 beats at 120");
+    let loop_ = in_slot(&studio, slicer, 0);
+    assert_eq!(loop_.grid.map(|grid| (grid.tempo, grid.first, grid.beats)), Some((240.0, 0, 2)));
+
+    // Two pieces that do not last the same number of beats leave the setting as it is.
+    select(&mut studio, 0, 0);
+    studio.run(Action::ClearSlices);
+    select(&mut studio, 60_000, 60_000);
+    studio.run(Action::AddSlice);
+    sending(&mut studio, |sending| {
+        (sending.what, sending.to, sending.fade) = (Sent::All, SendTo::Module(slicer), false)
+    });
+    studio.run(Action::SendNow);
+    assert_eq!(studio.app.status, "The 2 slices are in slots 2 to 3 of Beat slicer");
+    assert_eq!(beats(&studio), 4.0);
+}
+
 // ---- Detect: the hits, the tempo and the beats of a sound
 
 /// A sound at 48 kHz with a drum hit at each of these times, in seconds: a short burst of
@@ -2308,6 +2436,49 @@ fn a_send_to_one_slot_of_a_beat_slicer_makes_one_sample_of_each_ticked_lane() {
     assert_eq!((slot(0).name.as_str(), slot(1).name.as_str()), ("song - slices", "song - drums - slices"));
     assert_eq!((&slot(0).slices, &slot(1).slices), (&vec![250], &vec![250]));
     assert_eq!(studio.app.sample(slicer, 1).unwrap().data[999], -0.999);
+}
+
+#[test]
+fn detect_looks_for_the_beats_in_the_selection_when_there_is_one() {
+    // Six seconds at 120 beats a minute, and then six seconds at 150.
+    let hits: Vec<(f64, f32)> = on_the_beat(120.0, 6.0)
+        .into_iter()
+        .chain(on_the_beat(150.0, 6.0).into_iter().map(|(at, loud)| (at + 6.0, loud)))
+        .collect();
+    let mut studio = editing(&drum_hits(12.0, &hits)).0;
+    select(&mut studio, 288_000, 576_000);
+    detect(&mut studio);
+    let status = studio.app.status.clone();
+    assert!(status.starts_with("Found 150.00 beats a minute and "), "{status}");
+    assert!(status.ends_with(" beats, from the selection: steady"), "{status}");
+    // The first beat of the selection is the first beat of bar 1.
+    let found = grid(&studio);
+    assert!(found.tempo == 150.0 && found.first.abs_diff(288_000) <= 48, "{found:?}");
+    // The hits are those of the whole sample, for the snap.
+    let hits = studio.app.sample_hits().unwrap();
+    assert!(hits.iter().filter(|(at, _)| *at < 288_000).count() >= 11, "{} hits", hits.len());
+}
+
+#[test]
+fn detect_looks_for_the_beats_in_the_stem_that_is_ticked_alone() {
+    // The sample has a hit on each beat at 120, and its stem "drums" at 100.
+    let mut studio = on_the_bench(&drum_hits(8.0, &on_the_beat(120.0, 8.0)));
+    add_stem(&mut studio, "drums.wav", &[&drum_hits(8.0, &on_the_beat(100.0, 8.0))]);
+    detect(&mut studio);
+    assert_eq!(studio.app.status, "Found 120.00 beats a minute and 16 beats: steady", "only the sample is ticked");
+
+    // With the sample and the stem ticked, it is still the sample.
+    switch(&mut studio, 1, LaneSwitch::Tick);
+    detect(&mut studio);
+    assert_eq!(grid(&studio).tempo, 120.0);
+
+    switch(&mut studio, 0, LaneSwitch::Tick);
+    assert_eq!(ticks(&studio), [false, true]);
+    detect(&mut studio);
+    let status = studio.app.status.clone();
+    assert!(status.starts_with("Found 100.00 beats a minute and "), "{status}");
+    assert!(status.ends_with(" beats, from the lane drums: steady"), "{status}");
+    assert_eq!(grid(&studio).tempo, 100.0);
 }
 
 // ---- Peak tables

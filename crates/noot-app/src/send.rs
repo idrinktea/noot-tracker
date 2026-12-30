@@ -267,8 +267,20 @@ impl App {
         };
         let cuts: Vec<Sample> = plan.pieces.iter().enumerate().map(cut).collect();
         let stem = wanted.name.rsplit_once('.').map_or(wanted.name.as_str(), |(stem, _)| stem);
-        let new: Vec<SampleRef> = if sending.one_slot {
+        // The tempo of the sample goes with each piece that has two beats or more in it, and
+        // with it how many beats the piece lasts.
+        let timed = |frames: &Range<usize>| {
+            let grid = wanted.grid.as_ref()?;
+            let part = grid.part(sound.rate, frames.start, frames.end)?;
+            Some((part, grid.beats_between(sound.rate, frames.start, frames.end)))
+        };
+        let new: Vec<(SampleRef, Option<(noot_doc::Grid, f64)>)> = if sending.one_slot {
             // Each lane is one sample, with a marker where each piece but the first begins.
+            // The pieces of a lane, joined, keep the tempo when each starts where the one
+            // before it ends.
+            let places = &plan.pieces[..times];
+            let in_a_row = places.windows(2).all(|pair| pair[0].1.end == pair[1].1.start);
+            let whole = in_a_row.then(|| timed(&(places[0].1.start..places[times - 1].1.end))).flatten();
             let mut made = Vec::new();
             for ((lane, lane_name), cuts) in plan.lanes.iter().zip(cuts.chunks(times)) {
                 let mut at = 0;
@@ -280,16 +292,34 @@ impl App {
                 let of_lane = if *lane == 0 { String::new() } else { format!(" - {lane_name}") };
                 let first = made.len() * times;
                 let name = if times == 1 { plan.pieces[first].0.clone() } else { format!("{stem}{of_lane} - slices") };
-                made.push(self.keep_sound(name, &joined(cuts), markers));
+                made.push((self.keep_sound(name, &joined(cuts), markers), whole.clone()));
             }
             made
         } else {
             let named = plan.pieces.iter().zip(&cuts);
-            named.map(|((name, _), piece)| self.keep_sound(name.clone(), piece, Vec::new())).collect()
+            named
+                .map(|((name, frames), piece)| (self.keep_sound(name.clone(), piece, Vec::new()), timed(frames)))
+                .collect::<Vec<_>>()
         };
         let slot_of = |sample: usize| plan.slots.iter().position(|(_, takes)| *takes == Some(sample));
-        let made: Vec<(usize, SampleRef)> =
-            new.into_iter().enumerate().map(|(n, sample)| (slot_of(n).expect("each has a slot"), sample)).collect();
+        // How many beats the sample in each slot lasts, where it has a tempo.
+        let mut lasts = Vec::new();
+        let mut made: Vec<(usize, SampleRef)> = Vec::new();
+        for (n, (mut sample, timed)) in new.into_iter().enumerate() {
+            let slot = slot_of(n).expect("each has a slot");
+            lasts.push((slot, timed.as_ref().map(|(_, beats)| *beats)));
+            sample.grid = timed.map(|(grid, _)| grid);
+            made.push((slot, sample));
+        }
+        let kind = match &sending.to {
+            SendTo::Module(id) => self.doc.module(*id).map_or(String::new(), |m| m.kind.clone()),
+            SendTo::New(kind) => kind.clone(),
+        };
+        let beats = beats_settings(&kind, &lasts);
+        let says_beats = match (kind == SLICER, beats.first()) {
+            (true, Some((_, beats))) => format!(". Its \"beats\" is now {beats}"),
+            _ => String::new(),
+        };
         let (first, last) = (made[0].0 + 1, made[made.len() - 1].0 + 1);
         // What goes, as the step of undo says it and as the status line says it.
         let (what, they_are) = match (selection, times) {
@@ -320,6 +350,7 @@ impl App {
                 let name = self.module_name(*id);
                 let fill = |m: &mut Module| {
                     made.into_iter().for_each(|(slot, sample)| m.samples[slot] = Some(sample));
+                    beats.iter().for_each(|(param, beats)| m.params[*param] = *beats);
                     if let Some((param, tempo)) = sung_at {
                         m.params[param] = tempo;
                         (m.by_hand, m.cuts) = (Vec::new(), Vec::new());
@@ -331,13 +362,40 @@ impl App {
                 // Below everything that is there.
                 let lowest = self.doc.modules.iter().map(|m| m.pos[1]).fold(0.0, f32::max);
                 let label = |name: &str| format!("Send {what} to a new module, {name}");
-                let fill = |m: &mut Module| made.into_iter().for_each(|(slot, sample)| m.samples[slot] = Some(sample));
+                let fill = |m: &mut Module| {
+                    made.into_iter().for_each(|(slot, sample)| m.samples[slot] = Some(sample));
+                    beats.iter().for_each(|(param, beats)| m.params[*param] = *beats);
+                };
                 let id = self.add_filled(kind, [80.0, lowest + 140.0], label, fill);
                 id.map(|id| self.module_name(id))
             }
         };
         let Some(name) = sent else { return };
         self.view.send = None;
-        self.status = format!("{they_are} in {slots} of {name}");
+        self.status = format!("{they_are} in {slots} of {name}{says_beats}");
+    }
+}
+
+/// The settings of a module of this kind that say how many beats its samples last, for the
+/// samples that a send put into its slots: each setting with its new value. `lasts` has the
+/// slot of each sample and how many beats it lasts, where it has a tempo.
+fn beats_settings(kind: &str, lasts: &[(usize, Option<f64>)]) -> Vec<(usize, f32)> {
+    // To a hundredth of a beat, and no more than the setting can hold.
+    let set = |beats: f64| ((beats * 100.0).round() / 100.0) as f32;
+    let fits = |beats: &f64| (0.01..=256.0).contains(beats);
+    match kind {
+        // A clip player has a setting for each slot.
+        crate::CLIP_PLAYER => {
+            let timed = lasts.iter().filter_map(|(slot, beats)| Some((*slot, (*beats).filter(fits)?)));
+            timed.map(|(slot, beats)| (noot_module_api::clip::BEATS + slot, set(beats))).collect()
+        }
+        // A beat slicer has one for all its slots: it is set when every sample lasts as long.
+        SLICER => match lasts.first().and_then(|(_, beats)| *beats).filter(fits) {
+            Some(first) if lasts.iter().all(|(_, beats)| beats.is_some_and(|beats| (beats - first).abs() < 0.005)) => {
+                vec![(crate::SLICER_BEATS, set(first))]
+            }
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
     }
 }
