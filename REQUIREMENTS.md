@@ -2224,6 +2224,12 @@ Decided without asking while steps 4 to 6 were built (2026-12-30):
 - NootTracker never fetches the model of Demucs. The dialog says that Demucs fetches its own model the first time, and what its makers say about the licence.
 - Not built: a choice of the model or of its files, the graphics card for the Spleeter model, a button that deletes the model, a setting for where Demucs is.
 
+Decided without asking after step 6 (2026-12-30), for three things that the steps had left out:
+
+- A piece that is sent keeps the tempo of its sample, when it has two beats or more in it. Its bar 1 is at the first bar line in it.
+- A send tells a clip player how many beats each clip lasts. It tells a beat slicer too, when every piece that was sent lasts as long: a beat slicer has one setting "beats" for all its slots. The status line says what "beats" is now.
+- "Detect" looks for the beats in the selection, when there is one, and in the stem that is ticked alone, when there is one. The hits stay those of the whole sample. The first beat of a selection is the first beat of bar 1.
+
 ---
 
 ## 20. Open questions

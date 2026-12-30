@@ -181,7 +181,8 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 - A sample editor in a tab of its own: trim, cut, paste, fades with a length, silence, reverse, normalise, gain, rate, bits, and a loop with crossfade.
 - A list of every sample of the project, and a bench for samples that are in no slot. A bench sample is in a temporary file until the user keeps it in the project.
 - Slice markers found with a sensitivity slider. Slices are picked and edited one by one, in the wave or in a list.
-- The tempo of a sample: typed, tapped, set from a selection of some bars, or found by "Detect". A grid of beats and bars, steady or with a line at each beat that was found, and a tick at each hit.
+- A piece that is sent to a slot keeps the tempo of its sample. A clip player and a beat slicer are told how many beats it lasts.
+- The tempo of a sample: typed, tapped, set from a selection of some bars, or found by "Detect" (in the whole sample, in the selection, or in one stem). A grid of beats and bars, steady or with a line at each beat that was found, and a tick at each hit.
 - A snap to zero crossings, hits, beats, bars or slice markers. Slice markers at every beat or every few bars.
 - "Send to slots": copies of the selection or of slices go to the slots of any module that loads a sample, or to a new module. The selection can also be dragged to a slot.
 - Stems of a bench sample, each a lane under it: from the Spleeter model, from an installed Demucs, from the stem files of another program, or from the built-in "Hits and tones" and "Centre and sides". Solo and mute for listening. The edits and "Send" work on the lanes that are ticked.
@@ -597,13 +598,14 @@ Each package in the plan lists its limits. The ones most likely to be met:
 - "Hits and tones" and "Centre and sides" were measured in tests and were not listened to. "Hits and tones" was tried on sounds that the tests make: a held note with bursts of noise, and a drum loop over a chord. A hit with a long tail, as a kick drum has, is partly in the tones.
 - A stem file must be as long as the sample, to a tenth of a second: add the stem files before the sample is trimmed or cut. A stem file that starts a little early or late is not moved into place.
 - Each stem is a whole sound of the size of the sample, in memory and on the disk. An edit of the length of a long sample writes every lane again: a cut in four minutes of stereo sound with two stems took 1.6 seconds, and the program waits in that time.
-- Stems of the selection take the place of the stems that the sample had. A lane cannot be renamed or moved. "Detect" and "Find slices" look at the sample itself, and not at a stem.
+- Stems of the selection take the place of the stems that the sample had. A lane cannot be renamed or moved. "Find slices" looks at the sample itself, and not at a stem. "Detect" looks at a stem only when that stem is ticked alone.
 - The keys of the mockup for the lane under the pointer (S, M and T) are not built: the switches are clicked.
 - "Detect" was tried on sounds that the tests make: drum hits, a drum loop with a bass line, a tempo that gets faster. It was not tried on recorded music. For music with no drums, set the tempo from a selection of some bars.
 - A tempo that "Detect" finds can be half or double the true one: a beat faster than about 170 beats a minute is found at half. "/2" and "x2" correct it. "Detect" does not find where bar 1 is: "Bar 1 here" says it.
 - "Detect" mixes a stereo sample to one channel first. A sound that is on the two sides in opposite phase is not seen.
-- "Detect" looks at the whole sample, not at the selection. "Find slices" has its own way to find hits, which is older: its markers can be a little off the ticks of the hits.
+- "Detect" on a selection puts bar 1 at the first beat of the selection. "Find slices" has its own way to find hits, which is older: its markers can be a little off the ticks of the hits.
 - A grid that follows its beats has no lines before its first beat and after its last.
+- A piece that is sent keeps the tempo of its sample only when it has two beats or more in it. A beat slicer has one setting "beats" for all its slots: a send sets it only when every piece that was sent lasts as long, and then it holds for the samples that the slicer had before too. Pieces that are joined in one slot keep the tempo only when each starts where the one before it ends.
 - A sample that "Send" makes has no tempo of its own. A beat slicer does not take "beats" from the grid of the sample: set it by hand for a loop that is not 1, 2, 4, 8 or 16 beats long.
 - The sample editor has many tools. At 1440 points wide they take eight rows, and the wave is low. In a window 1920 points wide they take four.
 - A bench sample that is kept is saved in the project as WAV, and not as FLAC: about 40 MB for a song of 4 minutes at 16 bits.

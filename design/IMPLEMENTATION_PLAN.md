@@ -1548,6 +1548,12 @@ How the new packages are meant to be built:
   - The stand-in programs of the tests of the model (`curl`, `demucs`) are now written by a shell (`script` of the two test rigs). One run of all tests failed with "Text file busy": a test that started a program at the same moment took the open file along.
   - Limits: the pictures were looked at in pictures of the program with a made test sound, and not with music. The cost of a picture was not measured: each spectrum is worked out again for every tick. A picture takes a new setting in with the next chunk of sound, so with no sound card running a setting shows late. The spectrogram is 256 by 128 at any size.
 - `./check.sh` passes after S6.98 (2026-12-30): 7164 tests over both profiles, none failed, and the licence check.
+- S6.99, done (2026-12-30). Three things that the steps of the editor "Sample" had left out.
+  - a. A piece that is sent keeps the tempo of its sample (`Grid::part`), and `Grid::beats_between` counts how many beats it lasts.
+  - b. A send sets the beats of each clip of a clip player, and the "beats" of a beat slicer when every piece lasts as long (`beats_settings` in `crates/noot-app/src/send.rs`).
+  - c. "Detect" looks for the beats in the selection and in the stem that is ticked alone (`detect_beats` in `crates/noot-app/src/grid.rs`).
+  - Tests: 7 more in `sample` of the app (128).
+  - Limits: nothing was tried on recorded music. A beat slicer that had samples before a send gets the new "beats" for them too.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
   - Each band is two state variable filters, tuned a little under and a little over its middle (a Butterworth band pass). Every second band of the carrier is turned over, so that neighbours add up where they meet. The follower of a band is a one-pole with a time up and a time down, and never faster than two turns of the wave of the band.

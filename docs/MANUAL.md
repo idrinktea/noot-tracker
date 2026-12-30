@@ -835,6 +835,9 @@ The tab "Sample" is the sample editor. "Edit" beside a slot in the panel of a mo
 
 - Type the tempo in "Tempo". An empty field takes the tempo off. "/2" and "x2" halve and double it. "Tap" takes it from your taps on the beat.
 - "Detect" finds the hits, the tempo and the beats of the sample. It runs in the background. While it runs, the button says "Stop".
+  - With a selection, it looks for the beats in the selection only. The first beat that it finds there is the first beat of bar 1. Use this for a song that starts with no beat, or whose tempo changes.
+  - With one stem ticked and nothing else, it looks for the beats in that stem. In a song with stems, tick the drums.
+  - The ticks of the hits are always those of the whole sample.
 - A tempo that is found can be half or double the true one. If the grid has too many or too few beat lines, press "/2" or "x2".
 - Select a number of bars, set "The selection is" to that number, and press "Set the tempo". The tempo is worked out from the length of the selection, and a bar line goes to its start. This way cannot be wrong by half or double.
 - "Bar 1 here" puts the first beat of bar 1 where the selection starts. The program does not find where bar 1 is: a bar is counted from the place that you give.
@@ -863,6 +866,7 @@ The tab "Sample" is the sample editor. "Edit" beside a slot in the panel of a mo
 - For a beat slicer, the pieces can also go into one slot, with a slice marker between them.
 - "Fade the ends" fades each piece in and out over 2 ms, so that it does not click.
 - Each new sample is named after the sample it is from, with the number of its slice. In a sample with a tempo, a piece that starts on a beat is named by its bar: "Night drive - bar 17".
+- A piece of a sample with a tempo keeps the tempo, when it has two beats or more in it. Opened in the editor, it has its grid. A clip player is told how many beats each clip lasts. A beat slicer is told too (its setting "beats"), when every piece that was sent lasts as long. So a loop that is cut from a song keeps to the tempo of your song.
 - One undo takes the whole send back.
 - In a beat slicer, set "slot" to a slot with one piece, and the notes play that piece higher or lower.
 
