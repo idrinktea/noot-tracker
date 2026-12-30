@@ -1536,6 +1536,7 @@ How the new packages are meant to be built:
   - e. The dialog "Stems": the model and its state, the question before a fetch, the fetch, Demucs when it is found.
   - f. A change of the rate of a sample keeps the weights of each place between two frames.
   - Tests: `model` of the app (21), `sample` of the app (121) and of the UI (40).
+- `./check.sh` passes after S6.97 (2026-12-30): 7036 tests over both profiles, none failed, and the licence check.
 - Then task 7 of the list of 2026-12-30: the visualizers.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
