@@ -41,6 +41,7 @@ pub mod kick;
 pub mod level_gate;
 pub mod lfo;
 pub mod limiter;
+pub mod lofi;
 pub mod looper;
 pub mod maths;
 pub mod matrix;
@@ -122,6 +123,7 @@ pub use kick::Kick;
 pub use level_gate::LevelGate;
 pub use lfo::Lfo;
 pub use limiter::Limiter;
+pub use lofi::Lofi;
 pub use looper::Looper;
 pub use maths::Maths;
 pub use matrix::Matrix;
@@ -210,6 +212,7 @@ pub static MODULES: &[&ModuleTable] = &[
     table::<Fuzz>(),
     table::<Overdrive>(),
     table::<Waveshaper>(),
+    table::<Lofi>(),
     table::<Feedbacker>(),
     table::<Eq>(),
     table::<Notch>(),

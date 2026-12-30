@@ -1485,6 +1485,13 @@ How the new packages are meant to be built:
   - The settings glide, and the filters are set again, once in 16 frames.
   - 7 tests in `crates/noot-modules/tests/modules.rs`, under "Notch filter".
   - `./check.sh` passes after S6.92 (2026-12-30): 6764 tests over both profiles, none failed, and the licence check.
+- S6.93, done (2026-12-30). A lo-fi effect, as asked: "Add a lo-fi degradation effect module, this will simulate tape degragation".
+  - `noot.lofi` (`crates/noot-modules/src/lofi/v1/mod.rs`), with the drive effects. 18 settings in four groups, 8 presets.
+  - `Wobble` is the wow or the flutter: a time that the sound is held back by, which goes up and down and never below nothing. The swing is set from the cents and the rate, so that the pitch moves by the cents that the setting says. Its random path goes from one random place to the next in half a round, and is never steeper than the even swing.
+  - The drive is `noot_dsp::SoftClip` between two shelves of `noot_dsp::Band` that undo each other. With the drive at 0 the three are left out.
+  - The hiss and the hum use `db_to_gain`, for which -60 dB is silence: a first range of -90 to -30 dB showed "-inf dB" on the knob for a hiss that could be heard.
+  - The mix is written as the bit crusher has it, so that all of one side is exactly that side.
+  - 20 tests in `crates/noot-modules/tests/modules.rs`, under "Lo-fi", and the presets in `crates/noot-app/tests/browser.rs`.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
   - Each band is two state variable filters, tuned a little under and a little over its middle (a Butterworth band pass). Every second band of the carrier is turned over, so that neighbours add up where they meet. The follower of a band is a one-pole with a time up and a time down, and never faster than two turns of the wave of the band.

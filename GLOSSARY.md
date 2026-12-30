@@ -66,6 +66,9 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Module of your own | A module that is built as a file of its own and put into the modules folder. The code calls it a drop-in module. |
 | Freeze | A recording of a module plays in the place of the module, to spare the processor. |
 | Notch filter | An effect that takes a narrow band out of a sound and leaves the rest. It can have more notches, at the overtones of the first. |
+| Lo-fi | An effect that makes a sound worse in the ways that old machines do: a tape, a record, a telephone, an old sampler. |
+| Wow and flutter | The changes in the speed of a tape, which move the pitch: wow is the slow one, flutter the fast one. |
+| Dropout | A moment in which a tape loses the sound: the sound dips and goes dull. |
 | Waveshaper | An effect that bends the wave of a sound along a curve, which adds overtones. |
 | Stereo spread | An effect that makes a sound wider: it adds a difference between the left and the right that the sound did not have. |
 | Vocoder | An effect that makes one sound speak with the voice of another. It has two inputs: the voice and the carrier. |

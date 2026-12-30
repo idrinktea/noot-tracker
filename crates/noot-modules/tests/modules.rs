@@ -18,6 +18,7 @@ use noot_modules::{ElectronicDrum, FmDrum, Kick, electronic_drum, fm_drum, kick}
 use noot_modules::{Follower, LevelGate, follower, level_gate};
 use noot_modules::{Fuzz, Overdrive, Pitch, Ring, fuzz, overdrive, pitch, ring};
 use noot_modules::{Glitch, Repeat, TapeStop, glitch, repeat, tape_stop};
+use noot_modules::{Lofi, lofi};
 use noot_modules::{LongFile, Wavetable, file, wavetable};
 use noot_modules::{Matrix, matrix};
 use noot_modules::{MetalDrums, metal};
@@ -12110,4 +12111,304 @@ fn a_notch_that_is_moved_slides_to_its_new_frequency_with_no_click() {
     let (left, _) = play.run(table::<Notch>(), 48_000);
     let (before, after) = (biggest_step(&left[12_000..24_000]), biggest_step(&left[24_000..]));
     assert!(after < 1.05 * before, "no bigger a step from one frame to the next: {after} against {before}");
+}
+
+// ---- Lo-fi: a sound made worse in the ways that old machines do
+
+/// A lo-fi effect with every part of it turned off. Each test turns one part on.
+fn lofi_off() -> Play<'static> {
+    [lofi::WOW, lofi::FLUTTER, lofi::DRIVE, lofi::HEAD_BUMP, lofi::DROPOUTS, lofi::STEREO]
+        .iter()
+        .fold(Play::new(table::<Lofi>()), |play, setting| play.set(*setting, 0.0))
+        .set(lofi::LOW_CUT, 20.0)
+        .set(lofi::HIGH_CUT, 20_000.0)
+        .set(lofi::HISS, -60.0)
+}
+
+/// The left side of what a lo-fi effect makes of a pure tone.
+fn worse(play: Play, hz: f32, level: f32, seconds: f32) -> Vec<f32> {
+    let input = tone_for(seconds, hz, level);
+    Play { input: &input, ..play }.run(table::<Lofi>(), input.len()).0
+}
+
+/// How many dB louder a lo-fi effect makes a tone of `hz`. 0 is as it came in.
+fn lifted_by_lofi(play: Play, hz: f32) -> f32 {
+    20.0 * (level_at(&worse(play, hz, 0.25, 1.0)[24_000..], hz) / 0.25).log10()
+}
+
+/// The pitch of a tone that was sent in at `hz`, in each stretch of `frames` of it: how
+/// many cents it is above that. It is read from the places where the wave rises through zero.
+fn cents_off(sound: &[f32], frames: usize, hz: f32) -> Vec<f32> {
+    let pitch = |stretch: &[f32]| {
+        let rises: Vec<f32> = (1..stretch.len())
+            .filter(|i| stretch[i - 1] < 0.0 && stretch[*i] >= 0.0)
+            .map(|i| i as f32 - stretch[i] / (stretch[i] - stretch[i - 1]))
+            .collect();
+        (rises.len() - 1) as f32 * RATE as f32 / (rises[rises.len() - 1] - rises[0])
+    };
+    sound.chunks_exact(frames).map(|stretch| 1200.0 * (pitch(stretch) / hz).log2()).collect()
+}
+
+/// How many times a pitch goes from below the pitch that was sent in to above it.
+fn turns(cents: &[f32]) -> usize {
+    cents.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count()
+}
+
+fn highest(values: &[f32]) -> f32 {
+    values.iter().copied().fold(f32::MIN, f32::max)
+}
+
+fn lowest(values: &[f32]) -> f32 {
+    values.iter().copied().fold(f32::MAX, f32::min)
+}
+
+#[test]
+fn with_every_part_off_a_lo_fi_gives_a_tone_back_as_loud_and_as_pure_as_it_came() {
+    let out = worse(lofi_off(), 1000.0, 0.5, 1.0);
+    assert!((level_at(&out[24_000..], 1000.0) - 0.5).abs() < 0.002, "{}", level_at(&out[24_000..], 1000.0));
+    assert!(level_at(&out[24_000..], 3000.0) < 0.0005, "no overtone: {}", level_at(&out[24_000..], 3000.0));
+    assert_eq!(cycles(&out), cycles(&tone_for(1.0, 1000.0, 0.5)), "and at its pitch");
+}
+
+#[test]
+fn the_wow_moves_the_pitch_up_and_down_by_as_many_cents_as_it_is_set_to() {
+    // The pitch of a tone of 1000 Hz, in each 20 ms of 3 seconds. The first tenth of a
+    // second is left out: the tone starts there.
+    let pitch = |wow: f32| {
+        let play = lofi_off().set(lofi::WOW, wow).set(lofi::WOW_RATE, 2.0).set(lofi::RANDOM, 0.0);
+        cents_off(&worse(play, 1000.0, 0.5, 3.1)[4800..], 960, 1000.0)
+    };
+    let moved = pitch(30.0);
+    assert!((highest(&moved) - 30.0).abs() < 1.5 && (lowest(&moved) + 30.0).abs() < 1.5, "{moved:?}");
+    let steady = pitch(0.0);
+    assert!(highest(&steady) < 0.1 && lowest(&steady) > -0.1, "with none the pitch is steady: {steady:?}");
+}
+
+#[test]
+fn the_wow_rate_is_how_many_times_in_a_second_the_pitch_goes_round() {
+    let rounds = |rate: f32| {
+        let play = lofi_off().set(lofi::WOW, 30.0).set(lofi::WOW_RATE, rate).set(lofi::RANDOM, 0.0);
+        turns(&cents_off(&worse(play, 1000.0, 0.5, 4.0), 960, 1000.0))
+    };
+    assert_eq!((rounds(0.5), rounds(2.0)), (2, 8), "in four seconds");
+}
+
+#[test]
+fn the_flutter_moves_the_pitch_a_little_and_fast() {
+    // The pitch of a tone of 4000 Hz, in each 5 ms of a second, after the tenth of a second
+    // that the tone starts in.
+    let pitch = |flutter: f32, rate: f32| {
+        let play = lofi_off().set(lofi::FLUTTER, flutter).set(lofi::FLUTTER_RATE, rate).set(lofi::RANDOM, 0.0);
+        cents_off(&worse(play, 4000.0, 0.5, 1.1)[4800..], 240, 4000.0)
+    };
+    let moved = pitch(20.0, 10.0);
+    assert!((highest(&moved) - 20.0).abs() < 1.5 && (lowest(&moved) + 20.0).abs() < 1.5, "{moved:?}");
+    assert_eq!((turns(&moved), turns(&pitch(20.0, 25.0))), (10, 25), "the flutter rate is the rounds in a second");
+    let steady = pitch(0.0, 10.0);
+    assert!(highest(&steady) < 0.1 && lowest(&steady) > -0.1, "with none the pitch is steady: {steady:?}");
+}
+
+#[test]
+fn with_no_random_the_wow_goes_round_evenly_and_with_all_of_it_the_wow_wanders() {
+    // Each round of a wow of 2 Hz is 25 stretches of 20 ms long. The first round is left
+    // out: the tone starts there.
+    let rounds = |random: f32| {
+        let play = lofi_off().set(lofi::WOW, 30.0).set(lofi::WOW_RATE, 2.0).set(lofi::RANDOM, random);
+        cents_off(&worse(play, 1000.0, 0.5, 6.0)[24_000..], 960, 1000.0)
+    };
+    // How far the pitch is from where it was one round before, at the most.
+    let changes =
+        |pitch: &[f32]| highest(&(25..pitch.len()).map(|i| (pitch[i] - pitch[i - 25]).abs()).collect::<Vec<_>>());
+    let (even, wanders) = (rounds(0.0), rounds(1.0));
+    assert!(changes(&even) < 0.5, "even: every round is as the last ({} cents)", changes(&even));
+    assert!(changes(&wanders) > 10.0, "random: no round is as the last ({} cents)", changes(&wanders));
+    assert!(highest(&wanders) < 31.0 && lowest(&wanders) > -31.0, "and it goes no further than the wow says");
+}
+
+#[test]
+fn the_drive_of_a_lo_fi_rounds_the_peaks_off_and_keeps_a_sound_at_half_level_about_as_loud() {
+    let driven = |drive: f32| worse(lofi_off().set(lofi::DRIVE, drive), 220.0, 0.5, 0.5)[12_000..].to_vec();
+    for drive in [0.0, 0.5, 1.0] {
+        assert!((peak(&driven(drive)) - 0.5).abs() < 0.1, "drive {drive}: {}", peak(&driven(drive)));
+    }
+    // Peaks that are rounded off on both sides alike are the odd overtones.
+    let third = |drive: f32| against(&driven(drive), 220.0, &[660.0])[0];
+    assert!(
+        third(0.0) < 0.001 && third(0.5) > 0.05 && third(1.0) > 0.25,
+        "{} {} {}",
+        third(0.0),
+        third(0.5),
+        third(1.0)
+    );
+}
+
+#[test]
+fn a_tape_that_is_driven_bends_the_high_end_first() {
+    let out = |hz: f32| lifted_by_lofi(lofi_off().set(lofi::DRIVE, 0.5), hz);
+    assert!(out(8000.0) < out(200.0) - 2.0, "8 kHz {} dB, 200 Hz {} dB", out(8000.0), out(200.0));
+}
+
+#[test]
+fn the_head_bump_lifts_the_low_end_around_80_hz() {
+    let bump = || lofi_off().set(lofi::HEAD_BUMP, 6.0);
+    assert!((lifted_by_lofi(bump(), 80.0) - 6.0).abs() < 0.3, "{} dB", lifted_by_lofi(bump(), 80.0));
+    assert!(lifted_by_lofi(bump(), 1000.0).abs() < 0.2, "{} dB", lifted_by_lofi(bump(), 1000.0));
+}
+
+#[test]
+fn the_low_cut_and_the_high_cut_of_a_lo_fi_take_the_ends_off() {
+    // A telephone: what is two octaves outside it is 24 dB down.
+    let telephone = || lofi_off().set(lofi::LOW_CUT, 300.0).set(lofi::HIGH_CUT, 3400.0);
+    assert!(lifted_by_lofi(telephone(), 75.0) < -22.0, "{} dB", lifted_by_lofi(telephone(), 75.0));
+    assert!(lifted_by_lofi(telephone(), 13_600.0) < -22.0, "{} dB", lifted_by_lofi(telephone(), 13_600.0));
+    assert!(lifted_by_lofi(telephone(), 1000.0).abs() < 1.0, "{} dB", lifted_by_lofi(telephone(), 1000.0));
+}
+
+/// How loud a steady tone comes out of a lo-fi effect in each 10 ms of 5 seconds, against
+/// how loud it is most of the time.
+fn levels_through(play: Play, hz: f32) -> Vec<f32> {
+    let out = worse(play, hz, 0.5, 5.0);
+    let mut levels: Vec<f32> = out[4800..].as_chunks::<480>().0.iter().map(|stretch| loudness(stretch)).collect();
+    let usual = {
+        let mut sorted = levels.clone();
+        sorted.sort_by(f32::total_cmp);
+        sorted[sorted.len() / 2]
+    };
+    levels.iter_mut().for_each(|level| *level /= usual);
+    levels
+}
+
+#[test]
+fn in_a_dropout_the_sound_dips_for_a_moment_and_its_high_end_dips_more() {
+    let dropouts = |amount: f32, hz: f32| levels_through(lofi_off().set(lofi::DROPOUTS, amount), hz);
+    assert!(lowest(&dropouts(0.0, 200.0)) > 0.99, "with none the level is steady");
+
+    let low = dropouts(1.0, 200.0);
+    // A dip is where the level falls under two thirds of the usual.
+    let dips = low.windows(2).filter(|w| w[0] >= 0.67 && w[1] < 0.67).count();
+    assert!((4..=12).contains(&dips), "right up there are about two in a second: {dips} in five seconds");
+    assert!(lowest(&low) < 0.25 && lowest(&low) > 0.08, "of up to 20 dB: {}", lowest(&low));
+    let high = dropouts(1.0, 6000.0);
+    assert!(lowest(&high) < 0.3 * lowest(&low), "6 kHz {} against 200 Hz {}", lowest(&high), lowest(&low));
+}
+
+/// What a setting of a lo-fi effect adds to a low tone: what comes out with it, less what
+/// comes out without it.
+fn added_by(setting: usize, value: f32, play: impl Fn() -> Play<'static>) -> Vec<f32> {
+    let (with, without) = (worse(play().set(setting, value), 100.0, 0.25, 2.0), worse(play(), 100.0, 0.25, 2.0));
+    with.iter().zip(&without).map(|(with, without)| with - without).skip(48_000).collect()
+}
+
+#[test]
+fn the_hiss_is_as_loud_as_it_is_set_to_and_has_little_low_end() {
+    for db in [-50.0, -30.0] {
+        let hiss = added_by(lofi::HISS, db, lofi_off);
+        assert!(
+            (20.0 * loudness(&hiss).log10() - db).abs() < 1.5,
+            "{db} dB gave {} dB",
+            20.0 * loudness(&hiss).log10()
+        );
+    }
+    let hiss = added_by(lofi::HISS, -40.0, lofi_off);
+    assert!(power_between(&hiss, 100.0, 200.0) < 0.1 * power_between(&hiss, 4000.0, 8000.0));
+}
+
+#[test]
+fn the_crackle_is_single_clicks_and_there_are_more_of_them_as_it_goes_up() {
+    assert_eq!(peak(&added_by(lofi::CRACKLE, 0.0, lofi_off)), 0.0);
+    let (few, many) = (added_by(lofi::CRACKLE, 0.3, lofi_off), added_by(lofi::CRACKLE, 1.0, lofi_off));
+    // A click: the sound goes over a twentieth of full level after 5 ms under it.
+    let clicks = |sound: &[f32]| sound.windows(241).filter(|w| peak(&w[..240]) < 0.05 && w[240].abs() >= 0.05).count();
+    assert!((1..=8).contains(&clicks(&few)), "a few in a second: {}", clicks(&few));
+    assert!(clicks(&many) > 3 * clicks(&few), "many: {} against {}", clicks(&many), clicks(&few));
+    let silent = few.iter().filter(|x| x.abs() < 0.001).count() as f32 / few.len() as f32;
+    assert!(silent > 0.8, "there is silence between them: {silent}");
+}
+
+#[test]
+fn the_hum_is_a_low_tone_with_overtones_at_the_pitch_of_the_mains() {
+    let hum = added_by(lofi::HUM, -40.0, lofi_off);
+    assert!((20.0 * loudness(&hum).log10() + 40.0).abs() < 1.0, "{} dB", 20.0 * loudness(&hum).log10());
+    let overtones = against(&hum, 50.0, &[100.0, 150.0, 60.0]);
+    assert!((overtones[0] - 0.5).abs() < 0.05 && (overtones[1] - 0.25).abs() < 0.05, "{overtones:?}");
+    assert!(overtones[2] < 0.05, "and nothing at 60 Hz: {overtones:?}");
+
+    let american = added_by(lofi::HUM, -40.0, || lofi_off().set(lofi::MAINS, 1.0));
+    assert!(against(&american, 60.0, &[50.0])[0] < 0.05, "with the mains at 60 Hz it is there");
+}
+
+#[test]
+fn the_noises_of_a_lo_fi_stop_when_no_sound_comes_in() {
+    let noisy = || lofi_off().set(lofi::HISS, -30.0).set(lofi::CRACKLE, 1.0).set(lofi::HUM, -30.0);
+    let silence = vec![0.0; 48_000];
+    assert_eq!(peak(&Play { input: &silence, ..noisy() }.run(table::<Lofi>(), 48_000).0), 0.0, "silence gives silence");
+
+    // Half a second of a tone, and then silence.
+    let mut input = tone_for(0.5, 440.0, 0.5);
+    input.resize(3 * 48_000, 0.0);
+    let (left, _) = Play { input: &input, ..noisy() }.run(table::<Lofi>(), input.len());
+    assert!(peak(&left[36_000..43_000]) > 0.02, "the noises go on for half a second after the tone");
+    assert!(peak(&left[2 * 48_000..]) < 0.0001, "and then they fade: {}", peak(&left[2 * 48_000..]));
+}
+
+#[test]
+fn the_bits_of_a_lo_fi_are_how_many_steps_of_loudness_there_are() {
+    let steps = |bits: f32| {
+        // A tone at full level, once it is steady.
+        let out = worse(lofi_off().set(lofi::BITS, bits), 220.0, 1.0, 0.5);
+        let mut values: Vec<i32> = out[12_000..].iter().map(|x| (x * 32_768.0).round() as i32).collect();
+        values.sort();
+        values.dedup();
+        values.len()
+    };
+    assert_eq!(steps(4.0), 17, "4 bits: 8 steps on each side of silence, and silence");
+    assert!(steps(16.0) > 1000, "16 bits: more than the ear can tell apart ({})", steps(16.0));
+}
+
+#[test]
+fn the_sample_rate_of_a_lo_fi_is_how_many_times_in_a_second_the_sound_changes() {
+    let changes = |rate: f32| {
+        let out = worse(lofi_off().set(lofi::SAMPLE_RATE, rate), 220.0, 1.0, 1.0);
+        out.windows(2).filter(|w| w[0] != w[1]).count()
+    };
+    assert!((5900..=6000).contains(&changes(6000.0)), "{}", changes(6000.0));
+    assert!(changes(48_000.0) > 47_000, "{}", changes(48_000.0));
+}
+
+#[test]
+fn the_stereo_of_a_lo_fi_is_how_different_its_two_sides_are() {
+    // A new one, with its wow, flutter, dropouts and hiss.
+    let sides = |stereo: f32| {
+        let input = tone_for(2.0, 440.0, 0.5);
+        Play { input: &input, ..Play::new(table::<Lofi>()) }.set(lofi::STEREO, stereo).run(table::<Lofi>(), 96_000)
+    };
+    let (left, right) = sides(0.0);
+    assert_eq!(left, right, "at 0 a sound with both sides the same stays so");
+    let (left, right) = sides(1.0);
+    let apart: Vec<f32> = left.iter().zip(&right).map(|(left, right)| left - right).collect();
+    assert!(loudness(&apart) > 0.1 * loudness(&left), "{} against {}", loudness(&apart), loudness(&left));
+    assert!((loudness(&right) / loudness(&left) - 1.0).abs() < 0.1, "and both sides are as loud");
+}
+
+#[test]
+fn a_lo_fi_with_no_mix_passes_the_sound_untouched() {
+    let input = tone_for(1.0, 440.0, 0.5);
+    let play = Play { input: &input, ..Play::new(table::<Lofi>()) }.set(lofi::MIX, 0.0).set(lofi::CRACKLE, 1.0);
+    assert_eq!(play.run(table::<Lofi>(), 48_000).0, input);
+}
+
+#[test]
+fn every_preset_of_the_lo_fi_gives_a_sound_back_about_as_loud_as_it_came_and_does_not_clip() {
+    let presets = table::<Lofi>().presets.as_slice();
+    let names: Vec<&str> = presets.iter().map(|preset| preset.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Cassette", "Studio tape", "Worn cassette", "Broken deck", "Old record", "Old sampler", "Telephone", "Radio"]
+    );
+    assert!(presets[0].sets.as_slice().is_empty(), "the first is a new module");
+    for name in names {
+        let out = worse(preset_of(table::<Lofi>(), name), 440.0, 0.4, 2.0);
+        let louder = 20.0 * (loudness(&out[48_000..]) / (0.4 * std::f32::consts::FRAC_1_SQRT_2)).log10();
+        assert!(louder.abs() < 3.0 && peak(&out) < 1.0, "{name}: {louder} dB, peak {}", peak(&out));
+    }
 }

@@ -640,6 +640,7 @@ The sample editor is not a separate workspace. It opens from inside any module t
 - Echo / delay, with characters that can be switched on (see "Delay details")
 - Reverb, with a choice of types (see "Reverb details")
 - Distortion
+- **Lo-fi** (asked for on 2026-12-30: "a lo-fi degradation effect module, this will simulate tape degragation, but investigate other settings that might be applied, it should be fairly tunable") - makes a sound worse as old machines do. 18 settings in four groups (tape speed, tape, noise, digital), and 8 presets.
 - **Waveshaper** (asked for on 2026-12-30) - bends the wave of a sound along a curve. Five curves: soft, fold, rectify, harmonic, dead zone. Drive, type, shape (the thing that belongs to the type), bias, high cut, mix and volume.
 - **Fuzz** - a thick, sustaining fuzz, loosely after guitar pedals such as the Big Muff. Sustain, tone (with the scooped middle such pedals have) and volume. A module of its own, not a setting of the distortion.
 - **Overdrive** - the soft, uneven clipping of a valve amplifier pushed hard, which answers to how hard it is played. Turned up, it moves towards the sound of a Tube Screamer: less bass going in, a bump in the middle. Drive, tone and level. A module of its own as well.
@@ -1525,7 +1526,7 @@ A side panel that can be shown or hidden on any workspace.
 - Modules are listed in groups by what they do, not in one long list:
   - The inputs, in four groups: **Synths**, for sounds that are worked out. **Drums**, for the drum machine and the drum synths (asked for on 2026-12-30). **Sample-Based**, for modules that load samples (the SoundFont player is one of them). **Other Input**, for the rest.
   - **Voice Manipulation**: AutoNoot, VocalNoot and UtaNoot
-  - **Effects**, in smaller groups: dynamics (compressor, limiter, gate), EQ and filter, delay and reverb, drive (distortion, fuzz, overdrive, waveshaper, bit crusher), modulation effects (chorus, flanger, phaser, ring modulator, vocoder, pitch shifter, stereo spread), note effects, and utility (mixer, splitter, stereo width)
+  - **Effects**, in smaller groups: dynamics (compressor, limiter, gate), EQ and filter, delay and reverb, drive (distortion, fuzz, overdrive, waveshaper, lo-fi, bit crusher), modulation effects (chorus, flanger, phaser, ring modulator, vocoder, pitch shifter, stereo spread), note effects, and utility (mixer, splitter, stereo width)
   - **Modulators**
   - **Outputs**
 - The list for adding a module in the module editor has the same groups, on pages. Asked for on 2026-12-23: "When you press tab for Add module, it should initially show favourites (grouped by type), then pressing tab again (or use navigation buttons) will show input modules, then effects, then modulators then plugins - this will cycle round, and shift-tab will go backwards."
@@ -2090,6 +2091,20 @@ These seven are in the queue behind the five tasks above. The work on them start
    - Decided: the frequency glides to a new value in about 20 ms, so that a turn of the knob or a modulator makes no click.
    - Not built: a mode that follows the notes of a pattern, a sweep of its own (a modulator does that), a setting that turns the notch upside down into a peak.
    - Limit: it was measured in tests and was not listened to.
+6. **A lo-fi effect** (section 7, "Lo-fi"). The research looked at what a tape does, and at what else makes a sound old: a record, the mains, an old sampler, a telephone, a lossy file.
+   - Built, in the order the sound goes through them:
+     - Tape speed: "wow" (0 to 50 cents, 0.1 to 5 Hz) and "flutter" (0 to 20 cents, 4 to 30 Hz), with "random" from an even swing to a path that wanders. The sound is read from a moving place in the last tenth of a second, on a smooth curve through four frames.
+     - Tape: "drive" (a soft curve between a lift of the high end and the same cut, so that the high end bends first), "head bump" (0 to 6 dB at 80 Hz), "low cut", "high cut", "dropouts" (up to two in a second, of 20 to 200 ms and up to 20 dB, and the high cut comes down with them).
+     - Noise: "hiss" and "hum" (each -60 dB, which is none, to -20 dB), "mains" (50 Hz or 60 Hz: the hum is that tone with two overtones), "crackle" (up to 40 crackles and 3 pops in a second).
+     - Digital: "bits" (4 to 16) and "sample rate" (1 to 48 kHz), as the bit crusher has them, with nothing that smooths the steps.
+     - "stereo" (the wow and flutter of the right side run behind those of the left by up to half a round, and each side has more noise of its own) and "mix".
+   - Decided: 8 presets, though the style guide says that an effect needs none: 18 settings are many, and the presets show what the groups are for. "Cassette" (a new module), "Studio tape", "Worn cassette", "Broken deck", "Old record", "Old sampler", "Telephone", "Radio".
+   - Decided: every part can be turned right off, and with all parts off the sound comes out as it went in.
+   - Decided: the noises sound only while a sound comes in, and for half a second after it. A hiss that never stops would be heard when the song is stopped, and no rendered file would end in silence.
+   - Decided: "drive" is a share and not dB, as in the overdrive: at 0 the tape changes nothing. A sound at half level stays about as loud at any drive, so there is no volume knob.
+   - Decided: a new one is mild: 6 cents of wow, 2 of flutter, a high cut at 10 kHz, a hiss at -56 dB, a dropout every 5 seconds of 1 to 2 dB. "stereo" starts at 10 %: with more, the wow moves a sound from side to side, because the sides are then a fraction of a millisecond apart.
+   - Not built: a model of the magnet of a tape (the known one is far more work for the processor than the whole rest; a program that has it is under the GPL, and no code was taken from it), the artefacts of a lossy file (they need blocks of sound, so the module would be late), a tape that stops, print-through, the wear of a record that grows with the level.
+   - Limit: it was measured in tests and was not listened to. The figures for the crackle and the dropouts are estimates: no source gave them.
 
 ---
 

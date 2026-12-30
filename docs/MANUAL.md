@@ -207,7 +207,7 @@ The [reference](REFERENCE.md#modules) lists every module with all its settings. 
 | Dynamics | Compressor, multi-band compressor, limiter, gate |
 | EQ and filter | Filter, equaliser, notch filter |
 | Delay and reverb | Delay, reverb |
-| Drive | Distortion, fuzz, overdrive, waveshaper, feedbacker, bit crusher |
+| Drive | Distortion, fuzz, overdrive, waveshaper, lo-fi, feedbacker, bit crusher |
 | Modulation effects | Chorus, flanger, phaser, ring modulator, vocoder, pitch shifter, stereo spread |
 | Live effects | Beat repeat, tape stop, glitch, effects loop |
 | Note effects | Arpeggiator, chord generator, bouncing ball |
@@ -287,6 +287,15 @@ Some things that are not plain from the knobs:
   - **dead zone** lets nothing through that is quiet. The shape is how wide the zone is. Only the tips of a loud wave come through: thin and broken, as a pedal whose battery is flat.
   - "bias" moves the sound up or down the curve, so that the two halves of the wave are bent unevenly. That adds the even overtones (the octave first), which most of the curves do not give by themselves.
   - The module "Distortion" is the plain tool, with three curves. The waveshaper runs its curve at four times the sample rate, so it leaves far fewer false tones in a high sound. It is 24 frames late for that, and the program makes up for it.
+- **Lo-fi.** Makes a sound worse in the ways that old machines do. A new one is a cassette in fair condition. "Presets" has seven more machines: a studio tape, a worn cassette, a broken deck, an old record, an old sampler, a telephone and a radio.
+  - **Tape speed.** "wow" is the slow change of the speed, and "flutter" is the fast one. Each says how many cents it moves the pitch up and down, and each has a rate. "random" is how uneven they are: at 0 they go round evenly, and right up they wander.
+  - **Tape.** "drive" pushes the sound onto the tape, which rounds the peaks off, the high end first. "head bump" lifts the low end around 80 Hz. "low cut" and "high cut" take the ends off: 300 Hz and 3.4 kHz give a telephone. "dropouts" is how often the tape loses the sound for a moment, and how much of it.
+  - **Noise.** "hiss" is the hiss of the tape and "hum" is the hum of the mains, each in dB: right down there is none. "mains" is the pitch of the hum, 50 Hz or 60 Hz. "crackle" is the crackles and pops of a record.
+  - **Digital.** "bits" and "sample rate" are those of an old sampler: 12 bits and 26 kHz are a classic one. At 16 bits and 48 kHz this part does nothing.
+  - "stereo" is how different the two sides are. At 0 a sound with both sides the same stays so.
+  - To use one part alone, turn the others off: "wow", "flutter", "drive", "head bump", "dropouts" and "crackle" to 0, "hiss" and "hum" right down, "low cut" right down and "high cut" right up, "bits" and "sample rate" right up.
+  - The noises are heard only while a sound comes in, and for half a second after it. So a song that is stopped is silent.
+  - With "mix" between the ends, the wow sweeps against the clean sound, as a flanger does. Keep "mix" at 100 % if that is not wanted.
 - **Stereo spread.** Makes a sound wider. It adds a difference between the left and the right that the sound did not have, so it also widens a sound that is the same on both sides.
   - "spread" is how much of that difference is added. "width" is for the difference that the sound came in with: 0 is mono, 100 % leaves it, 200 % doubles it.
   - "type" is what the difference is made from. "diffuse" is a copy of the sound that is smeared in time: the most natural. "delay" is a late copy: more hollow. "detune" is a late copy at a pitch a little higher ("detune", in cents): it moves. "Haas" makes the right side late: the widest.

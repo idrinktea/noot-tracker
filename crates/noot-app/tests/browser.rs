@@ -144,7 +144,10 @@ fn the_browser_lists_modules_presets_samples_and_projects_in_one_list() {
     assert_eq!(that_come_with("Drum synth"), ["Boom", "Deep", "Plain kit", "Punch", "Tight"]);
     assert_eq!(that_come_with("Acid synth"), ["Classic", "Deep", "Pluck", "Rubber", "Scream"]);
     assert_eq!(that_come_with("Vocoder"), ["Classic", "Pad", "Robot", "Smooth", "Whisper"]);
-    assert_eq!(of_kind(ItemKind::Preset).len(), 161);
+    let machines =
+        ["Broken deck", "Cassette", "Old record", "Old sampler", "Radio", "Studio tape", "Telephone", "Worn cassette"];
+    assert_eq!(that_come_with("Lo-fi"), machines);
+    assert_eq!(of_kind(ItemKind::Preset).len(), 169);
 }
 
 #[test]
@@ -301,7 +304,10 @@ fn modules_are_listed_in_groups_by_what_they_do_and_are_found_by_the_name_of_the
     studio.run(Action::SearchBrowser("live effects".into()));
     assert_eq!(listed(&studio), ["Beat repeat", "Effects loop", "Glitch", "Tape stop"]);
     studio.run(Action::SearchBrowser("drive".into()));
-    assert_eq!(listed(&studio), ["Bit crusher", "Distortion", "Feedbacker", "Fuzz", "Overdrive", "Waveshaper"]);
+    assert_eq!(
+        listed(&studio),
+        ["Bit crusher", "Distortion", "Feedbacker", "Fuzz", "Lo-fi", "Overdrive", "Waveshaper"]
+    );
 }
 
 #[test]

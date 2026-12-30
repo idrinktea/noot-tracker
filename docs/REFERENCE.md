@@ -1159,6 +1159,33 @@ Inputs: in. Outputs: out.
 | mix | 0 % to 100 % | The balance of the clean sound and the bent one: 1 is only the bent one. |
 | volume | -36.0 dB to +6.0 dB | How loud the bent sound is. Drive makes it louder: this brings it back. |
 
+#### Lo-fi
+
+Makes a sound worse in the ways that old machines do. A new one is a cassette in fair condition. The settings are in four groups, and each group can be turned right off: the speed of the tape, the tape itself, the noises, and the digital part of an old sampler. The noises are heard only while a sound comes in, and for half a second after it.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| wow | 0.0 cents to 50.0 cents | How far the slow change of the tape speed moves the pitch up and down. At 0 there is none. |
+| wow rate | 0.100 Hz to 5.00 Hz | How fast the wow goes round. A record that is not flat gives 0.55 Hz. |
+| flutter | 0.0 cents to 20.0 cents | How far the fast change of the tape speed moves the pitch. It makes a sound rough and unsure. |
+| flutter rate | 4 Hz to 30 Hz | How fast the flutter goes round. |
+| random | 0 % to 100 % | How uneven the wow and the flutter are. At 0 they go round evenly, as a machine does that is bent. Right up they wander, as a worn machine does. |
+| drive | 0 % to 100 % | How hard the sound is pushed onto the tape. The tape rounds the peaks off, the high end first. At 0 it changes nothing. A sound at half level stays as loud as it was. |
+| head bump | +0.0 dB to +6.0 dB | The lift in the low end that the head of a tape machine gives, around 80 Hz. |
+| low cut | 20 Hz to 500 Hz | Takes the low end off, below this frequency. A telephone has 300 Hz. |
+| high cut | 1.00 kHz to 20.00 kHz | Takes the high end off, above this frequency. A cassette has 10 kHz, a telephone 3.4 kHz. |
+| dropouts | 0 % to 100 % | How often the tape loses the sound for a moment, and how much of it: the sound dips and goes dull. Right up there are two in a second, of up to 20 dB. |
+| hiss | -inf dB to -20.0 dB | How loud the hiss of the tape is. Right down there is none. |
+| crackle | 0 % to 100 % | How many crackles and pops of a record there are, and how loud they are. |
+| hum | -inf dB to -20.0 dB | How loud the hum of the mains is. Right down there is none. |
+| mains | 50 Hz, 60 Hz | The pitch of the hum: 50 Hz in Europe and most of the world, 60 Hz in the Americas. |
+| bits | 4 to 16 | How many bits the digital part keeps. An old sampler has 12. At 16 nothing is heard of it. |
+| sample rate | 1.00 kHz to 48.00 kHz | How many times in a second the digital part takes the sound. An old sampler has about 26 kHz. Nothing smooths the steps, so they ring high above the sound. |
+| stereo | 0 % to 100 % | How different the two sides are: the wow and the flutter of the right side run behind those of the left, and each side has more of its own noise. At 0 a sound with both sides the same stays so. |
+| mix | 0 % to 100 % | The balance of the sound as it came in and the worse one: 1 is only the worse one. Between the two, the wow sweeps against the clean sound, as a flanger does. |
+
 #### Feedbacker
 
 The feedback of a guitar amplifier that is turned up loud. It does not feed its output back. It listens for the strongest tones of the input, and a tone of its own starts to ring at an overtone of each: the feedback tone. That tone grows, holds at one level however loud the input is, and dies away when the input has stopped. The input and the feedback tone then go through a tube stage together. Drag the dot in the pad: across goes from the input alone to the feedback tone alone, and up is how strong the feedback is. Hold the button for feedback at once. It works best straight after the source, and before a delay or a reverb.
