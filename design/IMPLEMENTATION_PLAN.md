@@ -1527,6 +1527,7 @@ How the new packages are meant to be built:
   - Tests: `sample` of the app (120, of them 17 for stems and lanes) and of the UI (36, of them 4).
   - Measured in a release build, on four minutes of stereo sound at 44.1 kHz: "Hits and tones" 10.9 seconds, "Centre and sides" 1.1 seconds, a cut on three lanes 1.6 seconds.
   - Limits: the two built-in ways were tried on sounds that the tests make, and not on recorded music. Nothing was listened to.
+  - `./check.sh` passes after S6.96 (2026-12-30): 6984 tests over both profiles, none failed, and the licence check.
 - S6.97 and on: the steps 4 to 6 of the design. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
 - Then task 7 of the list of 2026-12-30: the visualizers.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
