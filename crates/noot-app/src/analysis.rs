@@ -100,7 +100,7 @@ fn gated(energies: &[f64], under: f64) -> Vec<f64> {
 
 /// The spectrum of a sound whose length is a power of two, in place of it: the real parts and
 /// the imaginary parts.
-fn fft(re: &mut [f32], im: &mut [f32]) {
+pub(crate) fn fft(re: &mut [f32], im: &mut [f32]) {
     let n = re.len();
     let mut j = 0;
     for i in 1..n {

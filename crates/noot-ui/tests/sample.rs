@@ -171,6 +171,21 @@ fn the_selection_is_dragged_to_a_module_of_the_list_and_goes_to_its_first_free_s
 
 /// Four seconds of sound at 48 kHz on the bench, in the editor, with no snap.
 fn four_seconds() -> Display {
+    on_the_bench(|i| (i % 400) as i16 * 40)
+}
+
+/// Four seconds with a drum hit every 0.4 seconds: a loop at 150 beats a minute.
+fn a_drum_loop() -> Display {
+    let mut noise = 7u32;
+    on_the_bench(move |i| {
+        noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let level = 24_000.0 * (-((i % 19_200) as f32) / 400.0).exp();
+        (level * ((noise >> 8) as f32 / 8_388_608.0 - 1.0)) as i16
+    })
+}
+
+/// Four seconds of this sound, by its frames.
+fn on_the_bench(sound: impl FnMut(usize) -> i16) -> Display {
     let mut display = Display::new();
     let path = display.folder.join("loop.wav");
     let spec = hound::WavSpec {
@@ -180,7 +195,7 @@ fn four_seconds() -> Display {
         sample_format: hound::SampleFormat::Int,
     };
     let mut wav = hound::WavWriter::create(&path, spec).unwrap();
-    (0..192_000).for_each(|i| wav.write_sample((i % 400) as i16 * 40).unwrap());
+    (0..192_000).map(sound).for_each(|frame| wav.write_sample(frame).unwrap());
     wav.finalize().unwrap();
     display.run(Action::LoadToBench(path));
     display.app.wait();
@@ -235,6 +250,42 @@ fn a_selection_of_four_bars_sets_the_tempo_and_then_snaps_to_bars() {
     // The first beat of bar 1 goes there.
     display.click_on("Bar 1 here");
     assert_eq!(display.app.sample_grid().unwrap().first, 60_000);
+}
+
+#[test]
+fn detect_shows_the_tempo_and_the_beats_and_the_hits_that_it_found() {
+    let mut display = a_drum_loop();
+    // The top bar has the tempo of the song.
+    assert_eq!(display.count("TEMPO"), 1, "the list of slices says nothing about a sample with no tempo");
+    display.click_on("Detect");
+    display.app.wait();
+    display.settle();
+    assert_eq!(display.app.status, "Found 150.00 beats a minute and 10 beats: steady");
+    assert!(display.count("TEMPO") == 2 && display.shows("steady") && display.shows("150.00"));
+    assert!(
+        display.shows("10 beats, 2 bars") && display.shows("Bar 1 is at 0.000 s") && display.shows("10 hits found")
+    );
+
+    // Each hit has a short tick at the top edge of the wave: the strongest is 13 points long.
+    let top = display.find("Mono").y - 12.0;
+    let ticks = display.uprights_in(egui::Rect::from_min_max(pos2(262.0, top - 1.0), pos2(1680.0, top + 14.0)));
+    assert_eq!(ticks.len(), 10);
+    let longest = ticks.iter().map(|(_, long)| *long).fold(0.0, f32::max);
+    assert!((longest - 13.0).abs() < 0.01 && ticks.iter().all(|(_, long)| *long > 4.0), "{ticks:?}");
+    assert_eq!(display.misfits(), Vec::<String>::new());
+}
+
+#[test]
+fn the_snap_to_hits_finds_the_hits_and_gives_the_sample_no_tempo() {
+    let mut display = a_drum_loop();
+    display.click_on("Hits");
+    display.app.wait();
+    display.settle();
+    assert!(display.shows("HITS") && display.shows("10 hits found") && display.count("TEMPO") == 1);
+    // A drag ends on the hit that is nearest: the hits are 0.4 seconds apart.
+    display.drag(at_second(0.45), at_second(1.9));
+    let (from, to) = selection(&display);
+    assert!(from.abs_diff(19_200) <= 48 && to.abs_diff(96_000) <= 48, "{from} to {to}");
 }
 
 #[test]

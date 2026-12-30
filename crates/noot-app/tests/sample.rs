@@ -1480,6 +1480,253 @@ fn a_trim_keeps_the_beats_where_they_are_in_the_sound() {
     assert!(lines.contains(&(0, 38_000)) && lines.contains(&(-3, 2000)));
 }
 
+// ---- Detect: the hits, the tempo and the beats of a sound
+
+/// A sound at 48 kHz with a drum hit at each of these times, in seconds: a short burst of
+/// noise that dies away. `loud` is the level of each hit.
+fn drum_hits(seconds: f64, hits: &[(f64, f32)]) -> Vec<f32> {
+    let mut wave = vec![0f32; (seconds * 48_000.0) as usize];
+    let mut noise = 12345u32;
+    for (at, loud) in hits {
+        let start = (at * 48_000.0).round() as usize;
+        for n in 0..2400.min(wave.len() - start) {
+            noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let level = loud * (-(n as f32) / 400.0).exp();
+            wave[start + n] += level * ((noise >> 8) as f32 / 8_388_608.0 - 1.0);
+        }
+    }
+    wave
+}
+
+/// A hit on each beat from the start of the sound, at this tempo.
+fn on_the_beat(tempo: f64, seconds: f64) -> Vec<(f64, f32)> {
+    (0..).map(|beat| (beat as f64 * 60.0 / tempo, 0.8)).take_while(|(at, _)| *at < seconds - 0.1).collect()
+}
+
+fn detect(studio: &mut Studio) {
+    studio.run(Action::DetectBeats);
+    studio.app.wait();
+}
+
+#[test]
+fn detect_finds_the_tempo_and_the_beats_of_a_loop_that_keeps_its_tempo() {
+    let mut studio = editing(&drum_hits(8.0, &on_the_beat(120.0, 8.0))).0;
+    studio.run(Action::DetectBeats);
+    assert_eq!(studio.app.status, "Looking for the beats of take.wav");
+    assert!(studio.app.detecting(), "the sound is looked at on another thread");
+    studio.app.wait();
+
+    assert!(!studio.app.detecting());
+    assert_eq!(studio.app.status, "Found 120.00 beats a minute and 16 beats: steady");
+    let found = grid(&studio);
+    assert_eq!((found.tempo, found.first, found.beats), (120.0, 0, 4));
+    assert!(found.found.is_empty(), "a steady grid keeps no list of beats");
+    assert_eq!(studio.app.undo_label(), Some("Detect tempo of sample"));
+
+    // Each hit is found where its sound starts, to the millisecond.
+    let hits: Vec<u32> = studio.app.sample_hits().unwrap().iter().map(|(at, _)| *at).collect();
+    assert_eq!(hits.len(), 16);
+    for (n, at) in hits.iter().enumerate() {
+        assert!((n as i64 * 24_000 - *at as i64).abs() <= 48, "hit {n} is at {at}");
+    }
+}
+
+#[test]
+fn detect_finds_each_tempo_from_60_to_165_beats_a_minute_and_half_of_a_faster_one() {
+    let found = |tempo: f64| {
+        let mut studio = editing(&drum_hits(10.0, &on_the_beat(tempo, 10.0))).0;
+        detect(&mut studio);
+        grid(&studio).tempo
+    };
+    for tempo in [60.0, 75.0, 90.0, 100.0, 110.0, 120.0, 125.0, 133.0, 140.0, 150.0, 160.0, 165.0] {
+        assert_eq!(found(tempo), tempo);
+    }
+    // A beat as fast as that is more often half a beat: "x2" is for when it is not.
+    assert_eq!(found(180.0), 90.0);
+}
+
+#[test]
+fn detect_finds_a_tempo_that_is_no_whole_number_and_a_first_beat_after_the_start() {
+    // 93.5 beats a minute, and the first beat is a third of a second in.
+    let beats: Vec<(f64, f32)> = (0..20).map(|n| (1.0 / 3.0 + n as f64 * 60.0 / 93.5, 0.8)).collect();
+    let mut studio = editing(&drum_hits(14.0, &beats)).0;
+    detect(&mut studio);
+    let found = grid(&studio);
+    assert!((found.tempo - 93.5).abs() < 0.05, "{}", found.tempo);
+    assert!(found.first.abs_diff(16_000) <= 96, "bar 1 starts at the first beat: {}", found.first);
+    assert!(found.found.is_empty());
+}
+
+#[test]
+fn detect_takes_the_beat_and_not_the_notes_between_the_beats() {
+    // A loud hit on each beat at 100 beats a minute, and a soft one half way to the next.
+    let hits: Vec<(f64, f32)> = (0..32).map(|n| (n as f64 * 0.3, if n % 2 == 0 { 0.8 } else { 0.2 })).collect();
+    let mut studio = editing(&drum_hits(10.0, &hits)).0;
+    detect(&mut studio);
+    assert_eq!(grid(&studio).tempo, 100.0);
+    assert_eq!(studio.app.sample_hits().unwrap().len(), 32, "the soft hits are hits too");
+    let strengths: Vec<f32> = studio.app.sample_hits().unwrap().iter().map(|(_, strength)| *strength).collect();
+    assert!(strengths[2] > 2.0 * strengths[3], "and each hit has its strength: {strengths:?}");
+}
+
+#[test]
+fn detect_finds_the_bass_drum_and_the_hats_of_a_drum_loop_and_takes_the_bass_drum_for_the_beat() {
+    // Four bars at 100 beats a minute: a bass drum on each beat, which is a low tone and no
+    // noise, and a soft hat half way to the next beat.
+    let beat = 28_800;
+    let mut wave = drum_hits(9.6, &(0..16).map(|n| (0.3 + 0.6 * n as f64, 0.2)).collect::<Vec<_>>());
+    for (i, frame) in wave.iter_mut().enumerate() {
+        let since = (i % beat) as f32 / 48_000.0;
+        *frame += 0.7 * (TAU * (50.0 + 70.0 * (-30.0 * since).exp()) * since).sin() * (-9.0 * since).exp();
+    }
+    let mut studio = editing(&wave).0;
+    detect(&mut studio);
+    assert_eq!(studio.app.status, "Found 100.00 beats a minute and 16 beats: steady");
+    assert!(grid(&studio).first <= 48, "bar 1 starts on the first bass drum: {}", grid(&studio).first);
+
+    let hits: Vec<u32> = studio.app.sample_hits().unwrap().iter().map(|(at, _)| *at).collect();
+    assert_eq!(hits.len(), 32, "{hits:?}");
+    for (n, at) in hits.iter().enumerate() {
+        assert!((n as i64 * 14_400 - *at as i64).abs() <= 96, "hit {n} is at {at}");
+    }
+}
+
+#[test]
+fn detect_finds_a_steady_tempo_in_a_mix_with_more_in_it() {
+    // Half a minute at 128 beats a minute: a bass drum on each beat, a snare on each second
+    // beat, hats between the beats, and a bass line that changes its note at each bar.
+    let (seconds, beat) = (30.0, 60.0 / 128.0);
+    let drum = |n: usize| {
+        if n % 2 == 1 {
+            0.15
+        } else if n % 4 == 2 {
+            0.6
+        } else {
+            0.05
+        }
+    };
+    let hits: Vec<(f64, f32)> = (0..127).map(|n| (n as f64 * beat / 2.0, drum(n))).collect();
+    let mut wave = drum_hits(seconds, &hits);
+    for (i, frame) in wave.iter_mut().enumerate() {
+        let since = (i as f64 % (beat * 48_000.0)) as f32 / 48_000.0;
+        *frame += 0.6 * (TAU * (50.0 + 70.0 * (-30.0 * since).exp()) * since).sin() * (-9.0 * since).exp();
+        let hz = [110.0, 87.3, 130.8, 98.0][(i as f64 / (4.0 * beat * 48_000.0)) as usize % 4];
+        *frame += 0.2 * (TAU * hz * i as f32 / 48_000.0).sin() + 0.1 * (TAU * hz * 3.0 * i as f32 / 48_000.0).sin();
+    }
+    let mut studio = editing(&wave).0;
+    detect(&mut studio);
+    // Not every beat that is found is on a hit to the millisecond. Four in five are enough.
+    let found = grid(&studio);
+    assert_eq!((found.tempo, found.found.len()), (128.0, 0), "{}", studio.app.status);
+    assert!(found.first <= 96, "{}", found.first);
+}
+
+#[test]
+fn the_grid_follows_the_beats_of_a_sound_whose_tempo_moves() {
+    // A band that gets faster: from 100 beats a minute to about 125 in 12 seconds.
+    let mut times = vec![0.0];
+    while *times.last().unwrap() < 11.5 {
+        let at = *times.last().unwrap();
+        times.push(at + 60.0 / (100.0 + 25.0 * at / 12.0));
+    }
+    let hits: Vec<(f64, f32)> = times.iter().map(|at| (*at, 0.8)).collect();
+    let mut studio = editing(&drum_hits(12.0, &hits)).0;
+    detect(&mut studio);
+
+    let found = grid(&studio);
+    assert!(
+        studio.app.status.ends_with("the grid follows the beats, because the tempo moves"),
+        "{}",
+        studio.app.status
+    );
+    assert_eq!(found.found.len(), times.len(), "a beat for each hit");
+    for (beat, at) in found.found.iter().zip(&times) {
+        assert!((*beat as f64 - at * 48_000.0).abs() <= 48.0, "the beat at {at} s is at frame {beat}");
+    }
+    // The lines of the grid are those beats.
+    assert_eq!(beats(&studio).len(), times.len());
+    assert_eq!(beats(&studio)[1], (1, found.found[1] as usize));
+}
+
+#[test]
+fn detect_says_so_when_a_sound_has_no_beat() {
+    let mut studio = editing(&sine(220.0, 96_000)).0;
+    detect(&mut studio);
+    assert!(studio.app.sample_grid().is_none());
+    assert_eq!(
+        studio.app.status,
+        "No beat was found in the sample. Select a number of bars, and set the tempo from them"
+    );
+    assert_eq!(studio.app.undo_label(), Some("Load take.wav into Sample player"), "nothing was changed");
+}
+
+#[test]
+fn detect_is_stopped_and_then_changes_nothing() {
+    let mut studio = editing(&drum_hits(8.0, &on_the_beat(120.0, 8.0))).0;
+    studio.run(Action::DetectBeats);
+    studio.run(Action::StopDetect);
+    assert_eq!(studio.app.status, "Stopped looking for the beats");
+    assert!(!studio.app.detecting());
+    studio.app.wait();
+    assert!(studio.app.sample_grid().is_none(), "what the thread found is not used");
+}
+
+#[test]
+fn detect_keeps_the_number_of_beats_in_a_bar_that_the_sample_has() {
+    let mut studio = editing(&drum_hits(8.0, &on_the_beat(120.0, 8.0))).0;
+    tempo(&mut studio, 77.0);
+    studio.run(Action::SetSampleBeats(3));
+    detect(&mut studio);
+    assert_eq!((grid(&studio).tempo, grid(&studio).beats), (120.0, 3));
+}
+
+#[test]
+fn a_selection_snaps_to_the_hits_of_the_sound() {
+    let mut studio = editing(&drum_hits(4.0, &[(0.5, 0.8), (1.3, 0.8), (2.9, 0.8)])).0;
+    // The hits are looked for when the snap needs them.
+    studio.run(Action::SetSampleSnap(SnapTo::Hits));
+    assert!(!studio.app.detecting(), "this is no search for the tempo");
+    studio.app.wait();
+    assert!(studio.app.sample_grid().is_none(), "and it gives the sample no tempo");
+    let hits: Vec<u32> = studio.app.sample_hits().unwrap().iter().map(|(at, _)| *at).collect();
+    assert_eq!(hits.len(), 3);
+
+    studio.run(Action::SelectInSample { from: 30_000, to: 130_000 });
+    let selection = studio.app.view.sample.as_ref().unwrap().selection;
+    assert_eq!(selection, (hits[0] as usize, hits[2] as usize));
+    assert!(selection.0.abs_diff(24_000) <= 48 && selection.1.abs_diff(139_200) <= 48);
+}
+
+#[test]
+fn a_grid_is_made_steady_or_follows_its_beats_and_a_beat_is_moved() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 120.0);
+    studio.run(Action::MoveSampleBeat { beat: 1, to: 30_000, done: true });
+    assert_eq!(beats(&studio)[1], (1, 24_000), "a beat of a steady grid is not moved");
+
+    studio.run(Action::SetSampleGridSteady(false));
+    assert_eq!(grid(&studio).found, [0, 24_000, 48_000, 72_000, 96_000]);
+    assert_eq!(studio.app.undo_label(), Some("Let grid of sample follow its beats"));
+
+    studio.run(Action::MoveSampleBeat { beat: 1, to: 30_000, done: true });
+    assert_eq!(grid(&studio).found, [0, 30_000, 48_000, 72_000, 96_000]);
+    assert_eq!(studio.app.undo_label(), Some("Move beat of sample"));
+    // A beat stays between the beats beside it.
+    studio.run(Action::MoveSampleBeat { beat: 1, to: 60_000, done: true });
+    assert_eq!(grid(&studio).found[1], 47_999);
+    // The first beat of bar 1 moves with its beat.
+    studio.run(Action::MoveSampleBeat { beat: 0, to: 500, done: true });
+    assert_eq!((grid(&studio).first, beats(&studio)[0]), (500, (0, 500)));
+
+    // Steady again: the steady row that is nearest to those beats.
+    studio.run(Action::MoveSampleBeat { beat: 1, to: 24_500, done: true });
+    studio.run(Action::SetSampleGridSteady(true));
+    let steady = grid(&studio);
+    assert!(steady.found.is_empty());
+    assert!((steady.tempo - 120.0).abs() < 1.0 && steady.first < 600, "{steady:?}");
+    assert_eq!(studio.app.undo_label(), Some("Make grid of sample steady"));
+}
+
 // ---- Peak tables
 
 #[test]

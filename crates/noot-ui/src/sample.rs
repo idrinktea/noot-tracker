@@ -313,6 +313,8 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
         ("/2", false, Action::ScaleSampleTempo { double: false }),
         ("x2", false, Action::ScaleSampleTempo { double: true }),
         ("Tap", false, Action::TapSampleTempo),
+        // While the beats are looked for, the button stops that.
+        if app.detecting() { ("Stop", true, Action::StopDetect) } else { ("Detect", false, Action::DetectBeats) },
     ];
     buttons(ui, app, theme, flow, &row);
     let bars_id = Id::unique("sample selection bars");
@@ -443,6 +445,20 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
         }
         let name = names.get(channel).map_or(format!("{}", channel + 1), |name| name.to_string());
         text(&painter, rect.left_top() + vec2(8.0, 12.0), Align2::LEFT_CENTER, &name, CAPS, theme.ink[2]);
+    }
+    // The hits that were found: a short tick at the top edge, longer and brighter for a
+    // stronger hit.
+    if let Some(hits) = app.sample_hits() {
+        let (first, last) =
+            (hits.partition_point(|(at, _)| (*at as usize) < from), hits.partition_point(|(at, _)| *at as usize <= to));
+        for (at, strength) in &hits[first..last] {
+            let tick = waves.top()..=waves.top() + 4.0 + 9.0 * strength;
+            painter.vline(
+                lane.x(*at as usize),
+                tick,
+                Stroke::new(2.0, mix(theme.control, 0.35 + 0.65 * strength, theme.well)),
+            );
+        }
     }
     if a == b {
         painter.vline(lane.x(a), waves.y_range(), Stroke::new(1.0, theme.sel));
@@ -579,7 +595,8 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
         seconds(frames, sound.rate),
     ];
     if let Some((grid, lines)) = &lines {
-        let bars = lines.iter().filter(|(number, _)| *number >= 0).count() / grid.beats.max(1) as usize;
+        let beats = lines.iter().filter(|(number, at)| *number >= 0 && *at < frames).count();
+        let bars = beats / grid.beats.max(1) as usize;
         facts.push(format!("{} at {:.2} BPM", counted(bars, "bar"), grid.tempo));
     }
     facts.push(selection_text(&view, sound.rate, lines.as_ref()));
@@ -742,6 +759,7 @@ fn slice_list(
     painter.rect_filled(rect, 0.0, theme.m[2]);
     painter.vline(rect.left() + 0.5, rect.y_range(), Stroke::new(1.0, theme.m[4]));
     let (left, right) = (rect.left() + PAD, rect.right() - PAD);
+    let rect = rect.with_min_y(found(ui, app, theme, rect, slot, sound));
     let count = slot.slices.len() + 1;
     let y = rect.top() + 19.0;
     let x = text(&painter, pos2(left, y), Align2::LEFT_CENTER, "SLICES", CAPS, theme.ink[1]).right() + 8.0;
@@ -815,6 +833,50 @@ fn slice_list(
     if let Some(action) = picked {
         app.run(action);
     }
+}
+
+/// At the head of the list of slices: the tempo of the sample, its beats and bars, and the
+/// hits that were found in it. Returns where the list of slices starts.
+fn found(ui: &Ui, app: &App, theme: &Theme, rect: Rect, slot: &SampleRef, sound: &Sample) -> f32 {
+    let hits = app.sample_hits().map(|hits| hits.len());
+    if slot.grid.is_none() && hits.is_none() {
+        return rect.top();
+    }
+    let painter = ui.painter_at(rect);
+    let (left, right) = (rect.left() + PAD, rect.right() - PAD);
+    let mut y = rect.top() + 19.0;
+    let mut facts = Vec::new();
+    if let Some(grid) = &slot.grid {
+        text(&painter, pos2(left, y), Align2::LEFT_CENTER, "TEMPO", CAPS, theme.ink[1]);
+        let how = if grid.found.is_empty() { "steady" } else { "follows the beats" };
+        text(&painter, pos2(right, y), Align2::RIGHT_CENTER, how, SMALL, theme.ink[2]);
+        y += 26.0;
+        let tempo =
+            text(&painter, pos2(left, y), Align2::LEFT_CENTER, &format!("{:.2}", grid.tempo), STRONG, theme.ink[0]);
+        text(&painter, pos2(tempo.right() + 6.0, y), Align2::LEFT_CENTER, "BPM", SMALL, theme.ink[2]);
+        let lines = grid.lines(sound.rate, sound.frames());
+        // A beat line at the very end of the sample starts no beat.
+        let beats = lines.iter().filter(|(number, at)| *number >= 0 && *at < sound.frames()).count();
+        facts.push(format!("{}, {}", counted(beats, "beat"), counted(beats / grid.beats.max(1) as usize, "bar")));
+        facts.push(format!("Bar 1 is at {}", seconds(grid.first as usize, sound.rate)));
+    } else {
+        text(&painter, pos2(left, y), Align2::LEFT_CENTER, "HITS", CAPS, theme.ink[1]);
+    }
+    facts.extend(hits.map(|hits| format!("{} found", counted(hits, "hit"))));
+    for fact in facts {
+        y += 20.0;
+        text(&painter, pos2(left, y), Align2::LEFT_CENTER, &fact, MONO, theme.ink[1]);
+    }
+    y += 14.0;
+    if slot.grid.is_some() {
+        let note = "A tempo that is found can be half or double the true one. If the grid has too many or too few \
+                    beat lines, press /2 or x2.";
+        let wide = rect.width() - 2.0 * PAD;
+        theme::text_within(&painter, pos2(left, y), Align2::LEFT_TOP, note, SMALL, theme.ink[2], wide, 4);
+        y += 4.0 * 14.0;
+    }
+    painter.hline(rect.x_range(), y, Stroke::new(1.0, theme.m[4]));
+    y
 }
 
 /// What is selected. Its ends are named by their bar and beat when both are on a beat of

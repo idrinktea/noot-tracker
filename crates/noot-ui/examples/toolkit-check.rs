@@ -1008,21 +1008,7 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
             .concat(),
         ),
         // A sample with a tempo: the bars on the ruler, the grid, and a selection of a bar.
-        (
-            "sample-tempo",
-            small(),
-            Tab::Sample,
-            [
-                a_sample_in_the_editor(small().modules[1].id),
-                vec![
-                    Action::SetSampleTempo { tempo: 720.0 / 2.0, done: true },
-                    Action::SetSampleBeats(2),
-                    Action::SetSampleSnap(noot_app::SnapTo::Bars),
-                    Action::SelectInSample { from: 14_000, to: 30_000 },
-                ],
-            ]
-            .concat(),
-        ),
+        ("sample-tempo", small(), Tab::Sample, a_loop_on_the_bench()),
         // A sample on the bench of S6.94, with the samples of the modules in the list.
         (
             "sample-bench",
@@ -1453,6 +1439,42 @@ fn on_the_bench() -> Vec<Action> {
     let path = folder.join("Night drive.wav");
     drum_hit(&path, 55.0);
     vec![Action::LoadToBench(path), Action::SliceEvenly(8), Action::SelectSlice { slice: 3, how: noot_app::Pick::Only }]
+}
+
+/// A drum loop of four bars at 100 beats a minute on the bench, with its tempo and its beats
+/// found, and a bar of it selected.
+fn a_loop_on_the_bench() -> Vec<Action> {
+    let folder = std::env::temp_dir().join(format!("noot-toolkit-check-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("Break.wav");
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 44_100,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut wav = hound::WavWriter::create(&path, spec).unwrap();
+    let (beat, mut seed) = (26_460, 3u32);
+    for i in 0..16 * beat {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let noise = (seed >> 8) as f32 / (1 << 23) as f32 - 1.0;
+        // A kick on each beat, a snare on each second beat, and a hat between the beats.
+        let since = |every: usize, from: usize| ((i + every - from) % every) as f32 / 44_100.0;
+        let kick = (std::f32::consts::TAU * (50.0 + 70.0 * (-30.0 * since(beat, 0)).exp()) * since(beat, 0)).sin()
+            * (-9.0 * since(beat, 0)).exp();
+        let snare = noise * (-22.0 * since(2 * beat, beat)).exp() * if i >= beat { 0.5 } else { 0.0 };
+        let hat = noise * (-90.0 * since(beat, beat / 2)).exp() * if i >= beat / 2 { 0.2 } else { 0.0 };
+        for side in [0.7 * kick + snare + hat, 0.7 * kick + 0.8 * snare + 0.7 * hat] {
+            wav.write_sample((side.clamp(-1.0, 1.0) * 28_000.0) as i16).unwrap();
+        }
+    }
+    wav.finalize().unwrap();
+    vec![
+        Action::LoadToBench(path),
+        Action::DetectBeats,
+        Action::SetSampleSnap(noot_app::SnapTo::Bars),
+        Action::SelectInSample { from: 4 * beat + 900, to: 8 * beat - 700 },
+    ]
 }
 
 fn a_sample_in_the_editor(module: u64) -> Vec<Action> {

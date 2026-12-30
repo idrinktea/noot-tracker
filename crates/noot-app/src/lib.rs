@@ -22,6 +22,7 @@ pub mod audio;
 mod automation;
 use automation::RECORDING;
 mod bank;
+mod beats;
 mod browser;
 mod capture;
 mod chords;
@@ -1084,6 +1085,19 @@ pub enum Action {
     SetSampleBeats(u32),
     /// Sets the tempo of the song to that of the sample in the editor.
     SongToSampleTempo,
+    /// Looks for the hits, the tempo and the beats of the sample in the editor, in the
+    /// background, and gives the sample the tempo that is found.
+    DetectBeats,
+    /// Stops that.
+    StopDetect,
+    /// Makes the grid of the sample in the editor steady, or lets it follow its beats.
+    SetSampleGridSteady(bool),
+    /// Moves a beat of a grid that follows its beats: the beat with this place in the row.
+    MoveSampleBeat {
+        beat: usize,
+        to: usize,
+        done: bool,
+    },
     /// Brings these frames of the sample into view.
     ShowInSample {
         from: usize,
@@ -1927,6 +1941,12 @@ pub struct App {
     /// while the file is being read through, and then what was found or why it was not read.
     long_files: HashMap<String, Option<Result<Arc<LongFile>, String>>>,
     peaks: HashMap<String, Arc<Peaks>>,
+    /// The hits that were found in a sample, by its hash: the frame of each, and how strong
+    /// it is from 0 to 1.
+    hits: HashMap<String, Arc<Vec<(u32, f32)>>>,
+    /// The sample whose hits and beats are being looked for, by its hash, and whether its
+    /// tempo is to be set from what is found.
+    detecting: Option<(String, bool)>,
     /// What was copied in the sample editor.
     sample_clip: Option<Sample>,
     /// What the preview voice of the engine is playing.
@@ -2113,6 +2133,8 @@ impl App {
             sound_fonts: HashMap::new(),
             long_files: HashMap::new(),
             peaks: HashMap::new(),
+            hits: HashMap::new(),
+            detecting: None,
             sample_clip: None,
             audition: None,
             metronome: false,
@@ -3117,6 +3139,7 @@ impl App {
                 if let Some(view) = &mut self.view.sample {
                     view.snap = snap;
                 }
+                self.find_hits_to_snap_to();
             }
             HoldSampleSnap(held) => {
                 if let Some(view) = &mut self.view.sample {
@@ -3130,6 +3153,10 @@ impl App {
             SetSampleBarOne => self.set_sample_bar_one(),
             SetSampleBeats(beats) => self.set_sample_beats(beats),
             SongToSampleTempo => self.song_to_sample_tempo(),
+            DetectBeats => self.detect_beats(true),
+            StopDetect => self.stop_detect(),
+            SetSampleGridSteady(steady) => self.set_sample_grid_steady(steady),
+            MoveSampleBeat { beat, to, done } => self.move_sample_beat(beat, to, done),
             ShowInSample { from, to } => self.show_in_sample(from, to),
             SetSampleCrossfade(ms) => {
                 if let Some(view) = &mut self.view.sample {

@@ -930,5 +930,6 @@ impl App {
             }
             None => (self.view.sample, self.view.send) = (None, None),
         }
+        self.find_hits_to_snap_to();
     }
 }

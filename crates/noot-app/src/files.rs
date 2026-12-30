@@ -131,6 +131,12 @@ pub(crate) enum Done {
         name: String,
         result: Result<(StoredSample, Arc<Sample>, SampleRef), String>,
     },
+    /// The hits, the tempo and the beats that were found in the sound with this hash.
+    Beats {
+        session: u64,
+        hash: String,
+        found: crate::beats::Found,
+    },
     /// A sample read from a file for the bench of the sample editor.
     ForBench {
         session: u64,
@@ -313,6 +319,8 @@ impl App {
         self.loops_seen.clear();
         self.remembered.clear();
         self.waves.clear();
+        self.hits.clear();
+        self.detecting = None;
         let split = !self.doc.keyboard.is_empty();
         self.view = View { tab: self.view.tab, full_screen: self.view.full_screen, split, ..View::default() };
         (self.dialog, self.picker, self.dragging) = (None, None, None);
@@ -709,6 +717,7 @@ impl App {
                 }
                 Err(why) => self.status = format!("{name} was not loaded: {why}"),
             },
+            Done::Beats { session, hash, found } if session == self.session => self.found_beats(hash, found),
             Done::ForBench { session, name, result } if session == self.session => match result {
                 Ok((stored, sound, sample)) => self.sample_onto_bench(stored, sound, sample),
                 Err(why) => self.status = format!("{name} was not loaded: {why}"),

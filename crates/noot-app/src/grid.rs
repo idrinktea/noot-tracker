@@ -1,8 +1,11 @@
 //! The tempo of a sample, its beats and its bars, and what the sample editor snaps to.
 
 use crate::App;
+use crate::beats::{Found, steady};
+use crate::files::Done;
 use crate::sample::{crossing_near, put};
 use noot_doc::{Grid, SampleRef};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// What the ends of a selection, a slice marker that is dragged and the place for a paste
@@ -12,6 +15,8 @@ pub enum SnapTo {
     Off,
     /// Where the wave crosses zero, so that a cut there does not click.
     Zero,
+    /// The hits that were found in the sound.
+    Hits,
     Beats,
     Bars,
     /// The slice markers.
@@ -19,9 +24,10 @@ pub enum SnapTo {
 }
 
 /// Each snap with its name, in the order of the chooser.
-pub const SNAPS: [(SnapTo, &str); 5] = [
+pub const SNAPS: [(SnapTo, &str); 6] = [
     (SnapTo::Off, "Off"),
     (SnapTo::Zero, "Zero crossing"),
+    (SnapTo::Hits, "Hits"),
     (SnapTo::Beats, "Beats"),
     (SnapTo::Bars, "Bars"),
     (SnapTo::Markers, "Markers"),
@@ -67,6 +73,11 @@ impl App {
         match view.snap {
             SnapTo::Off => frame,
             SnapTo::Zero => crossing_near(sound, frame),
+            SnapTo::Hits => match self.hits.get(&wanted.hash) {
+                Some(hits) => nearest(&mut hits.iter().map(|(at, _)| *at as usize)),
+                // They are still being looked for.
+                None => frame,
+            },
             // A sample with no tempo has no beats to snap to.
             SnapTo::Beats | SnapTo::Bars if wanted.grid.is_none() => frame,
             SnapTo::Beats => nearest(&mut lines(1)),
@@ -196,6 +207,125 @@ impl App {
         if beats != grid.beats {
             self.set_grid("Set beats in a bar of sample", true, Some(Grid { beats, ..grid }));
         }
+    }
+
+    /// The hits that were found in the sample in the editor: the frame of each, and how strong
+    /// it is from 0 to 1. None until they were looked for.
+    pub fn sample_hits(&self) -> Option<&Arc<Vec<(u32, f32)>>> {
+        self.hits.get(&self.sample_in_editor()?.0.hash)
+    }
+
+    /// Whether the tempo of a sample is being looked for.
+    pub fn detecting(&self) -> bool {
+        self.detecting.as_ref().is_some_and(|(_, tempo)| *tempo)
+    }
+
+    /// Looks for the hits and the beats of the sample in the editor, on another thread.
+    /// With `tempo`, the sample gets the tempo and the beats that are found.
+    pub(crate) fn detect_beats(&mut self, tempo: bool) {
+        let Some((wanted, sound)) = self.sample_in_editor() else { return };
+        let (hash, name, sound, session) = (wanted.hash.clone(), wanted.name.clone(), sound.clone(), self.session);
+        self.detecting = Some((hash.clone(), tempo));
+        if tempo {
+            self.status = format!("Looking for the beats of {name}");
+        }
+        self.job(move || Done::Beats { session, found: crate::beats::find(&sound), hash });
+    }
+
+    pub(crate) fn stop_detect(&mut self) {
+        if self.detecting.take().is_some_and(|(_, tempo)| tempo) {
+            self.status = "Stopped looking for the beats".into();
+        }
+    }
+
+    /// The snap to hits needs the hits of the sample in the editor: looks for them, if they
+    /// are not known and are not being looked for.
+    pub(crate) fn find_hits_to_snap_to(&mut self) {
+        let snaps = self.view.sample.as_ref().is_some_and(|view| view.snap == SnapTo::Hits);
+        let known = self.sample_in_editor().is_none_or(|(wanted, _)| self.hits.contains_key(&wanted.hash));
+        if snaps && !known && self.detecting.is_none() {
+            self.detect_beats(false);
+        }
+    }
+
+    /// Takes in what was found in a sound.
+    pub(crate) fn found_beats(&mut self, hash: String, mut found: Found) {
+        self.hits.insert(hash.clone(), Arc::new(std::mem::take(&mut found.hits)));
+        // It was stopped, or it is the answer to an older question.
+        let Some((_, tempo)) = self.detecting.take_if(|(wanted, _)| *wanted == hash) else { return };
+        let Some((wanted, sound)) = self.sample_in_editor().filter(|(wanted, _)| tempo && wanted.hash == hash) else {
+            return;
+        };
+        let (Some(tempo), true) = (found.tempo, found.beats.len() >= 2) else {
+            self.status =
+                "No beat was found in the sample. Select a number of bars, and set the tempo from them".into();
+            return;
+        };
+        let beats = wanted.grid.as_ref().map_or(self.doc.time_signature.0, |grid| grid.beats).max(1);
+        let count = found.beats.len();
+        let (grid, how) = match steady(&found, sound.rate) {
+            Some((first, length)) => {
+                // The first beat that was found is the first beat of bar 1.
+                let first = first.max(0.0).round() as u32;
+                (Grid { tempo: 60.0 * sound.rate / length, first, beats, found: Vec::new() }, "steady".to_string())
+            }
+            None => {
+                let found: Vec<u32> = found.beats.iter().map(|(at, _)| *at).collect();
+                let grid = Grid { tempo, first: found[0], beats, found };
+                (grid, "the grid follows the beats, because the tempo moves".to_string())
+            }
+        };
+        let says = format!("Found {:.2} beats a minute and {count} beats: {how}", grid.tempo);
+        self.set_grid("Detect tempo of sample", true, Some(grid));
+        self.status = says;
+    }
+
+    /// Makes the grid of the sample in the editor steady: the steady row of beats that is
+    /// nearest to its beats. Or lets it follow its beats, each of which can then be moved.
+    pub(crate) fn set_sample_grid_steady(&mut self, be_steady: bool) {
+        let (Some(grid), Some((_, sound))) = (self.sample_grid().cloned(), self.sample_in_editor()) else {
+            self.status = "Give the sample a tempo first".into();
+            return;
+        };
+        if be_steady == grid.found.is_empty() {
+            return;
+        }
+        let (rate, frames) = (sound.rate, sound.frames());
+        let new = match be_steady {
+            true => {
+                // The straight row through the beats, however far each beat is from it.
+                let row = crate::beats::line(grid.found.iter().enumerate().map(|(n, at)| (n as f64, *at as f64)));
+                let (first, length) = row.unwrap_or((grid.first as f64, rate * 60.0 / grid.tempo));
+                // The beat of that row that is nearest to the first beat of bar 1 is that beat.
+                let beat = ((grid.first as f64 - first) / length).round();
+                let first = (first + beat * length).max(0.0).round() as u32;
+                Grid { tempo: 60.0 * rate / length, first, found: Vec::new(), ..grid }
+            }
+            false => Grid { found: grid.lines(rate, frames).into_iter().map(|(_, at)| at as u32).collect(), ..grid },
+        };
+        let label = if be_steady { "Make grid of sample steady" } else { "Let grid of sample follow its beats" };
+        self.set_grid(label, true, Some(new));
+    }
+
+    /// Moves one beat of a grid that follows its beats, no further than the beats beside it.
+    pub(crate) fn move_sample_beat(&mut self, beat: usize, to: usize, done: bool) {
+        let (Some(mut grid), Some(frames)) =
+            (self.sample_grid().cloned(), self.sample_in_editor().map(|(_, sound)| sound.frames() as u32))
+        else {
+            return;
+        };
+        let Some(was) = grid.found.get(beat).copied() else { return };
+        let after = beat.checked_sub(1).map_or(0, |before| grid.found[before] + 1);
+        let before = grid.found.get(beat + 1).map_or(frames, |next| next - 1);
+        if after > before {
+            return;
+        }
+        grid.found[beat] = (to as u32).clamp(after, before);
+        // The first beat of bar 1 moves with its beat.
+        if grid.first == was {
+            grid.first = grid.found[beat];
+        }
+        self.set_grid("Move beat of sample", done, Some(grid));
     }
 
     /// Sets the tempo of the song to that of the sample in the editor.
