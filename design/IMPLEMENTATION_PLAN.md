@@ -1478,6 +1478,7 @@ How the new packages are meant to be built:
   - `bend(kind, shape, x)` is the curve. It runs inside `noot_dsp::Oversampler`, at four times the sample rate. The module is 24 frames late and says so (`latency`), and the dry sound for "mix" is held back by as much.
   - What the curve gives at the bias is taken off each frame, so that silence stays silence. A filter at 10 Hz takes off the steady push that an uneven curve leaves.
   - 10 tests in `crates/noot-modules/tests/modules.rs`, under "Waveshaper". One of them found that the usual measure of brightness does not see a high cut on a square wave: the test reads the seventh overtone.
+  - `./check.sh` passes after S6.91 (2026-12-30): 6750 tests over both profiles, none failed, and the licence check.
 - S6.92, done (2026-12-30). A notch filter, as asked: "Add a notch filter effect module".
   - `noot.notch` (`crates/noot-modules/src/notch/v1/mod.rs`), with the filters. Six settings: "frequency", "width", "cut", "notches", "spread", "mix".
   - A notch is the sound less the band part of `noot_dsp::Filter`, which is as loud at its frequency as the sound that went in. `Filter::narrow` sets the band by its width in Hz, so every notch is as wide as the first.
