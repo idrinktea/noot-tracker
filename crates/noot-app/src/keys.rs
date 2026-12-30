@@ -163,7 +163,7 @@ impl App {
             action: c.action.clone(),
         });
         // A module of every kind can be added from here too.
-        let on_the_floor = self.view.tab == Tab::Modules && self.view.sample.is_none() && !self.view.mixer;
+        let on_the_floor = self.view.tab == Tab::Modules && !self.view.mixer;
         let kinds = self.kinds_to_add().map(|kind| kind.descriptor).map(|d| Found {
             name: format!("Add module: {}", d.name.as_str()),
             help: String::new(),

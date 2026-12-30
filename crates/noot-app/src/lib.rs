@@ -97,7 +97,7 @@ pub use progressions::{COMMON, Common, numerals};
 pub use record::{MOVES_PER_BEAT, RecordMode};
 pub use record_notes::NoteRecording;
 pub use render::{Depth, Format, RATES, Range, Render, RenderOptions, clock, format_of};
-pub use sample::{Peaks, Pick, SAMPLE_BITS, SAMPLE_RATES, SampleEdit, SampleView};
+pub use sample::{Peaks, Pick, Place, SAMPLE_BITS, SAMPLE_RATES, SampleEdit, SampleView};
 pub use song::{Snap, display_that_fits};
 pub use split::LAST_NOTE;
 pub use start::{COLUMN, EMPTY, TEMPLATES, Template};
@@ -331,6 +331,8 @@ pub enum Tab {
     Modules,
     Pattern,
     Song,
+    /// The sample editor.
+    Sample,
     Letters,
     Controllers,
     Settings,
@@ -372,7 +374,7 @@ pub struct View {
     pub full_view: bool,
     /// The module editor shows the modules as a mixing desk, not as a graph.
     pub mixer: bool,
-    /// The sample editor is open in the module editor, on this sample.
+    /// The sample that the tab "Sample" shows, and how it shows it.
     pub sample: Option<SampleView>,
     /// The notes of a recording of a voice are shown in the place of the graph.
     pub voice: Option<VoiceView>,
@@ -1030,7 +1032,17 @@ pub enum Action {
         module: Id,
         slot: usize,
     },
-    CloseSample,
+    /// Shows the sample of a place in the sample editor.
+    ShowSample(Place),
+    /// Loads a sample file onto the bench of the sample editor.
+    LoadToBench(PathBuf),
+    /// Takes a sample off the bench of the sample editor.
+    TakeOffBench(Id),
+    /// Says whether a sample of the bench is saved with the project.
+    KeepOnBench {
+        id: Id,
+        keep: bool,
+    },
     /// Selects from one frame of the sample in the editor to another. The same frame twice
     /// selects nothing, and puts the place for a paste there.
     SelectInSample {
@@ -2237,8 +2249,8 @@ impl App {
     /// last module selected that takes notes, or the last group selected that has a part.
     pub fn keys_play(&self) -> Option<Id> {
         let on_pattern = self.pattern().map(|p| p.module).filter(|_| self.view.tab == Tab::Pattern);
-        let of_sample = self.view.sample.as_ref().map(|view| view.module);
-        let of_sample = of_sample.filter(|id| self.view.tab == Tab::Modules && self.takes_notes(*id));
+        let of_sample = self.view.sample.as_ref().and_then(|view| view.place.module());
+        let of_sample = of_sample.filter(|id| self.view.tab == Tab::Sample && self.takes_notes(*id));
         on_pattern.or(of_sample).or(self.view.played)
     }
 
@@ -2279,7 +2291,7 @@ impl App {
     /// The note that plays the first slice of the sample in the editor, when the sample is
     /// in a beat slicer: the note after it plays the second, and so on.
     pub fn first_slice_note(&self) -> Option<i32> {
-        let module = self.doc.module(self.view.sample.as_ref()?.module)?;
+        let module = self.doc.module(self.view.sample.as_ref()?.place.module()?)?;
         (module.kind == SLICER).then(|| module.params[SLICER_FIRST_NOTE].round() as i32)
     }
 
@@ -2287,11 +2299,12 @@ impl App {
     /// play the slot that the "slot" setting of the slicer names.
     pub fn slices_played(&self) -> Vec<usize> {
         let (Some(view), Some(first)) = (&self.view.sample, self.first_slice_note()) else { return Vec::new() };
-        let plays = self.doc.module(view.module).and_then(|module| module.params.get(SLICER_SLOT));
-        if plays.map_or(0, |slot| *slot as usize) != view.slot {
+        let Place::Slot { module, slot } = view.place else { return Vec::new() };
+        let plays = self.doc.module(module).and_then(|module| module.params.get(SLICER_SLOT));
+        if plays.map_or(0, |slot| *slot as usize) != slot {
             return Vec::new();
         }
-        let Some(played) = self.first_player(view.module) else { return Vec::new() };
+        let Some(played) = self.first_player(module) else { return Vec::new() };
         self.live.held(played).into_iter().filter_map(|step| usize::try_from(step - first).ok()).collect()
     }
 
@@ -2468,7 +2481,7 @@ impl App {
     /// The commands that work where the user is now, the most particular first.
     pub fn commands(&self) -> impl Iterator<Item = &'static Command> {
         let here = match self.view.tab {
-            Tab::Modules if self.view.sample.is_some() => vec![Context::Sample, Context::Anywhere],
+            Tab::Sample => vec![Context::Sample, Context::Anywhere],
             // On the page with the notes of a recording, Delete must not take the module away.
             Tab::Modules if self.view.voice.is_some() && !self.view.mixer => vec![Context::Anywhere],
             Tab::Modules if self.view.mixer => vec![Context::Mixer, Context::Modules, Context::Anywhere],
@@ -2740,6 +2753,10 @@ impl App {
                     self.view.mixer = !self.view.mixer;
                 }
                 self.view.tab = tab;
+                // What the sample editor plays stops when the editor is left.
+                if tab != Tab::Sample && matches!(self.audition, Some(Audition::Editor(_))) {
+                    self.stop_audition();
+                }
                 // Performance mode is a way of showing the controller editor.
                 self.view.performing &= tab == Tab::Controllers;
                 // Play plays what is on the screen: the song, or the pattern.
@@ -2755,7 +2772,7 @@ impl App {
                         self.send_to_midi();
                         self.find_setups();
                     }
-                    Tab::Modules | Tab::Controllers | Tab::Letters => {}
+                    Tab::Modules | Tab::Controllers | Tab::Letters | Tab::Sample => {}
                 }
             }
             SetDark(dark) => {
@@ -3020,12 +3037,10 @@ impl App {
                 self.edit(&label, |e| e.change_module(module, |m| m.samples[slot] = None));
             }
             EditSample { module, slot } => self.open_sample(module, slot),
-            CloseSample => {
-                self.view.sample = None;
-                if matches!(self.audition, Some(Audition::Editor(_))) {
-                    self.stop_audition();
-                }
-            }
+            ShowSample(place) => self.show_sample(place),
+            LoadToBench(path) => self.load_to_bench(path),
+            TakeOffBench(id) => self.take_off_bench(id),
+            KeepOnBench { id, keep } => self.keep_on_bench(id, keep),
             SelectInSample { from, to } => self.select_in_sample(from, to),
             SetSampleSnap(snap) => {
                 if let Some(view) = &mut self.view.sample {

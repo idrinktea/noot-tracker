@@ -96,6 +96,9 @@ pub struct Document {
     /// track of its setting.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub knobs_to_tracks: bool,
+    /// The bench of the sample editor: the samples that are in no slot of a module.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bench: Vec<BenchSample>,
     /// The id the next new thing gets. Ids are never used twice, so undo does not wind this back.
     pub next_id: Id,
 }
@@ -419,6 +422,17 @@ pub struct Group {
     /// What comes into the group goes on as it is, past the modules inside.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub bypass: bool,
+}
+
+/// A sample on the bench of the sample editor. It is in no slot of a module, and no module
+/// plays it: it is there to be cut up, and its cuts are sent to slots.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BenchSample {
+    pub id: Id,
+    pub sample: SampleRef,
+    /// It is saved with the project. One that is not kept is gone when the project is closed.
+    #[serde(default)]
+    pub keep: bool,
 }
 
 /// A sample in the project's sample store.
@@ -1631,6 +1645,7 @@ pub enum Op {
     SetSaid(BTreeMap<String, String>),
     SetLetters(BTreeMap<char, Letter>),
     SetKnobsToTracks(bool),
+    SetBench(Vec<BenchSample>),
     SetMidi(Vec<MidiLink>),
     /// Puts a view of the controller editor in place of the one with the same id, or into
     /// the list at `at`.
@@ -1746,6 +1761,7 @@ impl Document {
             said: BTreeMap::new(),
             letters: BTreeMap::new(),
             knobs_to_tracks: false,
+            bench: Vec::new(),
             next_id: 1,
         }
     }
@@ -2193,6 +2209,7 @@ impl Document {
             Op::SetSaid(said) => Op::SetSaid(std::mem::replace(&mut self.said, said)),
             Op::SetLetters(letters) => Op::SetLetters(std::mem::replace(&mut self.letters, letters)),
             Op::SetKnobsToTracks(on) => Op::SetKnobsToTracks(std::mem::replace(&mut self.knobs_to_tracks, on)),
+            Op::SetBench(bench) => Op::SetBench(std::mem::replace(&mut self.bench, bench)),
             Op::SetMidi(midi) => Op::SetMidi(std::mem::replace(&mut self.midi, midi)),
             Op::PutDesk { desk, at } => {
                 let id = desk.id;

@@ -54,7 +54,7 @@ fn frames(display: &Display) -> usize {
 }
 
 #[test]
-fn a_sample_is_opened_from_its_slot_in_the_panel_of_its_module_and_closed_again() {
+fn a_sample_is_opened_from_its_slot_in_the_panel_of_its_module_in_the_tab_sample() {
     let (mut display, _) = with_a_sample();
     assert!(display.shows("ramp.wav") && !display.shows("Sample editor"));
     display.click_on("Edit");
@@ -64,8 +64,10 @@ fn a_sample_is_opened_from_its_slot_in_the_panel_of_its_module_and_closed_again(
     }
     assert!(!display.shows("Module editor"));
 
-    display.click_on("Close");
+    display.click_on("Modules");
     assert!(display.shows("Module editor") && !display.shows("Sample editor"));
+    display.click_on("Sample");
+    assert!(display.shows("ramp.wav - slot 1 of Kit"), "the tab keeps the sample that it showed");
 }
 
 #[test]
@@ -374,7 +376,7 @@ fn the_extract_button_puts_each_selected_slice_into_a_slot_of_its_own() {
     display.click_with(CTRL, at(1500));
     display.click_on("Extract");
     assert!(display.shows("The 2 slices are in slots 2 to 3"));
-    let module = display.app.view.sample.as_ref().unwrap().module;
+    let module = display.app.view.sample.as_ref().unwrap().place.module().unwrap();
     let name = |slot: usize| display.app.doc().module(module).unwrap().samples[slot].as_ref().map(|s| s.name.clone());
     assert_eq!((name(1).as_deref(), name(2).as_deref()), (Some("ramp slice 2"), Some("ramp slice 4")));
     assert_eq!(display.app.undo_label(), Some("Extract slices"));

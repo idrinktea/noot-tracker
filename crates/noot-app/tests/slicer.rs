@@ -68,7 +68,7 @@ fn cursor_at(studio: &mut Studio, frame: usize) {
 fn with_a_pattern() -> Studio {
     let (mut studio, slicer) = slicing();
     studio.run(Action::SliceEvenly(4));
-    studio.run(Action::CloseSample);
+    studio.run(Action::ShowTab(Tab::Modules));
     studio.run(Action::AddPattern(slicer));
     studio.run(Action::ShowTab(Tab::Pattern));
     studio.run(Action::EnterNote(3));
@@ -198,7 +198,7 @@ fn the_reverse_effect_in_a_pattern_plays_the_slice_backwards() {
 fn a_note_link_passes_on_the_effect_of_a_note() {
     let (mut studio, slicer) = slicing();
     studio.run(Action::SliceEvenly(4));
-    studio.run(Action::CloseSample);
+    studio.run(Action::ShowTab(Tab::Modules));
     // A sine that is not heard plays the slicer. Its pattern has the note of the last slice.
     let sine = studio.add("noot.sine");
     studio.run(Action::AddNoteLink { from: sine, to: slicer });

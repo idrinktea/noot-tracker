@@ -2,7 +2,7 @@
 
 use crate::theme::{self, BODY, CAPS, MONO, SMALL, Theme, mix, text};
 use egui::{Align2, Id, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
-use noot_app::{Action, App, Audition, Pick, Purpose, SAMPLE_BITS, SAMPLE_RATES, SampleEdit, SampleView};
+use noot_app::{Action, App, Audition, Pick, Place, Purpose, SAMPLE_BITS, SAMPLE_RATES, SampleEdit, SampleView};
 use noot_core::Sample;
 
 const BAR: f32 = 38.0;
@@ -19,23 +19,28 @@ const FADES: [u32; 10] = [0, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 /// How wide the slider for the sensitivity is.
 const SLIDER: f32 = 110.0;
 
-/// The name of the sample and the way back, in the tools row of the module editor.
+/// Where a sample is, in words: "slot 2 of Sampler", or "on the bench".
+pub fn place_name(app: &App, place: Place) -> String {
+    match place {
+        Place::Slot { module, slot } => {
+            format!("slot {} of {}", slot + 1, app.doc().module(module).map_or("", |m| m.name.as_str()))
+        }
+        Place::Bench(_) => "on the bench".into(),
+    }
+}
+
+/// The name of the sample and where it is, in the tools row.
 pub fn tools(ui: &Ui, app: &mut App, theme: &Theme, tools: Rect) {
     let x = crate::heading(ui, theme, tools, "Sample editor");
     let Some((view, name)) = app.view.sample.clone().zip(app.sample_in_editor().map(|(slot, _)| slot.name.clone()))
     else {
         return;
     };
-    let module = app.doc().module(view.module).map_or(String::new(), |m| m.name.clone());
-    let of = format!("{name} - slot {} of {module}", view.slot + 1);
+    let of = format!("{name} - {}", place_name(app, view.place));
     let x = text(ui.painter(), pos2(x + 16.0, tools.center().y), Align2::LEFT_CENTER, &of, BODY, theme.ink[1]).right();
-    let close = Rect::from_min_size(pos2(x + 16.0, tools.center().y - 12.0), vec2(60.0, 24.0));
-    if theme::button(ui, Id::unique("close sample"), close, "Close", false, theme).clicked() {
-        app.run(Action::CloseSample);
-    }
     // The sample as it is, past the module and its links.
     let playing = matches!(app.auditioning(), Some((Audition::Editor(_), _)));
-    let play = Rect::from_min_size(close.right_top() + vec2(8.0, 0.0), vec2(52.0, 24.0));
+    let play = Rect::from_min_size(pos2(x + 16.0, tools.center().y - 12.0), vec2(52.0, 24.0));
     if theme::button(ui, Id::unique("play sample"), play, if playing { "Stop" } else { "Play" }, playing, theme)
         .clicked()
     {
@@ -128,7 +133,11 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
         theme,
         x,
         y,
-        &[("Reverse", false, edit(SampleEdit::Reverse)), ("Normalise", false, edit(SampleEdit::Normalise))],
+        &[
+            ("Silence", false, edit(SampleEdit::Silence)),
+            ("Reverse", false, edit(SampleEdit::Reverse)),
+            ("Normalise", false, edit(SampleEdit::Normalise)),
+        ],
     );
     let (step, x) = stepper(ui, theme, x, y, "Gain", "1 dB");
     if step != 0 {
@@ -251,7 +260,8 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
     // All of the sample, small, with what is in view marked on it.
     let painter = ui.painter_at(area);
     theme::well(&painter, overview, 5.0, theme.well, theme);
-    let colour = app.doc().module(view.module).map_or(theme.audio, |m| theme::colour(m.colour));
+    let module = view.place.module().and_then(|id| app.doc().module(id));
+    let colour = module.map_or(theme.audio, |m| theme::colour(m.colour));
     let whole = Lane { rect: overview.shrink(2.0), frames: (0, frames) };
     let in_view = Rect::from_x_y_ranges(whole.x(from)..=whole.x(to), overview.y_range());
     painter.rect_filled(in_view, 3.0, mix(theme.sel, 0.25, theme.well));

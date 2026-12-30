@@ -3,17 +3,45 @@
 
 use crate::{App, Tab};
 use noot_core::Sample;
-use noot_doc::{Id, SampleRef};
+use noot_doc::{Edit, Id, SampleRef};
 use noot_storage::StoredSample;
 use std::f64::consts::PI;
 use std::ops::Range;
 use std::sync::Arc;
 
+/// Where a sample is: in a slot of a module, or on the bench of the sample editor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Place {
+    Slot { module: Id, slot: usize },
+    Bench(Id),
+}
+
+impl Place {
+    /// The module, for a sample that is in a slot.
+    pub fn module(self) -> Option<Id> {
+        match self {
+            Place::Slot { module, .. } => Some(module),
+            Place::Bench(_) => None,
+        }
+    }
+}
+
+/// Puts what a place says of its sample in the place of what it said before.
+fn put(e: &mut Edit, place: Place, sample: SampleRef) -> Result<(), String> {
+    match place {
+        Place::Slot { module, slot } => e.change_module(module, |m| m.samples[slot] = Some(sample)),
+        Place::Bench(id) => e.change_bench(|bench| {
+            if let Some(one) = bench.iter_mut().find(|one| one.id == id) {
+                one.sample = sample;
+            }
+        }),
+    }
+}
+
 /// What the sample editor shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SampleView {
-    pub module: Id,
-    pub slot: usize,
+    pub place: Place,
     /// The selected frames: from the first up to, not including, the second. Where the two
     /// are the same nothing is selected, and that is where a paste goes.
     pub selection: (usize, usize),
@@ -67,7 +95,9 @@ pub enum SampleEdit {
     FadeIn,
     FadeOut,
     Reverse,
-    /// As loud as it can be with a little room to spare.
+    /// Makes the selection, or each picked slice, silent. The length stays.
+    Silence,
+    /// As loud as it can be with a little room to spare, and with no steady offset.
     Normalise,
     /// Louder or quieter by so many dB.
     Gain(f32),
@@ -266,9 +296,16 @@ fn hits(sample: &Sample, sensitivity: f32) -> Vec<usize> {
 impl App {
     /// The sample in the editor: what its slot says of it, and its sound.
     pub fn sample_in_editor(&self) -> Option<(&SampleRef, &Arc<Sample>)> {
-        let view = self.view.sample.as_ref()?;
-        let wanted = self.doc.module(view.module)?.samples.get(view.slot)?.as_ref()?;
+        let wanted = self.sample_at(self.view.sample.as_ref()?.place)?;
         Some((wanted, self.samples.get(&wanted.hash)?))
+    }
+
+    /// What a place says of its sample, if it has one.
+    pub fn sample_at(&self, place: Place) -> Option<&SampleRef> {
+        match place {
+            Place::Slot { module, slot } => self.doc.module(module)?.samples.get(slot)?.as_ref(),
+            Place::Bench(id) => self.doc.bench.iter().find(|one| one.id == id).map(|one| &one.sample),
+        }
     }
 
     /// The sound of the sample in a slot, once it has been read.
@@ -295,29 +332,73 @@ impl App {
             self.status = "A voice bank is read from the disk, and is not edited here".into();
             return;
         }
-        let Some(frames) = self.sample(module, slot).map(|sound| sound.frames()) else {
+        if self.sample(module, slot).is_none() {
             self.status = "There is no sample in that slot to edit".into();
             return;
-        };
+        }
         // The sound of an instrument is many sounds in a row, and its zones say where each is.
         let wanted = self.doc.module(module).and_then(|m| m.samples.get(slot)?.as_ref());
         if wanted.is_some_and(|sample| !sample.zones.is_empty()) {
             self.status = "The sound of an instrument out of a SoundFont file is not edited here".into();
             return;
         }
-        let (selection, shown) = ((0, 0), (0, frames));
+        self.show_sample(Place::Slot { module, slot });
+    }
+
+    /// A sample that has been read goes onto the bench, and the editor shows it.
+    pub(crate) fn sample_onto_bench(&mut self, stored: StoredSample, sound: Arc<Sample>, sample: SampleRef) {
+        let label = format!("Load {} to the bench", sample.name);
+        self.samples.insert(stored.hash.clone(), sound);
+        if !self.unsaved.iter().any(|s| s.hash == stored.hash) {
+            self.unsaved.push(Arc::new(stored));
+        }
+        let mut id = 0;
+        if self.edit(&label, |e| {
+            id = e.add_to_bench(sample);
+            Ok(())
+        }) {
+            self.show_sample(Place::Bench(id));
+        }
+    }
+
+    pub(crate) fn take_off_bench(&mut self, id: Id) {
+        let Some(name) = self.sample_at(Place::Bench(id)).map(|sample| sample.name.clone()) else { return };
+        self.edit(&format!("Take {name} off the bench"), |e| e.change_bench(|bench| bench.retain(|one| one.id != id)));
+    }
+
+    pub(crate) fn keep_on_bench(&mut self, id: Id, keep: bool) {
+        let Some(name) = self.sample_at(Place::Bench(id)).map(|sample| sample.name.clone()) else { return };
+        let label =
+            if keep { format!("Keep {name} in the project") } else { format!("Do not keep {name} in the project") };
+        self.edit(&label, |e| {
+            e.change_bench(|bench| bench.iter_mut().filter(|one| one.id == id).for_each(|one| one.keep = keep))
+        });
+    }
+
+    /// Shows the sample of a place in the tab "Sample", all of it, with nothing selected.
+    pub(crate) fn show_sample(&mut self, place: Place) {
+        let Some(frames) = self.sample_at(place).and_then(|wanted| Some(self.samples.get(&wanted.hash)?.frames()))
+        else {
+            self.status = "That sample is no longer there".into();
+            return;
+        };
+        // What is being heard is the sample that was shown.
+        if self.view.sample.as_ref().is_some_and(|view| view.place != place)
+            && matches!(self.audition, Some(crate::Audition::Editor(_)))
+        {
+            self.stop_audition();
+        }
         self.view.sample = Some(SampleView {
-            module,
-            slot,
-            selection,
-            shown,
+            place,
+            selection: (0, 0),
+            shown: (0, frames),
             snap: true,
             crossfade: 10.0,
             fade: 0.0,
             sensitivity: 0.5,
             slices: Vec::new(),
         });
-        self.view.tab = Tab::Modules;
+        self.view.tab = Tab::Sample;
     }
 
     pub(crate) fn select_in_sample(&mut self, from: usize, to: usize) {
@@ -373,12 +454,23 @@ impl App {
         }
         let loop_points = on.then_some((start as u32, end as u32));
         let (sample, label) = (SampleRef { loop_points, ..wanted.clone() }, if on { "Set loop" } else { "Clear loop" });
-        self.edit(label, |e| e.change_module(view.module, |m| m.samples[view.slot] = Some(sample)));
+        self.edit(label, |e| put(e, view.place, sample));
     }
 
-    fn set_slices(&mut self, label: String, done: bool, slices: Vec<u32>) {
-        let Some((module, slot)) = self.view.sample.as_ref().map(|view| (view.module, view.slot)) else { return };
-        self.put_slices(module, slot, label, done, slices);
+    fn set_slices(&mut self, label: String, done: bool, mut slices: Vec<u32>) {
+        match self.view.sample.as_ref().map(|view| view.place) {
+            Some(Place::Slot { module, slot }) => self.put_slices(module, slot, label, done, slices),
+            Some(place @ Place::Bench(_)) => {
+                let Some((wanted, sound)) = self.sample_in_editor() else { return };
+                let frames = sound.frames() as u32;
+                slices.retain(|at| (1..frames).contains(at));
+                slices.sort_unstable();
+                slices.dedup();
+                let sample = SampleRef { slices, ..wanted.clone() };
+                self.drag(label, done, |e| put(e, place, sample));
+            }
+            None => {}
+        }
     }
 
     /// Changes where a sample is cut into slices: markers in order, each inside the sample, no
@@ -485,7 +577,7 @@ impl App {
         if matches!(self.audition, Some(crate::Audition::Editor(_))) {
             self.stop_audition();
         }
-        if self.edit("Reset sample", |e| e.change_module(view.module, |m| m.samples[view.slot] = Some(sample))) {
+        if self.edit("Reset sample", |e| put(e, view.place, sample)) {
             self.view.sample = Some(SampleView { selection: (0, 0), shown: (0, frames), ..view });
         }
     }
@@ -505,13 +597,14 @@ impl App {
             return;
         };
         let view = self.view.sample.clone().expect("there is a sample in it");
+        let Some(module) = view.place.module() else { return };
         let mut picked = view.slices.clone();
         picked.sort_unstable();
         if picked.is_empty() {
             self.status = "Click the slices that are to go to slots of their own first".into();
             return;
         }
-        let slots = self.doc.module(view.module).map_or(&[][..], |module| &module.samples);
+        let slots = self.doc.module(module).map_or(&[][..], |module| &module.samples);
         let empty: Vec<usize> = (0..slots.len()).filter(|slot| slots[*slot].is_none()).collect();
         if empty.len() < picked.len() {
             use crate::history::counted;
@@ -542,7 +635,7 @@ impl App {
             n => ("Extract slices", format!("The {n} slices are in slots {first} to {last}")),
         };
         let put = |m: &mut noot_doc::Module| made.into_iter().for_each(|(slot, sample)| m.samples[slot] = Some(sample));
-        if self.edit(label, |e| e.change_module(view.module, put)) {
+        if self.edit(label, |e| e.change_module(module, put)) {
             self.status = went;
         }
     }
@@ -640,9 +733,25 @@ impl App {
                 });
                 ("Reverse sample".into(), new, Box::new(unmoved), view.selection)
             }
+            Silence => {
+                if cut == 0 && view.slices.is_empty() {
+                    self.status = "Select the part that is to be silent first".into();
+                    return;
+                }
+                let new = scaled(&sound, &parts, |_, _| 0.0);
+                ("Silence part of sample".into(), new, Box::new(unmoved), view.selection)
+            }
             Normalise => {
+                // A steady offset is where a channel is on average: all of the channel, so
+                // that a low note in a short part is not taken for one.
+                let mean =
+                    |wave: &[f32]| (wave.iter().map(|v| *v as f64).sum::<f64>() / wave.len().max(1) as f64) as f32;
+                let offsets: Vec<f32> = channels(&sound).map(mean).collect();
                 let peak = |part: &Range<usize>| {
-                    channels(&sound).flat_map(|wave| &wave[part.clone()]).fold(0.0, |peak: f32, v| peak.max(v.abs()))
+                    let centred = |(wave, offset): (&[f32], &f32)| {
+                        wave[part.clone()].iter().fold(0.0, |peak: f32, v| peak.max((v - offset).abs()))
+                    };
+                    channels(&sound).zip(&offsets).map(centred).fold(0.0, f32::max)
                 };
                 // Each part comes up to full level by itself. A silent one is left as it is.
                 let loud: Vec<(&Range<usize>, f32)> =
@@ -651,10 +760,11 @@ impl App {
                     self.status = "There is only silence there to normalise".into();
                     return;
                 }
+                let mut offsets = offsets.iter();
                 let new = remade(&sound, |wave| {
-                    let mut wave = wave.to_vec();
+                    let (mut wave, offset) = (wave.to_vec(), offsets.next().expect("one for each channel"));
                     for (part, peak) in &loud {
-                        wave[(*part).clone()].iter_mut().for_each(|value| *value *= NORMAL / peak);
+                        wave[(*part).clone()].iter_mut().for_each(|value| *value = (*value - offset) * NORMAL / peak);
                     }
                     wave
                 });
@@ -719,7 +829,7 @@ impl App {
         let original = if wanted.original.is_empty() { wanted.hash } else { wanted.original };
         let original = if original == hash { String::new() } else { original };
         let sample = SampleRef { hash, name: wanted.name, loop_points, slices, original, ..Default::default() };
-        if self.edit(&label, |e| e.change_module(view.module, |m| m.samples[view.slot] = Some(sample))) {
+        if self.edit(&label, |e| put(e, view.place, sample)) {
             // All of a sample that has changed its length is in view.
             let shown = if frames == sound.frames() { shown } else { (0, frames) };
             self.view.sample = Some(SampleView { selection, shown, ..view });

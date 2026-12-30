@@ -196,8 +196,8 @@ impl Screen {
                 ui.painter().hline(tools.x_range(), tools.bottom() - 0.5, Stroke::new(1.0, theme.m[4]));
                 match app.view.tab {
                     Tab::Controllers if performing => desk::performance_tools(ui, app, theme, tools),
-                    Tab::Modules if app.view.sample.is_some() => sample::tools(ui, app, theme, tools),
                     Tab::Modules => graph::tools(ui, app, theme, tools),
+                    Tab::Sample => sample::tools(ui, app, theme, tools),
                     Tab::Pattern => tracker::tools(ui, app, theme, tools),
                     Tab::Song => timeline::tools(ui, app, theme, tools, &mut self.timeline),
                     Tab::Letters => letters::tools(ui, app, theme, tools),
@@ -210,7 +210,7 @@ impl Screen {
             ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
                 ui.set_clip_rect(body);
                 match app.view.tab {
-                    Tab::Modules if app.view.sample.is_some() => sample::show(ui, app, theme),
+                    Tab::Sample => sample::show(ui, app, theme),
                     Tab::Modules if app.view.mixer => mixer::show(ui, app, theme),
                     Tab::Modules => graph::show(ui, app, theme, &surfaces, &mut self.graph, &mut self.editing),
                     Tab::Pattern => tracker::show(ui, app, theme, &mut self.editing),
@@ -319,6 +319,7 @@ fn top_bar(ui: &Ui, app: &mut App, theme: &Theme, surfaces: &Surfaces, top: Rect
         (Tab::Modules, "Modules"),
         (Tab::Pattern, "Pattern"),
         (Tab::Song, "Song"),
+        (Tab::Sample, "Sample"),
         (Tab::Letters, "Letters"),
         (Tab::Controllers, "Controllers"),
         (Tab::Settings, "Settings"),
@@ -571,7 +572,7 @@ pub(crate) fn tip(app: &App, response: egui::Response, action: &Action) -> egui:
 /// that works there with what it does. A hint that is not a command comes first.
 fn help_for(app: &App) -> (&'static str, Vec<(String, String)>) {
     let (place, hint) = match app.view.tab {
-        Tab::Modules if app.view.sample.is_some() => ("Sample editor", Some(("Drag", "select a part of the sample"))),
+        Tab::Sample => ("Sample editor", Some(("Drag", "select a part of the sample"))),
         Tab::Modules if app.view.voice.is_some() && !app.view.mixer => {
             ("Notes in the recording", Some(("Drag", "move a note up or down")))
         }

@@ -28,7 +28,9 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
             chosen = chosen.or(Some(Action::CloseDialog));
         }
     } else if let Some(picker) = app.picker.clone() {
-        let saving = !matches!(picker.purpose, Purpose::Open | Purpose::ImportMidi | Purpose::Sample { .. });
+        let loading =
+            matches!(picker.purpose, Purpose::Open | Purpose::ImportMidi | Purpose::Sample { .. } | Purpose::Bench);
+        let saving = !loading;
         // A voice bank is a zip file, or a folder: the one that is shown can be chosen.
         let bank = matches!(picker.purpose, Purpose::Sample { module, .. } if app.sings_with_a_bank(module));
         let (title, save) = match picker.purpose {
@@ -36,6 +38,7 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
             Purpose::SaveAs => ("Save the project as", "Save"),
             Purpose::Sample { .. } if bank => ("Load a voice bank: its zip file, or its folder", ""),
             Purpose::Sample { .. } => ("Load a sample", ""),
+            Purpose::Bench => ("Load a sample to the bench", ""),
             Purpose::Render => ("Render to", "Choose"),
             Purpose::SampleCopy => ("Save a copy of the sample as", "Save"),
             Purpose::Preset { .. } => ("Save the settings of the module as a preset", "Save"),

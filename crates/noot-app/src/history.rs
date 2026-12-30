@@ -117,7 +117,15 @@ fn samples_of_module(module: &Module) -> impl Iterator<Item = &str> {
 }
 
 fn samples_of(doc: &Document) -> impl Iterator<Item = &str> {
-    doc.modules.iter().flat_map(|module| samples_of_module(module))
+    doc.modules.iter().flat_map(|module| samples_of_module(module)).chain(samples_of_bench(&doc.bench))
+}
+
+/// The sounds of the bench of the sample editor: each as it is, and as it was loaded.
+fn samples_of_bench(bench: &[noot_doc::BenchSample]) -> impl Iterator<Item = &str> {
+    bench
+        .iter()
+        .flat_map(|one| [one.sample.hash.as_str(), one.sample.original.as_str()])
+        .filter(|hash| !hash.is_empty())
 }
 
 /// The samples a step needs so that it can be undone and done again.
@@ -126,6 +134,7 @@ fn samples_of_step(step: &HistoryStep) -> Vec<&str> {
         match op {
             Op::PutModule { module, .. } => samples_of_module(module).collect(),
             Op::SetDocument(doc) => samples_of(doc).collect(),
+            Op::SetBench(bench) => samples_of_bench(bench).collect(),
             _ => Vec::new(),
         }
     }

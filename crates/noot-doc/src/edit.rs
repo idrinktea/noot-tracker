@@ -1,10 +1,10 @@
 //! Edits made of several operations, and the list of them that undo works through.
 
 use crate::{
-    Assignment, Automation, Block, BlockDisplay, Cell, Change, ChangeTo, Controller, ControllerKind, Desk, Document,
-    Follow, FollowMode, GROUP_OUT, Group, How, Id, KeyChange, KeyZone, LETTERS, Lane, Launcher, Letter, Line, Link,
-    LinkKind, MOST_IN_ORDER, Marker, MidiLink, MidiTarget, Module, Op, ParamColumn, ParamRef, Pattern, Plays,
-    Progression, SILENT, Scene, Slot, SongChord, Track,
+    Assignment, Automation, BenchSample, Block, BlockDisplay, Cell, Change, ChangeTo, Controller, ControllerKind, Desk,
+    Document, Follow, FollowMode, GROUP_OUT, Group, How, Id, KeyChange, KeyZone, LETTERS, Lane, Launcher, Letter, Line,
+    Link, LinkKind, MOST_IN_ORDER, Marker, MidiLink, MidiTarget, Module, Op, ParamColumn, ParamRef, Pattern, Plays,
+    Progression, SILENT, SampleRef, Scene, Slot, SongChord, Track,
 };
 use noot_core::Tick;
 use noot_music::{Chord, Key};
@@ -1212,6 +1212,20 @@ impl Edit {
 
     pub fn set_tagged(&mut self, tagged: Vec<ParamRef>) -> Result<(), String> {
         self.apply(Op::SetTagged(tagged))
+    }
+
+    /// Changes the bench of the sample editor.
+    pub fn change_bench(&mut self, change: impl FnOnce(&mut Vec<BenchSample>)) -> Result<(), String> {
+        let mut bench = self.doc.bench.clone();
+        change(&mut bench);
+        self.apply(Op::SetBench(bench))
+    }
+
+    /// Puts a sample on the bench, after the ones that are there.
+    pub fn add_to_bench(&mut self, sample: SampleRef) -> Id {
+        let id = self.new_id();
+        self.change_bench(|bench| bench.push(BenchSample { id, sample, keep: false })).unwrap();
+        id
     }
 
     fn set_letters(&mut self, letters: BTreeMap<char, Letter>) -> Result<(), String> {

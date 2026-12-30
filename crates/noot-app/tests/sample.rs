@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use noot_app::{Action, Audition, Pick, Purpose, SampleEdit};
+use noot_app::{Action, Audition, Pick, Place, Purpose, SampleEdit, Tab};
 use noot_doc::Id;
 use std::f32::consts::TAU;
 
@@ -91,15 +91,15 @@ fn loop_points(studio: &Studio) -> Option<(u32, u32)> {
 #[test]
 fn the_sample_editor_opens_on_the_sample_of_a_slot_with_all_of_it_in_view() {
     let (mut studio, player) = editing(&ramp(100));
+    assert_eq!(studio.app.view.tab, Tab::Sample, "the editor is the tab \"Sample\"");
     let view = studio.app.view.sample.clone().unwrap();
-    assert_eq!((view.module, view.slot, view.selection, view.shown), (player, 0, (0, 0), (0, 100)));
+    assert_eq!((view.place, view.selection, view.shown), (Place::Slot { module: player, slot: 0 }, (0, 0), (0, 100)));
     let (slot, sound) = studio.app.sample_in_editor().unwrap();
     assert_eq!((slot.name.as_str(), sound.frames(), sound.rate, sound.bits), ("take.wav", 100, 48_000.0, 32));
 
-    studio.run(Action::CloseSample);
     studio.run(Action::EditSample { module: player, slot: 1 });
-    assert_eq!(studio.app.view.sample, None);
     assert_eq!(studio.app.status, "There is no sample in that slot to edit");
+    assert_eq!(studio.app.view.sample, Some(view), "the editor goes on with the sample that it shows");
 }
 
 #[test]
@@ -249,11 +249,20 @@ fn each_selected_slice_is_turned_round_in_its_own_place() {
 
 #[test]
 fn each_selected_slice_is_normalised_by_itself_and_a_silent_one_is_left_alone() {
-    let quiet = [[0.5; 4], [0.25, 0.125, 0.25, 0.125], [0.5; 4], [0.0; 4]].concat();
+    let swing = [0.5, -0.5, 0.5, -0.5];
+    let quiet = [swing, [0.25, -0.125, -0.25, 0.125], swing, [0.0; 4]].concat();
     let mut studio = two_slices_of_four_selected(&quiet);
     edit(&mut studio, SampleEdit::Normalise);
-    let loud = [0.966, 0.483, 0.966, 0.483];
-    assert_eq!(wave(&studio), [[0.5; 4], loud, [0.5; 4], [0.0; 4]].concat());
+    let loud = [0.966, -0.483, -0.966, 0.483];
+    assert_eq!(wave(&studio), [swing, loud, swing, [0.0; 4]].concat());
+}
+
+#[test]
+fn each_selected_slice_is_made_silent_and_the_others_stay() {
+    let mut studio = two_slices_of_four_selected(&ramp(16));
+    edit(&mut studio, SampleEdit::Silence);
+    let frames = [0, 1, 2, 3, 0, 0, 0, 0, 8, 9, 10, 11, 0, 0, 0, 0];
+    assert_eq!(wave(&studio), frames.map(|frame| frame as f32 / 1000.0));
 }
 
 #[test]
@@ -376,11 +385,37 @@ fn reverse_turns_the_selection_round() {
 
 #[test]
 fn normalise_makes_the_loudest_frame_just_under_full_level() {
-    let (mut studio, _) = editing(&[0.1, -0.5, 0.25]);
+    let (mut studio, _) = editing(&[0.1, -0.5, 0.25, 0.15]);
     edit(&mut studio, SampleEdit::Normalise);
     let loudest = wave(&studio);
     assert!((loudest[1] + 0.966).abs() < 1e-6, "0.3 dB below full level: {}", loudest[1]);
     assert!((loudest[0] - 0.1932).abs() < 1e-6 && (loudest[2] - 0.483).abs() < 1e-6, "the rest by as much");
+}
+
+#[test]
+fn normalise_takes_a_steady_offset_away() {
+    // A wave that swings 0.2 each way round 0.1, and not round zero.
+    let lifted: Vec<f32> = sine(1000.0, 4800).iter().map(|v| 0.1 + 0.4 * v).collect();
+    let (mut studio, _) = editing(&lifted);
+    edit(&mut studio, SampleEdit::Normalise);
+    let centred = wave(&studio);
+    let mean = centred.iter().sum::<f32>() / 4800.0;
+    assert!(mean.abs() < 1e-4, "it swings round zero now: {mean}");
+    let (top, bottom) =
+        (centred.iter().fold(0.0, |a: f32, v| a.max(*v)), centred.iter().fold(0.0, |a: f32, v| a.min(*v)));
+    assert!((top - 0.966).abs() < 1e-3 && (bottom + 0.966).abs() < 1e-3, "as far up as down: {top} {bottom}");
+}
+
+#[test]
+fn silence_makes_the_selection_silent_and_keeps_its_length() {
+    let (mut studio, _) = editing(&ramp(6));
+    edit(&mut studio, SampleEdit::Silence);
+    assert_eq!(studio.app.status, "Select the part that is to be silent first");
+    select(&mut studio, 1, 4);
+    edit(&mut studio, SampleEdit::Silence);
+    assert_eq!(wave(&studio), [0.0, 0.0, 0.0, 0.0, 0.004, 0.005]);
+    assert_eq!(studio.app.undo_label(), Some("Silence part of sample"));
+    assert_eq!(selection(&studio), (1, 4), "the selection stays");
 }
 
 #[test]
@@ -728,8 +763,124 @@ fn the_editor_knows_how_far_the_sample_has_played_until_it_is_stopped_or_edited(
     edit(&mut studio, SampleEdit::Reverse);
     assert_eq!(studio.app.auditioning(), None, "what was playing is not the sample any more");
     studio.run(Action::PlaySample);
-    studio.run(Action::CloseSample);
-    assert_eq!(studio.app.auditioning(), None);
+    studio.run(Action::ShowTab(Tab::Modules));
+    assert_eq!(studio.app.auditioning(), None, "it stops when the editor is left");
+}
+
+// ---- The bench
+
+/// A project with a sample of this wave on the bench, open in the sample editor. Snapping to
+/// zero crossings is off.
+fn on_the_bench(wave: &[f32]) -> Studio {
+    let mut studio = Studio::new();
+    let path = wav_file(&studio, "song.wav", 32, &[wave]);
+    studio.run(Action::LoadToBench(path));
+    studio.app.wait();
+    studio.run(Action::SetSampleSnap(false));
+    studio
+}
+
+/// The names of the samples on the bench.
+fn bench(studio: &Studio) -> Vec<&str> {
+    studio.app.doc().bench.iter().map(|one| one.sample.name.as_str()).collect()
+}
+
+#[test]
+fn a_file_is_loaded_to_the_bench_and_the_editor_shows_it() {
+    let mut studio = on_the_bench(&ramp(100));
+    assert_eq!(bench(&studio), ["song.wav"]);
+    assert_eq!(studio.app.view.tab, Tab::Sample);
+    let id = studio.app.doc().bench[0].id;
+    let view = studio.app.view.sample.clone().unwrap();
+    assert_eq!((view.place, view.shown), (Place::Bench(id), (0, 100)), "all of it is in view");
+    assert_eq!(wave(&studio), ramp(100));
+    assert_eq!(studio.app.undo_label(), Some("Load song.wav to the bench"));
+    assert_eq!(peak(&studio.sound(4800)), 0.0, "a sample on the bench makes no sound in the song");
+
+    studio.run(Action::Undo);
+    assert!(bench(&studio).is_empty());
+    assert_eq!(studio.app.view.sample, None, "the editor shows nothing when its sample is gone");
+}
+
+#[test]
+fn the_file_list_loads_a_sample_to_the_bench() {
+    let mut studio = Studio::new();
+    let path = wav_file(&studio, "song.wav", 32, &[&ramp(100)]);
+    studio.run(Action::Browse(Purpose::Bench));
+    studio.run(Action::PickerChoose(path));
+    studio.app.wait();
+    assert_eq!(bench(&studio), ["song.wav"]);
+}
+
+#[test]
+fn a_sample_on_the_bench_is_edited_as_one_in_a_slot() {
+    let mut studio = on_the_bench(&ramp(100));
+    select(&mut studio, 20, 60);
+    edit(&mut studio, SampleEdit::Trim);
+    assert_eq!(wave(&studio), ramp(100)[20..60]);
+    edit(&mut studio, SampleEdit::Reverse);
+    assert_eq!(wave(&studio)[0], 0.059, "all of it is turned round when nothing is selected");
+
+    select(&mut studio, 10, 30);
+    studio.run(Action::SetSampleLoop(true));
+    assert_eq!(loop_points(&studio), Some((10, 30)));
+    studio.run(Action::SliceEvenly(4));
+    assert_eq!(studio.app.sample_in_editor().unwrap().0.slices, [10, 20, 30]);
+
+    (0..4).for_each(|_| studio.run(Action::Undo));
+    assert_eq!(wave(&studio), ramp(100), "every edit is a step that can be undone");
+    assert_eq!(studio.app.sample_in_editor().unwrap().0.slices, [0u32; 0]);
+    studio.run(Action::ResetSample);
+    assert_eq!(studio.app.status, "The sample is as it was loaded");
+}
+
+#[test]
+fn a_sample_is_taken_off_the_bench() {
+    let mut studio = on_the_bench(&ramp(100));
+    let path = wav_file(&studio, "second.wav", 32, &[&ramp(50)]);
+    studio.run(Action::LoadToBench(path));
+    studio.app.wait();
+    assert_eq!(bench(&studio), ["song.wav", "second.wav"]);
+    let (first, second) = (studio.app.doc().bench[0].id, studio.app.doc().bench[1].id);
+    assert_eq!(studio.app.view.sample.as_ref().unwrap().place, Place::Bench(second), "the newest is shown");
+
+    studio.run(Action::TakeOffBench(second));
+    assert_eq!(bench(&studio), ["song.wav"]);
+    assert_eq!(studio.app.undo_label(), Some("Take second.wav off the bench"));
+    assert_eq!((studio.app.view.tab, &studio.app.view.sample), (Tab::Sample, &None));
+
+    studio.run(Action::ShowSample(Place::Bench(first)));
+    assert_eq!(wave(&studio), ramp(100));
+    studio.run(Action::Undo);
+    assert_eq!(bench(&studio), ["song.wav", "second.wav"]);
+}
+
+#[test]
+fn a_sample_of_the_bench_is_kept_in_the_project_when_the_user_says_so() {
+    let mut studio = on_the_bench(&ramp(100));
+    let id = studio.app.doc().bench[0].id;
+    assert!(!studio.app.doc().bench[0].keep, "it is not kept at first");
+    studio.run(Action::KeepOnBench { id, keep: true });
+    assert!(studio.app.doc().bench[0].keep);
+    assert_eq!(studio.app.undo_label(), Some("Keep song.wav in the project"));
+    studio.run(Action::KeepOnBench { id, keep: false });
+    assert_eq!(studio.app.undo_label(), Some("Do not keep song.wav in the project"));
+    assert!(!studio.app.doc().bench[0].keep);
+}
+
+#[test]
+fn the_editor_goes_from_a_sample_of_a_slot_to_one_of_the_bench_and_back() {
+    let (mut studio, player) = editing(&ramp(100));
+    let path = wav_file(&studio, "song.wav", 32, &[&ramp(50)]);
+    studio.run(Action::LoadToBench(path));
+    studio.app.wait();
+    assert_eq!(wave(&studio).len(), 50);
+
+    studio.run(Action::ShowSample(Place::Slot { module: player, slot: 0 }));
+    assert_eq!(wave(&studio).len(), 100);
+    studio.run(Action::ShowSample(Place::Slot { module: player, slot: 1 }));
+    assert_eq!(studio.app.status, "That sample is no longer there");
+    assert_eq!(wave(&studio).len(), 100, "the editor goes on with the sample that it shows");
 }
 
 // ---- Peak tables

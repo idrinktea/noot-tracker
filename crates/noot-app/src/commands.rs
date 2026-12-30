@@ -220,6 +220,15 @@ pub static COMMANDS: &[Command] = &[
     command("view.pattern", "Pattern", "F3", Anywhere, Play, "Shows the pattern editor", Action::ShowTab(Tab::Pattern)),
     command("view.song", "Song", "F4", Anywhere, Play, "Shows the song", Action::ShowTab(Tab::Song)),
     command(
+        "view.sample",
+        "Sample",
+        "",
+        Anywhere,
+        Play,
+        "Shows the sample editor: every sample of the project, and the bench",
+        Action::ShowTab(Tab::Sample),
+    ),
+    command(
         "view.letters",
         "Letters",
         "",

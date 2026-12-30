@@ -609,7 +609,7 @@ fn add_this_format_to_the_corpus() {
     studio.run(Action::AddSlice);
     // And made quieter: it knows the sound it was loaded as.
     studio.run(Action::Sample(SampleEdit::Gain(-6.0)));
-    studio.run(Action::CloseSample);
+    studio.run(Action::ShowTab(Tab::Modules));
     studio.run(Action::SetTempo { tempo: 110.0, done: true });
     let synth = studio.add_wired("noot.synth");
     studio.run(Action::RenameModule { id: synth, name: "Lead".into() });

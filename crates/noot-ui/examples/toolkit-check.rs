@@ -1531,7 +1531,7 @@ fn set_up(app: &mut App, audio: &Offline, doc: Document, tab: Tab, first: Vec<Ac
     app.run(Action::SetHeavierText(false));
     app.run(Action::SetScale(100));
     app.run(Action::ShowMixer(false));
-    app.run(Action::CloseSample);
+    app.view.sample = None;
     app.run(Action::ShowBrowser(false));
     (0..3).for_each(|column| app.run(Action::ShowColumn { column, show: false }));
     app.run(Action::Stop);

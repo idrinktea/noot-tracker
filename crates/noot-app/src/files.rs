@@ -91,6 +91,8 @@ pub enum Purpose {
     Render,
     /// The file a copy of the sample in the sample editor is written to.
     SampleCopy,
+    /// A sample for the bench of the sample editor.
+    Bench,
     /// The file the settings of a module are written to, as a preset.
     Preset {
         module: Id,
@@ -126,6 +128,12 @@ pub(crate) enum Done {
         session: u64,
         module: Id,
         slot: usize,
+        name: String,
+        result: Result<(StoredSample, Arc<Sample>, SampleRef), String>,
+    },
+    /// A sample read from a file for the bench of the sample editor.
+    ForBench {
+        session: u64,
         name: String,
         result: Result<(StoredSample, Arc<Sample>, SampleRef), String>,
     },
@@ -223,6 +231,16 @@ pub(crate) enum Done {
         path: PathBuf,
         sound: Result<Sample, String>,
     },
+}
+
+/// Reads a sample out of a file: what the project stores, the sound, and what a place says
+/// of it.
+fn read_sample(path: &Path, name: &str) -> Result<(StoredSample, Arc<Sample>, SampleRef), String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let sound = Arc::new(noot_storage::decode(&bytes)?);
+    let hash = noot_storage::hash(&bytes);
+    let sample = SampleRef { hash: hash.clone(), name: name.into(), ..Default::default() };
+    Ok((StoredSample { hash, name: name.into(), bytes }, sound, sample))
 }
 
 impl App {
@@ -453,18 +471,22 @@ impl App {
         self.status = format!("Loading {name}");
         let sings = self.sings_again(module);
         self.job(move || {
-            let result = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| {
-                let sound = Arc::new(noot_storage::decode(&bytes)?);
-                // It takes a moment to find the notes of a long recording, so it is done here.
+            // It takes a moment to find the notes of a long recording, so it is done here.
+            let result = read_sample(&path, &name).inspect(|(_, sound, _)| {
                 if sings {
-                    noot_engine::find_notes(&sound);
+                    noot_engine::find_notes(sound);
                 }
-                let hash = noot_storage::hash(&bytes);
-                let sample = SampleRef { hash: hash.clone(), name: name.clone(), ..Default::default() };
-                Ok((StoredSample { hash, name: name.clone(), bytes }, sound, sample))
             });
             Done::Sample { session, module, slot, name, result }
         });
+    }
+
+    /// Reads a sample file for the bench of the sample editor.
+    pub(crate) fn load_to_bench(&mut self, path: PathBuf) {
+        let session = self.session;
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self.status = format!("Loading {name}");
+        self.job(move || Done::ForBench { session, result: read_sample(&path, &name), name });
     }
 
     /// A sample that has been read or made goes into the project and into a slot of a module.
@@ -646,6 +668,10 @@ impl App {
                 }
                 Err(why) => self.status = format!("{name} was not loaded: {why}"),
             },
+            Done::ForBench { session, name, result } if session == self.session => match result {
+                Ok((stored, sound, sample)) => self.sample_onto_bench(stored, sound, sample),
+                Err(why) => self.status = format!("{name} was not loaded: {why}"),
+            },
             Done::RecordedInto { session, module, slot, label, stored, sound, sample } if session == self.session => {
                 // It is the playing of a switch, so it is done with the lock on too.
                 self.as_played(|app| app.sample_into_slot(module, slot, &label, stored, sound, sample));
@@ -732,7 +758,7 @@ impl App {
 
     pub(crate) fn browse(&mut self, purpose: Purpose) {
         let remembered = match purpose {
-            Purpose::Sample { .. } | Purpose::SampleCopy => self.settings.samples.clone(),
+            Purpose::Sample { .. } | Purpose::SampleCopy | Purpose::Bench => self.settings.samples.clone(),
             // A folder for the presets of each kind of module.
             Purpose::Preset { module } => {
                 self.doc.module(module).map(|m| self.presets().join(&m.kind)).inspect(|folder| {
@@ -766,7 +792,7 @@ impl App {
                         Purpose::Sample { .. } if for_a_bank => {
                             e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("zip"))
                         }
-                        Purpose::Sample { .. } | Purpose::SampleCopy => {
+                        Purpose::Sample { .. } | Purpose::SampleCopy | Purpose::Bench => {
                             crate::format_of(&e.path()) == Some(crate::Format::Wav)
                         }
                         Purpose::Render => crate::format_of(&e.path()).is_some(),
@@ -797,6 +823,10 @@ impl App {
             Purpose::Sample { module, slot } => {
                 self.settings.samples = folder;
                 self.run(Action::LoadSample { module, slot, path });
+            }
+            Purpose::Bench => {
+                self.settings.samples = folder;
+                self.run(Action::LoadToBench(path));
             }
             Purpose::SampleCopy => {
                 self.settings.samples = folder;
