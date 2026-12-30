@@ -714,7 +714,8 @@ fn status_bar(ui: &Ui, app: &App, theme: &Theme, status: Rect, frame_ms: f32) {
     painter.rect_filled(status, 0.0, theme.m[2]);
     painter.hline(status.x_range(), status.top() + 0.5, Stroke::new(1.0, theme.m[4]));
     let small = BODY.size(11.0);
-    text(painter, status.left_center() + vec2(12.0, 0.0), Align2::LEFT_CENTER, &app.status, small, theme.ink[0]);
+    let said =
+        text(painter, status.left_center() + vec2(12.0, 0.0), Align2::LEFT_CENTER, &app.status, small, theme.ink[0]);
 
     let (audio, wanted) = (app.audio_state(), &app.settings().audio);
     let sound = match app.audio_error() {
@@ -735,8 +736,12 @@ fn status_bar(ui: &Ui, app: &App, theme: &Theme, status: Rect, frame_ms: f32) {
         format!("Dropouts: {}", audio.dropouts),
         format!("frame {frame_ms:.1} ms"),
     ];
+    // What the program says comes first: a part that has no room beside it is left out.
     let mut x = status.right() - 12.0;
     for part in parts.iter().rev().filter(|part| !part.is_empty()) {
+        if x - theme::width(painter, part, small) < said.right() + 18.0 {
+            break;
+        }
         x = text(painter, pos2(x, status.center().y), Align2::RIGHT_CENTER, part, small, theme.ink[1]).left() - 18.0;
     }
     if let Some(seconds) = app.recorded_seconds() {

@@ -309,6 +309,25 @@ fn in_a_narrow_window_the_tools_of_the_sample_editor_go_into_more_rows_and_are_w
 }
 
 #[test]
+fn a_long_status_takes_the_room_of_what_is_beside_it_in_the_status_bar() {
+    let mut display = Display::new();
+    display.add("noot.sine", [300.0, 200.0]);
+    display.settle();
+    let undo = format!("Undo: {}", display.app.undo_label().unwrap());
+    assert!(display.shows(&undo) && display.shows("Not saved") && display.shows("Dropouts: 0"));
+
+    // What a project says when it opens without eight plugins that are not on the computer.
+    display.size = vec2(1280.0, 720.0);
+    let status = format!("It plays without the modules that are not here: {}", ["clap:test.sine"; 8].join(", "));
+    display.app.status = status.clone();
+    display.settle();
+    assert!(display.shows(&status));
+    assert_eq!(display.over_each_other(), Vec::<String>::new());
+    assert!(!display.shows(&undo), "the last step of undo is left out first");
+    assert!(display.shows("Dropouts: 0"), "what is at the right end stays");
+}
+
+#[test]
 fn in_a_narrow_window_a_meter_of_the_transport_gives_way_to_its_buttons() {
     let mut display = Display::new();
     assert!(display.shows("CPU") && display.shows("MAIN OUT"), "in a wide window both meters are there");

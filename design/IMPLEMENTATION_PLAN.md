@@ -1556,6 +1556,7 @@ How the new packages are meant to be built:
   - Tests: 8 more in `sample` of the app (129), 1 more in `sample` of the screen (41).
   - Not built, with the reason: the keys S, M and T for a lane. They are note keys in the sample editor.
 - `./check.sh` passes after S6.99 (2026-12-30): 7182 tests over both profiles, none failed, and the licence check.
+- A fix (2026-12-30): a long text in the status bar lay over the texts beside it ("Undo: ...", "Saved"). It showed in a window of 1280 points with a project that opens without a plugin. Now a part that has no room beside the status is left out, the last step of undo first. Test: 1 more in `text_fit` of the screen.
   - Limits: nothing was tried on recorded music. A beat slicer that had samples before a send gets the new "beats" for them too.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
