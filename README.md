@@ -70,6 +70,7 @@ Two things to know before you start:
 
 - It hosts CLAP, LV2, VST3 and LADSPA plugins on Linux. Few real plugins were tried: see the limits below.
 - Of the plugins, the program for Windows hosts VST3 only.
+- VST2 plugins are hosted on Linux and Windows. 32-bit ones run through `vst2-bridge32.exe`, which a Windows build puts beside the program; keep them together. On Linux the bridge needs Wine, and the file from the Windows build. A 32-bit plugin has a window of its own, which cannot be docked.
 
 ## Download
 

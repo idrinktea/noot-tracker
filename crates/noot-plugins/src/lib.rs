@@ -28,6 +28,8 @@ mod sound;
 #[cfg(any(target_os = "linux", windows))]
 mod vst2;
 #[cfg(any(target_os = "linux", windows))]
+mod vst2_32;
+#[cfg(any(target_os = "linux", windows))]
 mod vst3;
 
 #[cfg(not(target_os = "linux"))]

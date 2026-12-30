@@ -7,6 +7,7 @@
 
 use crate::notes::{Notes, send_midi};
 use crate::sound::Sides;
+use crate::vst2_32::is_32_bit;
 use crate::{About, Asks, Format, Plugin, Setting, library};
 use noot_io::{PluginWindow, WindowEvent};
 use noot_module_api::{Event, RawProcess, Song, group};
@@ -53,6 +54,8 @@ const GET_SAMPLE_RATE: i32 = 16;
 const GET_BLOCK_SIZE: i32 = 17;
 const PRODUCT: i32 = 33;
 const UPDATE_DISPLAY: i32 = 42;
+/// Of the bridge for 32-bit plugins: the user closed the window that it made.
+const WINDOW_CLOSED: i32 = 1000;
 
 const HAS_EDITOR: i32 = 1;
 const CAN_REPLACING: i32 = 1 << 4;
@@ -125,6 +128,12 @@ pub struct Events {
     pub events: [*const Midi; MOST_EVENTS],
 }
 
+impl Events {
+    pub fn none() -> Self {
+        Self { count: 0, reserved: 0, events: [null(); MOST_EVENTS] }
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct Time {
@@ -163,6 +172,8 @@ struct Calls {
     restart: AtomicBool,
     /// Any of its parameters may have moved, as when a preset of its own is picked.
     changed: AtomicBool,
+    /// The window that a bridge made was closed by the user.
+    closed: AtomicBool,
     /// What it plays itself.
     sent: UnsafeCell<Vec<(u32, [u8; 3])>>,
 }
@@ -214,6 +225,10 @@ unsafe extern "C" fn host(
             calls.changed.store(true, Relaxed);
             1
         }
+        WINDOW_CLOSED => {
+            calls.closed.store(true, Relaxed);
+            0
+        }
         IO_CHANGED => {
             calls.restart.store(true, Relaxed);
             1
@@ -248,6 +263,9 @@ pub struct Vst2 {
     late: Cell<u32>,
     window: RefCell<Option<PluginWindow>>,
     windowless: OnceCell<()>,
+    /// It is a 32-bit plugin in a bridge, which makes its window itself.
+    bridged: bool,
+    bridged_window: Cell<bool>,
 }
 
 /// Each port is stereo, but for a last channel that has no other.
@@ -263,9 +281,17 @@ fn names(channels: i32, one: &str) -> Vec<String> {
 impl Vst2 {
     pub fn new(path: &Path) -> Result<Self, String> {
         type Main = unsafe extern "C" fn(Callback) -> *mut Effect;
-        let main = unsafe { library(path)?.get::<Main>(format!("{ENTRY}\0").as_bytes()) };
-        let main = main.map_err(|_| "there is no VST2 plugin in it")?;
-        let effect = unsafe { main(host) };
+        let bridged = std::fs::read(path).is_ok_and(|file| is_32_bit(&file));
+        let effect = if bridged {
+            crate::vst2_32::open(path, host)?
+        } else {
+            let library = library(path)?;
+            // Old plugins have the second name.
+            let main = [ENTRY, "main"]
+                .iter()
+                .find_map(|name| unsafe { library.get::<Main>(format!("{name}\0").as_bytes()) }.ok());
+            unsafe { main.ok_or("there is no VST2 plugin in it")?(host) }
+        };
         if unsafe { effect.as_ref() }.is_none_or(|effect| effect.magic != MAGIC) {
             return Err("it made no plugin".into());
         }
@@ -279,6 +305,7 @@ impl Vst2 {
             resize: AtomicU64::new(0),
             restart: AtomicBool::new(false),
             changed: AtomicBool::new(false),
+            closed: AtomicBool::new(false),
             sent: UnsafeCell::new(Vec::with_capacity(MOST_EVENTS)),
         });
         let run = Run {
@@ -288,7 +315,7 @@ impl Vst2 {
             out_channels: null(),
             notes: Notes::new(),
             midi: Vec::with_capacity(MOST_EVENTS),
-            events: Box::new(Events { count: 0, reserved: 0, events: [null(); MOST_EVENTS] }),
+            events: Box::new(Events::none()),
             frame: 0,
         };
         unsafe { (*effect).host = &raw const *calls as usize };
@@ -300,6 +327,8 @@ impl Vst2 {
             late: Cell::new(0),
             window: RefCell::new(None),
             windowless: OnceCell::new(),
+            bridged,
+            bridged_window: Cell::new(false),
         };
         made.ask(OPEN, 0, 0, null_mut(), 0.0);
         if made.effect().flags & CAN_REPLACING == 0 || made.effect().process.is_none() {
@@ -364,7 +393,7 @@ impl Vst2 {
             }
             closed = window.events().into_iter().any(|event| matches!(event, WindowEvent::Closed));
         }
-        if closed {
+        if closed || self.calls.closed.swap(false, Relaxed) {
             self.close_window();
         }
     }
@@ -458,6 +487,13 @@ impl Plugin for Vst2 {
         if !self.has_window() {
             return Err("it has no window".into());
         }
+        if self.bridged {
+            let title = std::ffi::CString::new(title.replace('\0', "")).expect("it has no nul");
+            self.calls.closed.store(false, Relaxed);
+            self.ask(EDIT_OPEN, 0, 0, title.as_ptr().cast_mut().cast(), 0.0);
+            self.bridged_window.set(true);
+            return Ok(());
+        }
         let window = PluginWindow::new(title, self.view_size().unwrap_or((640, 480)))?;
         self.ask(EDIT_OPEN, 0, 0, window.handle(), 0.0);
         // Many know how big they are only now.
@@ -471,6 +507,9 @@ impl Plugin for Vst2 {
 
     fn close_window(&self) {
         // The plugin lets go of the window before it goes.
+        if self.bridged_window.replace(false) {
+            self.ask(EDIT_CLOSE, 0, 0, null_mut(), 0.0);
+        }
         let Some(window) = self.window.take() else { return };
         self.ask(EDIT_CLOSE, 0, 0, null_mut(), 0.0);
         drop(window);
@@ -481,7 +520,7 @@ impl Plugin for Vst2 {
     }
 
     fn window_is_open(&self) -> bool {
-        self.window.borrow().is_some()
+        self.window.borrow().is_some() || self.bridged_window.get()
     }
 
     fn window_is_docked(&self) -> Option<bool> {

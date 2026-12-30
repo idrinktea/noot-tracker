@@ -54,7 +54,10 @@ fn a_library_with_no_plugin_in_it_is_passed_over() {
 
 #[test]
 fn it_plays_notes_takes_its_settings_and_its_chunk_is_kept_as_the_state() {
-    let plugin = module("plays");
+    plays(module("plays"));
+}
+
+fn plays(plugin: &'static ModuleTable) {
     let mut rig = Rig::new(&[plugin]);
     let source = sine(&mut rig, plugin, 69);
     rig.controller.play(0);
@@ -94,4 +97,42 @@ fn it_plays_notes_takes_its_settings_and_its_chunk_is_kept_as_the_state() {
     next.edit(|e| e.change_module(other, |m| (m.state, m.pattern) = (state, None))).unwrap();
     let sound = loudest(&next.hear(4096));
     assert!((sound - key * PER_KEY).abs() < 1e-4, "{sound}");
+}
+
+/// The 32-bit plugin, which is found in the folder like any other and runs in the bridge.
+#[cfg(all(windows, target_env = "msvc"))]
+fn small_module(test: &str) -> &'static ModuleTable {
+    // The bridge is looked for beside the program, which here is the test.
+    static BRIDGE: std::sync::Once = std::sync::Once::new();
+    BRIDGE.call_once(|| {
+        let beside = std::env::current_exe().unwrap().with_file_name("vst2-bridge32.exe");
+        std::fs::copy(env!("NOOT_TEST_BRIDGE"), beside).unwrap();
+    });
+    let folder = folder(test);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::copy(env!("NOOT_TEST_VST2_32"), folder.join("test32.dll")).unwrap();
+    let found = scan::look(std::slice::from_ref(&folder), &folder.join("cache.json"), false, &scan::describe);
+    let module = found[0].modules().next();
+    module.unwrap_or_else(|| panic!("{:?}", found[0].plugins))
+}
+
+#[test]
+#[cfg(all(windows, target_env = "msvc"))]
+fn a_32_bit_plugin_does_all_that_a_64_bit_one_does() {
+    let plugin = small_module("small");
+    assert_eq!(plugin.descriptor.name.as_str(), "Test small gain");
+    plays(plugin);
+}
+
+#[test]
+#[cfg(all(windows, target_env = "msvc"))]
+fn a_32_bit_plugin_that_dies_is_silent_and_the_song_plays_on() {
+    let plugin = small_module("dies");
+    let mut rig = Rig::new(&[plugin]);
+    let source = sine(&mut rig, plugin, 69);
+    rig.controller.play(0);
+    assert!(loudest(&rig.hear(4096)) > 0.0);
+    rig.edit(|e| e.change_module(source, |m| m.params[GAIN] = 0.125)).unwrap();
+    rig.hear(9600);
+    assert_eq!(loudest(&rig.hear(9600)), 0.0);
 }
