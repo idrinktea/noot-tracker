@@ -6,9 +6,9 @@ mod common;
 
 use common::*;
 use noot_doc::{Dynamics, Gate, Id, LinkKind};
-use noot_engine::{FADE, LiveNote};
+use noot_engine::{FADE, LiveNote, SEEN_KEPT};
 use noot_module_api::table;
-use noot_modules::Sine;
+use noot_modules::{Oscilloscope, Sine};
 use std::sync::atomic::Ordering::Relaxed;
 
 #[cfg(debug_assertions)]
@@ -695,4 +695,82 @@ fn no_more_than_the_last_two_seconds_are_kept_for_the_meters() {
     rig.controller.heard(&mut heard);
     assert!(heard.len() <= 2 * 2 * RATE as usize, "{} samples", heard.len());
     assert!(heard.len() > 2 * RATE as usize, "and most of two seconds is");
+}
+
+// ---- The sound of a module whose sound is drawn, kept for its picture
+
+/// A steady level through an oscilloscope to the output.
+fn with_a_picture() -> (Rig, Id, Id) {
+    let mut rig = Rig::new();
+    let steady = rig.add_alone(table::<Steady>());
+    let scope = rig.add(table::<Oscilloscope>());
+    rig.link(steady, scope);
+    rig.settle();
+    (rig, steady, scope)
+}
+
+#[test]
+fn the_sound_that_leaves_a_module_with_a_picture_can_be_picked_up_for_the_picture() {
+    let (mut rig, steady, scope) = with_a_picture();
+    let mut seen = Vec::new();
+    let so_far = rig.controller.seen(scope, 0, &mut seen);
+    assert_eq!((so_far, seen.len()), (1024, 1024), "every frame since the module was made");
+
+    rig.set(steady, 0, 0.25);
+    rig.sync().unwrap();
+    seen.clear();
+    rig.run(300);
+    let now = rig.controller.seen(scope, so_far, &mut seen);
+    assert_eq!(now, 1324, "the answer is where to go on from the next time");
+    assert_eq!(seen.len(), 300, "only the frames since then");
+    assert_eq!(seen[299], [0.25, 0.25], "left and right of each frame");
+
+    seen.clear();
+    assert_eq!(rig.controller.seen(scope, now, &mut seen), now);
+    assert!(seen.is_empty(), "nothing new since then");
+}
+
+#[test]
+fn the_sound_for_a_picture_is_taken_after_the_volume_and_pan_of_the_module() {
+    let (mut rig, _, scope) = with_a_picture();
+    // Half the level, and half of that again on the left.
+    rig.edit(|e| e.change_module(scope, |m| (m.volume, m.pan) = (-6.0206, 0.5)).unwrap());
+    rig.settle();
+    let mut seen = Vec::new();
+    rig.controller.seen(scope, 0, &mut seen);
+    let [left, right] = *seen.last().unwrap();
+    assert!((left - 0.25).abs() < 1e-4 && (right - 0.5).abs() < 1e-4, "as the links from the module have it");
+}
+
+#[test]
+fn a_module_with_a_picture_that_is_linked_to_nothing_after_it_still_takes_its_sound_in() {
+    let mut rig = Rig::new();
+    let (steady, scope) = (rig.add_alone(table::<Steady>()), rig.add_alone(table::<Oscilloscope>()));
+    rig.link(steady, scope);
+    rig.settle();
+    let mut seen = Vec::new();
+    assert_eq!(rig.controller.seen(scope, 0, &mut seen), 1024);
+    assert_eq!(seen.last(), Some(&[1.0, 1.0]));
+}
+
+#[test]
+fn a_module_with_no_picture_keeps_no_sound_for_one() {
+    let (rig, steady, _) = with_a_picture();
+    let mut seen = Vec::new();
+    assert_eq!(rig.controller.seen(steady, 0, &mut seen), 0);
+    assert!(seen.is_empty());
+}
+
+#[test]
+fn no_more_than_the_newest_frames_are_kept_for_a_picture() {
+    let (mut rig, steady, scope) = with_a_picture();
+    rig.run(SEEN_KEPT);
+    rig.set(steady, 0, 0.5);
+    rig.sync().unwrap();
+    rig.run(1000);
+    let mut seen = Vec::new();
+    let so_far = rig.controller.seen(scope, 0, &mut seen);
+    assert_eq!(so_far as usize, 1024 + SEEN_KEPT + 1000, "the count goes on");
+    assert_eq!(seen.len(), SEEN_KEPT, "and the oldest frames are gone");
+    assert_eq!((seen[SEEN_KEPT - 1001], seen[SEEN_KEPT - 1]), ([1.0, 1.0], [0.5, 0.5]), "the newest frame is the last");
 }

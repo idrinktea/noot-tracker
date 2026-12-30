@@ -68,6 +68,7 @@ mod start;
 mod sung;
 mod variations;
 mod versions;
+pub mod visual;
 mod voice;
 
 pub use analysis::{Analysis, BARS, FLOOR};
@@ -140,7 +141,7 @@ const SLICER_FIRST_NOTE: usize = 0;
 const SLICER_SLOT: usize = 6;
 
 /// The groups that modules are listed in, in the order they are listed, with the heading of each.
-pub const MODULE_GROUPS: [(u32, &str); 15] = [
+pub const MODULE_GROUPS: [(u32, &str); 16] = [
     (group::SYNTH, "Synths"),
     (group::DRUMS, "Drums"),
     (group::SAMPLE_BASED, "Sample-Based"),
@@ -156,11 +157,15 @@ pub const MODULE_GROUPS: [(u32, &str); 15] = [
     (group::UTILITY, "Utility"),
     (group::MODULATOR, "Modulators"),
     (group::OUTPUT, "Outputs"),
+    (group::VISUALIZER, "Visualizers"),
 ];
+
+/// The smallest and the largest that the box of a module whose sound is drawn can be made.
+pub const BOX_SIZES: [[f32; 2]; 2] = [[164.0, 103.0], [1600.0, 1200.0]];
 
 /// The pages of the list of modules that can be added, in the order that they come round.
 /// The first has the favourites from all the others.
-pub const ADD_PAGES: [&str; 5] = ["Favourites", "Inputs", "Effects", "Modulators", "Plugins"];
+pub const ADD_PAGES: [&str; 6] = ["Favourites", "Inputs", "Effects", "Modulators", "Visualizers", "Plugins"];
 
 /// The place in `MODULE_GROUPS` of the group a kind of module is listed in. A module that
 /// does not say is placed by its ports.
@@ -864,6 +869,13 @@ pub enum Action {
     MoveModule {
         id: Id,
         pos: [f32; 2],
+        done: bool,
+    },
+    /// Makes the box of a module whose sound is drawn this large, while its corner is
+    /// dragged. `done` when the corner is let go.
+    SizeModule {
+        id: Id,
+        size: [f32; 2],
         done: bool,
     },
     RenameModule {
@@ -2064,6 +2076,8 @@ pub struct App {
     /// For each module whose wave is drawn, the lowest and the highest its output was in each
     /// of the last moments: the newest last, and no more than `WAVE_KEPT` of them.
     waves: HashMap<Id, Vec<[f32; 2]>>,
+    /// The pictures of the modules whose sound is drawn.
+    pictures: HashMap<Id, visual::Picture>,
     /// The controllers the audio thread is taking somewhere, each with where it has it.
     moving: Vec<(Id, [f32; 2])>,
     /// What the step is called that is made when they get there.
@@ -2232,6 +2246,7 @@ impl App {
             performance: None,
             remembered: Vec::new(),
             waves: HashMap::new(),
+            pictures: HashMap::new(),
             moving: Vec::new(),
             landing: None,
             driven: Vec::new(),
@@ -2711,6 +2726,7 @@ impl App {
                 wave.push(swing);
             }
         }
+        self.follow_pictures();
         self.follow_hardware();
         self.follow_controllers();
         self.follow_values();
@@ -3044,6 +3060,12 @@ impl App {
             MoveModule { id, pos, done } => {
                 let label = format!("Move {}", self.module_name(id));
                 self.drag(label, done, |e| e.change_module(id, |m| m.pos = pos));
+            }
+            SizeModule { id, size, done } => {
+                let size =
+                    [size[0].clamp(BOX_SIZES[0][0], BOX_SIZES[1][0]), size[1].clamp(BOX_SIZES[0][1], BOX_SIZES[1][1])];
+                let label = format!("Change the size of {}", self.module_name(id));
+                self.drag(label, done, |e| e.change_module(id, |m| m.size = size));
             }
             RenameModule { id, name } => {
                 let label = format!("Rename {} to {name}", self.module_name(id));
@@ -3974,10 +3996,17 @@ pub(crate) fn small_view(d: &Descriptor) -> Vec<usize> {
 }
 
 /// The parameters that get a knob on the box of a new module, by name.
-pub const SMALL_VIEWS: [(&str, &[&str]); 43] = [
+pub const SMALL_VIEWS: [(&str, &[&str]); 49] = [
     // These two draw their slots and their squares on their boxes.
     ("noot.looper", &[]),
     ("noot.matrix", &[]),
+    // These draw their pictures on their boxes.
+    (visual::OSCILLOSCOPE, &[]),
+    (visual::SPECTRUM, &[]),
+    (visual::SPECTROGRAM, &[]),
+    (visual::STEREO_SCOPE, &[]),
+    (visual::SUNBURST, &[]),
+    (visual::RIDGES, &[]),
     ("noot.synth", &["cutoff", "resonance", "volume"]),
     ("noot.acid", &["cutoff", "resonance", "envelope"]),
     ("noot.fm", &["feedback", "level 2", "volume"]),

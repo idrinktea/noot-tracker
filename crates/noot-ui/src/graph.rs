@@ -79,6 +79,14 @@ fn rect_of(app: &App, module: &Module) -> Rect {
     if let Some(group) = out_of(app, module) {
         return Rect::from_center_size(connector(app, group), vec2(2.0 * CONNECTOR, 2.0 * CONNECTOR));
     }
+    // A module whose sound is drawn is as large as it was made.
+    if app.has_picture(&module.kind) {
+        let size = match module.size {
+            [0.0, 0.0] => crate::visual::new_size(&module.kind),
+            [wide, tall] => vec2(wide, tall),
+        };
+        return Rect::from_min_size(pos2(module.pos[0], module.pos[1]), size);
+    }
     let ports = app.descriptor(&module.kind).map_or(0, |d| d.inputs.as_slice().len().max(d.outputs.as_slice().len()));
     let tall = HEAD + FOOT + 3.0 + ports as f32 * PORT_GAP;
     Rect::from_min_size(pos2(module.pos[0], module.pos[1]), vec2(BOX.x, BOX.y.max(tall)))
@@ -122,6 +130,9 @@ fn input(app: &App, module: &Module, port: usize) -> Pos2 {
     if let Some(way) = noot_app::LOOP_RETURNS.iter().position(|back| module.kind == noot_app::LOOP && port == *back) {
         return rect.center_bottom() + vec2(FX_WAYS[way] + FX_PAIR.x, FX_PAIR.y);
     }
+    if app.has_picture(&module.kind) {
+        return rect.left_center();
+    }
     match (app.descriptor(&module.kind).map_or(0, |d| d.inputs.as_slice().len()), port) {
         (..=2, 0) => rect.left_top() + vec2(0.0, BOX.y / 2.0),
         (..=2, _) => rect.left_top() + vec2(0.0, HEAD + 8.0),
@@ -164,6 +175,10 @@ fn below(ports: usize) -> f32 {
 /// The knobs on a module's box: the number of each parameter that has one, what it is, and
 /// the middle of its knob.
 fn knobs_on(app: &App, module: &Module) -> Vec<(usize, &'static Param, Pos2)> {
+    // A picture has the room of the knobs.
+    if app.has_picture(&module.kind) {
+        return Vec::new();
+    }
     let rect = rect_of(app, module);
     let params = app.descriptor(&module.kind).map_or(&[][..], |d| d.params.as_slice());
     let knobs: Vec<(usize, &Param)> = module.small.iter().filter_map(|p| Some((*p, params.get(*p)?))).collect();
@@ -314,7 +329,7 @@ fn add_list(ui: &Ui, app: &mut App, theme: &Theme, at: Pos2, bottom: f32, new_mo
     // The groups on each page of built-in modules, with a list for each column: the inputs,
     // the effects with what sound leaves by, and what moves settings. No column is so long
     // that its page has to scroll in a window of 1280 by 720.
-    const PAGES: [&[&[u32]]; 3] = [
+    const PAGES: [&[&[u32]]; 4] = [
         &[&[group::SYNTH], &[group::DRUMS], &[group::SAMPLE_BASED], &[group::SOURCE, group::VOICE]],
         &[
             &[group::DYNAMICS, group::EQ_AND_FILTER, group::DELAY_AND_REVERB],
@@ -323,6 +338,7 @@ fn add_list(ui: &Ui, app: &mut App, theme: &Theme, at: Pos2, bottom: f32, new_mo
             &[group::UTILITY, group::OUTPUT],
         ],
         &[&[group::MODULATOR]],
+        &[&[group::VISUALIZER]],
     ];
     const COLUMNS: usize = 4;
     const WIDE: f32 = 180.0;
@@ -775,6 +791,26 @@ fn module_box(
     }
 
     let descriptor = app.descriptor(&module.kind);
+    let drawn = app.has_picture(&module.kind);
+    if drawn {
+        // The picture is drawn at every zoom: it is what the box is for.
+        let foot = if zoom >= FULL_DETAIL { FOOT } else { 0.0 };
+        let body = Rect::from_min_max(pos2(rect.left(), head.bottom()), pos2(rect.right(), rect.bottom() - foot));
+        crate::visual::show(ui, app, theme, module, body.shrink2(vec2(7.0, 5.0)));
+        // The corner of the box is dragged to make the picture larger or smaller.
+        let grip =
+            ui.interact(Rect::from_min_max(rect.max - vec2(14.0, 14.0), rect.max), id.with("size"), Sense::drag());
+        if grip.dragged() || grip.drag_stopped() {
+            let to = rect.size() + grip.drag_delta();
+            actions.push(Action::SizeModule { id: module.id, size: [to.x, to.y], done: grip.drag_stopped() });
+        }
+        grip.on_hover_cursor(egui::CursorIcon::ResizeNwSe).on_hover_text("Drag to make the picture larger or smaller");
+        for line in 1..=3 {
+            let far = 2.0 + line as f32 * 3.5;
+            painter
+                .line_segment([rect.max - vec2(far, 3.0), rect.max - vec2(3.0, far)], Stroke::new(1.0, theme.ink[2]));
+        }
+    }
     if zoom >= FULL_DETAIL {
         let flags =
             [("M", Flag::Mute, module.mute), ("S", Flag::Solo, module.solo), ("B", Flag::Bypass, module.bypass)];
@@ -843,7 +879,9 @@ fn module_box(
         }
 
         let meter = app.meter(module.id);
+        // The corner of a box with a picture is kept free for the hand.
         let foot = rect.with_min_y(rect.bottom() - FOOT).shrink2(vec2(8.0, 0.0));
+        let foot = foot.with_max_x(foot.right() - if drawn { 10.0 } else { 0.0 });
         let frozen = app.is_frozen(module.id);
         let (kind, ink) = match app.failed(module.id) {
             true => ("Stopped: it failed".to_string(), theme.rec),

@@ -32,6 +32,7 @@ fn tab_opens_the_list_at_the_favourites_and_then_goes_round_its_pages() {
         ("Inputs", "SYNTHS"),
         ("Effects", "DYNAMICS"),
         ("Modulators", "MODULATORS"),
+        ("Visualizers", "VISUALIZERS"),
         ("Plugins", "No plugins were found."),
     ];
     for (name, shown) in pages {
@@ -53,10 +54,13 @@ fn shift_and_tab_goes_back_through_the_pages() {
     display.press_with(Modifiers::SHIFT, Key::Tab);
     assert_eq!(page(&display), "Plugins", "before the first page comes the last");
     display.press_with(Modifiers::SHIFT, Key::Tab);
+    assert_eq!(page(&display), "Visualizers");
+    assert!(display.shows("VISUALIZERS") && display.shows("Oscilloscope") && display.shows("Sunburst"));
+    display.press_with(Modifiers::SHIFT, Key::Tab);
     assert_eq!(page(&display), "Modulators");
     assert!(display.shows("MODULATORS") && display.shows("LFO"));
     display.press(Key::Tab);
-    assert_eq!(page(&display), "Plugins");
+    assert_eq!(page(&display), "Visualizers");
 }
 
 #[test]

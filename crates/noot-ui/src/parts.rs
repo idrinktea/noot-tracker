@@ -64,6 +64,7 @@ pub fn height(ui: &Ui, module: &Module, part: &Part) -> f32 {
         part::ENVELOPE => 96.0,
         part::BANDS => 170.0,
         part::WAVE => 64.0,
+        part::PICTURE => 230.0,
         part::ARRANGEMENT => 150.0,
         // As tall as its lines of words and their reading needed when it was last drawn.
         part::TEXT => ui.data(|d| d.get_temp(words_height(module))).unwrap_or(260.0),
@@ -160,6 +161,7 @@ pub fn show(
             done.into_iter().for_each(|action| app.run(action));
         }
         part::SLOTS => slots(ui, app, theme, module, params, part, drawn),
+        part::PICTURE => crate::visual::show(ui, app, theme, module, drawn),
         part::WAVE => {
             theme::well(ui.painter(), drawn, 6.0, theme.well, theme);
             wave(ui.painter(), app.wave(module.id), WAVE_KEPT, drawn.shrink(5.0), colour, theme);

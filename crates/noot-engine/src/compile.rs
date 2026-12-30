@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// A chord of the song, and the key in force under it.
 type Harmony = (noot_music::Chord, noot_music::Key);
 use std::ops::Range;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, Weak};
 
 /// The kind of module whose output goes to the sound card.
@@ -616,6 +616,7 @@ impl Cell {
         let parts = table.parts.as_slice();
         let meters = parts.iter().map(|part| part.readings()).sum();
         let wave = parts.iter().any(|part| part.kind == part::WAVE) && !d.outputs.as_slice().is_empty();
+        let drawn = parts.iter().any(|part| part.kind == part::PICTURE) && !d.outputs.as_slice().is_empty();
         // Not a number: no value of the project is the same, so the first chunk takes them all.
         let slots = Slots {
             set: vec![f32::NAN; params].into(),
@@ -648,6 +649,10 @@ impl Cell {
             meters: (0..meters).map(|_| AtomicU32::new(0)).collect(),
             player: plays_files(table).then(|| UnsafeCell::new(crate::stream::Player::new(d.sample_slots as usize))),
             swing: wave.then(|| [f32::INFINITY, f32::NEG_INFINITY].map(|end| AtomicU32::new(end.to_bits()))),
+            seen: drawn.then(|| crate::Seen {
+                frames: (0..crate::SEEN_KEPT).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
+                written: AtomicU64::new(0),
+            }),
         })
     }
 }
@@ -1883,6 +1888,23 @@ impl Controller {
         let low = f32::from_bits(lowest.swap(f32::INFINITY.to_bits(), Relaxed));
         let high = f32::from_bits(highest.swap(f32::NEG_INFINITY.to_bits(), Relaxed));
         (low <= high).then_some([low, high])
+    }
+
+    /// Adds the sound of a module whose sound is drawn (`part::PICTURE`) to `sound`: the left
+    /// and the right of each frame that left its first output after its first `since` frames,
+    /// after the volume and with the pan of the module.
+    /// No more than the last `SEEN_KEPT` frames are kept for it. The answer is how many
+    /// frames have left the module in all: the `since` of the next call.
+    pub fn seen(&self, module: Id, since: u64, sound: &mut Vec<[f32; 2]>) -> u64 {
+        let Some(seen) = self.cells.get(&module).and_then(|cell| cell.seen.as_ref()) else { return 0 };
+        let written = seen.written.load(Relaxed);
+        // A module that was made again counts from 0 again.
+        let since = if since > written { 0 } else { since };
+        for frame in since.max(written.saturating_sub(crate::SEEN_KEPT as u64))..written {
+            let kept = &seen.frames[frame as usize % crate::SEEN_KEPT];
+            sound.push([0, 1].map(|side| f32::from_bits(kept[side].load(Relaxed))));
+        }
+        written
     }
 
     /// Adds what the sound card has been sent since this was last asked to `sound`: left and

@@ -54,6 +54,7 @@ pub mod noise;
 pub mod notch;
 pub mod note_value;
 pub mod organ;
+pub mod oscilloscope;
 pub mod out;
 pub mod overdrive;
 pub mod phaser;
@@ -64,6 +65,7 @@ pub mod plucked;
 pub mod rave;
 pub mod repeat;
 pub mod reverb;
+pub mod ridges;
 pub mod ring;
 pub mod sample_recorder;
 mod sample_voices;
@@ -72,9 +74,13 @@ pub mod sf2;
 pub mod sine;
 pub mod slicer;
 pub mod sound_in;
+pub mod spectrogram;
+pub mod spectrum;
 pub mod splitter;
 pub mod spread;
 pub mod steps;
+pub mod stereo_scope;
+pub mod sunburst;
 pub mod synth;
 pub mod tape_stop;
 pub mod uta;
@@ -136,6 +142,7 @@ pub use noise::Noise;
 pub use notch::Notch;
 pub use note_value::NoteValue;
 pub use organ::Organ;
+pub use oscilloscope::Oscilloscope;
 pub use out::Out;
 pub use overdrive::Overdrive;
 pub use phaser::Phaser;
@@ -145,6 +152,7 @@ pub use plucked::Plucked;
 pub use rave::Rave;
 pub use repeat::Repeat;
 pub use reverb::Reverb;
+pub use ridges::Ridges;
 pub use ring::Ring;
 pub use sample_recorder::SampleRecorder;
 pub use sampler::Sampler;
@@ -152,9 +160,13 @@ pub use sf2::Sf2;
 pub use sine::Sine;
 pub use slicer::Slicer;
 pub use sound_in::SoundIn;
+pub use spectrogram::Spectrogram;
+pub use spectrum::Spectrum;
 pub use splitter::Splitter;
 pub use spread::Spread;
 pub use steps::Steps;
+pub use stereo_scope::StereoScope;
+pub use sunburst::Sunburst;
 pub use synth::Synth;
 pub use tape_stop::TapeStop;
 pub use uta::Uta;
@@ -227,6 +239,12 @@ pub static MODULES: &[&ModuleTable] = &[
     table::<Pitch>(),
     table::<Crusher>(),
     table::<Width>(),
+    table::<Oscilloscope>(),
+    table::<Spectrum>(),
+    table::<Spectrogram>(),
+    table::<StereoScope>(),
+    table::<Sunburst>(),
+    table::<Ridges>(),
     table::<Spread>(),
     table::<Repeat>(),
     table::<TapeStop>(),

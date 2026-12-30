@@ -9,7 +9,7 @@ pub mod host;
 
 /// A module is refused unless its major version is this one. Minor versions only add.
 pub const ABI_MAJOR: u32 = 0;
-pub const ABI_MINOR: u32 = 38;
+pub const ABI_MINOR: u32 = 39;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -705,6 +705,8 @@ pub mod group {
     pub const SAMPLE_BASED: u32 = 15;
     /// Sources that are drums, worked out or recorded. Since 0.38.
     pub const DRUMS: u32 = 16;
+    /// Modules that pass their sound on as it came in, and draw it. Since 0.39.
+    pub const VISUALIZER: u32 = 17;
 }
 
 /// An effect command of the pattern that a module acts on when it is sent as `NOTE_EFFECT`.
@@ -989,6 +991,12 @@ pub mod part {
     /// place of those settings: the module does nothing for it. Since 0.36.
     pub const SLOTS: u32 = 23;
 
+    /// A picture of the sound of the module, which the program draws from what leaves the
+    /// first output. The module does nothing for it but pass its sound on. Which picture it
+    /// is goes by the kind of the module. The box of the module shows the picture in the
+    /// place of knobs, and can be made larger. Since 0.39.
+    pub const PICTURE: u32 = 24;
+
     /// True for a part that has values for the module to write: a meter, a table, loops, a
     /// place in a sample, a voice, a recorder, a map, tones or rates.
     pub const fn reads(kind: u32) -> bool {
@@ -1051,6 +1059,78 @@ pub mod rates {
     /// The ends of the ruler, in Hz.
     pub const SLOWEST: f32 = 0.001;
     pub const FASTEST: f32 = 100.0;
+}
+
+/// What the program knows of the modules whose sound it draws (`part::PICTURE`): the kind of
+/// each, the numbers of its settings and the positions of its switches. Since 0.39.
+pub mod picture {
+    pub mod oscilloscope {
+        pub const KIND: &str = "noot.oscilloscope";
+        pub const TIME: usize = 0;
+        pub const TRIGGER: usize = 1;
+        pub const TRIGGER_LEVEL: usize = 2;
+        pub const SHOW: usize = 3;
+        pub const ZOOM: usize = 4;
+        pub const FREEZE: usize = 5;
+        /// The positions of the trigger.
+        pub const OFF: f32 = 0.0;
+        pub const RISING: f32 = 1.0;
+        pub const FALLING: f32 = 2.0;
+        /// The positions of "show".
+        pub const LEFT_AND_RIGHT: f32 = 0.0;
+        pub const SUM: f32 = 1.0;
+    }
+    pub mod spectrum {
+        pub const KIND: &str = "noot.spectrum";
+        pub const DETAIL: usize = 0;
+        pub const TILT: usize = 1;
+        pub const FALL: usize = 2;
+        pub const RANGE: usize = 3;
+        pub const PEAKS: usize = 4;
+        pub const FREEZE: usize = 5;
+    }
+    pub mod spectrogram {
+        pub const KIND: &str = "noot.spectrogram";
+        pub const DETAIL: usize = 0;
+        pub const TIME: usize = 1;
+        pub const RANGE: usize = 2;
+        pub const COLOURS: usize = 3;
+        pub const FREEZE: usize = 4;
+    }
+    pub mod stereo_scope {
+        pub const KIND: &str = "noot.stereo_scope";
+        pub const SHOW: usize = 0;
+        pub const GLOW: usize = 1;
+        pub const ZOOM: usize = 2;
+        pub const FREEZE: usize = 3;
+        /// The positions of "show".
+        pub const CENTRE_AND_SIDES: f32 = 0.0;
+        pub const LEFT_AND_RIGHT: f32 = 1.0;
+    }
+    pub mod sunburst {
+        pub const KIND: &str = "noot.sunburst";
+        pub const RAYS: usize = 0;
+        pub const RATE: usize = 1;
+        pub const PULSE: usize = 2;
+        pub const FALL: usize = 3;
+        pub const COLOURS: usize = 4;
+    }
+    pub mod ridges {
+        pub const KIND: &str = "noot.ridges";
+        pub const LINES: usize = 0;
+        pub const TIME: usize = 1;
+        pub const SHOW: usize = 2;
+        pub const HEIGHT: usize = 3;
+        pub const COLOURS: usize = 4;
+        /// The positions of "show".
+        pub const SPECTRUM: f32 = 0.0;
+        pub const WAVE: f32 = 1.0;
+    }
+    /// The sets of colours that a picture can have, in the order of the switch "colours".
+    pub const FIRE: f32 = 0.0;
+    pub const ICE: f32 = 1.0;
+    pub const RAINBOW: f32 = 2.0;
+    pub const GREY: f32 = 3.0;
 }
 
 /// What the program knows of the clip player (`noot.clip`), to show how long its clips last.
@@ -1166,6 +1246,11 @@ impl Part {
 
     pub const fn wave(name: &'static str) -> Self {
         Self::new(part::WAVE, name, &[])
+    }
+
+    /// See `part::PICTURE`. Since 0.39.
+    pub const fn picture(name: &'static str) -> Self {
+        Self::new(part::PICTURE, name, &[])
     }
 
     /// The settings are the number of the switch, then how many boxes there are, then one

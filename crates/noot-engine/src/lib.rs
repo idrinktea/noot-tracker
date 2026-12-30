@@ -306,6 +306,20 @@ struct Cell {
     /// For a module whose wave is drawn: the lowest and the highest its first output has
     /// been since they were last asked for, as the bits of an f32. For the screen.
     swing: Option<[AtomicU32; 2]>,
+    /// For a module whose sound is drawn (`part::PICTURE`): the latest of its first output.
+    /// For the screen.
+    seen: Option<Seen>,
+}
+
+/// How many frames of a module whose sound is drawn are kept for the screen to pick up.
+pub const SEEN_KEPT: usize = 1 << 16;
+
+/// The latest sound of a module. The audio thread writes it round and round.
+struct Seen {
+    /// The left and the right of each frame, as the bits of an f32.
+    frames: Box<[[AtomicU32; 2]]>,
+    /// How many frames have been written since the module was made.
+    written: AtomicU64,
 }
 
 /// The parameters of a module as the audio thread holds them: one of each for each parameter.
@@ -2199,6 +2213,18 @@ fn run(node: &Node, events: &[Event], frames: usize, rate: f64, telemetry: &Tele
         let high = first.iter().fold(f32::from_bits(highest.load(Relaxed)), |high, s| high.max(*s));
         lowest.store(low.to_bits(), Relaxed);
         highest.store(high.to_bits(), Relaxed);
+    }
+    if let Some(seen) = &cell.seen {
+        let written = seen.written.load(Relaxed);
+        // With the pan of the module, as its meter reads it.
+        let two = cell.table.descriptor.outputs.as_slice()[0].channels == 2;
+        let (right, sides) = if two { (frames, node.sides) } else { (0, [1.0; 2]) };
+        for i in 0..frames {
+            let kept = &seen.frames[(written as usize + i) % SEEN_KEPT];
+            kept[0].store((outputs[i] * sides[0]).to_bits(), Relaxed);
+            kept[1].store((outputs[right + i] * sides[1]).to_bits(), Relaxed);
+        }
+        seen.written.store(written + frames as u64, Relaxed);
     }
 }
 

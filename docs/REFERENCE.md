@@ -1676,6 +1676,93 @@ Inputs: in. Outputs: none.
 |---|---|---|
 | record | off, on | On: it records from here. Off: the recording ends, and the sample slot is overwritten with it. |
 
+### Visualizers
+
+#### Oscilloscope
+
+Draws the wave of the sound that goes through it, and passes the sound on as it came in. Use it to see the shape of a wave, what an effect does to it, and whether it clips. Drag the corner of the box to make the picture larger.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| time | 1.0 ms to 1.00 s | How much time the picture shows, from its left edge to its right edge. |
+| trigger | off, rising, falling | Off: the picture shows the newest sound. Rising or falling: the picture starts where the wave goes up or down through the trigger level, so that a steady tone stands still. |
+| trigger level | -100 % to 100 % | The level that the wave goes through where the picture starts. A line marks it. |
+| show | left and right, sum | Left and right: a wave for each side, the left over the right. Sum: one wave of both sides. |
+| zoom | +0.0 dB to +48.0 dB | Makes the wave taller in the picture. The sound does not change. |
+| freeze | off, on | On: the picture stays as it is. |
+
+#### Spectrum
+
+Draws how loud each frequency of the sound is, from 20 Hz at the left to 20 kHz at the right, and passes the sound on as it came in. Use it to see the balance of low and high, a tone that rings, or what a filter takes away. Point at the picture to read a frequency, its note and its level. Drag the corner of the box to make the picture larger.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| detail | low, medium, high | How much sound the picture is worked out from. High tells low notes apart, and follows fast changes less well. Low is the other way round. |
+| tilt | +0.0 dB to +6.0 dB | Lifts the right side of the picture by this much for each octave above 1 kHz, and lowers the left side as much. Most music is then about level, so that a peak or a hole is easy to see. At 0 the picture shows the true levels. |
+| fall | +6.0 dB to +120.0 dB | How fast the picture falls when the sound gets quieter, in dB for each second. |
+| range | +30.0 dB to +120.0 dB | How far down from full level the picture reaches. |
+| peaks | off, on | On: a line stays at the highest level that each frequency had. Turn it off and on to start again. |
+| freeze | off, on | On: the picture stays as it is. |
+
+#### Spectrogram
+
+Draws the frequencies of the sound over time, and passes the sound on as it came in. Low frequencies are at the bottom and high ones at the top. The newest sound is at the right. A loud frequency is bright. Use it to see a sweep, the tail of a reverb, a hum, or where a sound rings. Drag the corner of the box to make the picture larger.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| detail | low, medium, high | How much sound each column is worked out from. High tells low notes apart, and smears fast changes. Low is the other way round. |
+| time | 1.00 s to 60.00 s | How much time the picture shows, from its left edge to its right edge. |
+| range | +30.0 dB to +120.0 dB | How far down from full level a frequency is still shown. |
+| colours | fire, ice, rainbow, grey | The colours from quiet to loud. |
+| freeze | off, on | On: the picture stays as it is. |
+
+#### Stereo scope
+
+Draws a dot for each moment of the sound: where it is between left and right. It passes the sound on as it came in. A mono sound is one upright line. A wide sound is a cloud. A line that lies flat is a sound that goes silent in mono. The bar under the picture says how alike the two sides are: 1 is the same on both, 0 is nothing in common, and under 0 the sides work against each other. The second bar says which side is louder. Drag the corner of the box to make the picture larger.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| show | centre and sides, left and right | Centre and sides: what both sides share goes up and down, and what differs between them goes left and right. Left and right: the left side goes across and the right side goes up. |
+| glow | 20 ms to 2.00 s | How long a dot stays in the picture. |
+| zoom | +0.0 dB to +48.0 dB | Makes the picture larger from its middle. The sound does not change. |
+| freeze | off, on | On: the picture stays as it is. |
+
+#### Sunburst
+
+A picture to look at: rays round a ring. Each ray is one band of frequencies, and is as long as the band is loud. The low end is at the top, and the frequencies go up down both sides. The ring gets larger with each low hit. The module passes the sound on as it came in. Drag the corner of the box to make the picture larger.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| rays | 12 to 120 | How many rays each half of the ring has. |
+| rate | 0.000 Hz to 1.00 Hz | How many times a second the ring turns round. At 0 it stands still. |
+| pulse | 0 % to 100 % | How far the ring gets larger with the low end of the sound. |
+| fall | +6.0 dB to +120.0 dB | How fast a ray gets shorter when its band gets quieter, in dB for each second. |
+| colours | fire, ice, rainbow, grey | The colours of the rays, from the low end to the high end. |
+
+#### Ridges
+
+A picture to look at: lines one behind the other, like a row of hills. The newest line is in front, and each line moves back as new ones come. The module passes the sound on as it came in. Drag the corner of the box to make the picture larger.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| lines | 8 to 64 | How many lines the picture has. |
+| time | 500 ms to 20.00 s | How long a line takes from the front to the back. |
+| show | spectrum, wave | Spectrum: a line is high where a frequency is loud, low frequencies at the left. Wave: a line is the shape of the sound in that moment. |
+| height | 0 % to 100 % | How high the hills are. |
+| colours | fire, ice, rainbow, grey | The colours of the lines, from the front to the back. |
+
 ## Effects for every module
 
 These go in an effect column of a pattern, whatever module plays it: a letter and a number of two digits in hexadecimal. The effects that a module adds are listed with the module.

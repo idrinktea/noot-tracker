@@ -245,7 +245,8 @@ fn modules_are_listed_in_groups_by_what_they_do_and_are_found_by_the_name_of_the
             "Note effects",
             "Utility",
             "Modulators",
-            "Outputs"
+            "Outputs",
+            "Visualizers"
         ],
         "each group once, in this order"
     );

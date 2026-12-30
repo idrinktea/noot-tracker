@@ -1041,6 +1041,8 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
             [a_loop_on_the_bench(), vec![Action::ShowStems(true), Action::SetStemWay(noot_app::StemWay::Demucs)]]
                 .concat(),
         ),
+        // A sound through each of the modules that draw it.
+        ("visualizers", with_visualizers(), Tab::Modules, vec![]),
         // A sample on the bench of S6.94, with the samples of the modules in the list.
         (
             "sample-bench",
@@ -1756,6 +1758,53 @@ fn plugin_files() -> Vec<PluginFile> {
     vec![file("Example", Ok(plugins)), file("Broken", Err("it crashes when it is loaded".into()))]
 }
 
+/// The sound that comes in from the sound card, a picture of each kind of it, and the output.
+fn with_visualizers() -> Document {
+    use noot_app::visual::{OSCILLOSCOPE, RIDGES, SPECTROGRAM, SPECTRUM, STEREO_SCOPE, SUNBURST};
+    let mut edit = Edit::new(&Document::new("Pictures"));
+    let out = add(&mut edit, "noot.out", "Main out", [1380.0, 300.0]);
+    let sound = add(&mut edit, "noot.in", "Sound in", [0.0, 300.0]);
+    let pictures = [
+        (OSCILLOSCOPE, "Oscilloscope"),
+        (SPECTRUM, "Spectrum"),
+        (SPECTROGRAM, "Spectrogram"),
+        (STEREO_SCOPE, "Stereo scope"),
+        (SUNBURST, "Sunburst"),
+        (RIDGES, "Ridges"),
+    ];
+    // Two rows of three. The sound goes through each row from left to right.
+    let mut before = sound;
+    for (i, (kind, name)) in pictures.into_iter().enumerate() {
+        let picture = add(&mut edit, kind, name, [260.0 + (i % 3) as f32 * 370.0, (i / 3) as f32 * 330.0]);
+        edit.change_module(picture, |m| m.small = Vec::new()).unwrap();
+        edit.add_link(LinkKind::Audio, (if i % 3 == 0 { sound } else { before }, 0), (picture, 0)).unwrap();
+        if i % 3 == 2 {
+            edit.add_link(LinkKind::Audio, (picture, 0), (out, 0)).unwrap();
+        }
+        before = picture;
+    }
+    edit.finish("").0
+}
+
+/// One block of a sound for the pictures: a low saw, a chord with two notes to each side, a
+/// kick twice a second and a short noise between the kicks, to the right.
+fn music(block: usize) -> Vec<f32> {
+    let frame = |n: usize| {
+        let seconds = n as f32 / 48_000.0;
+        let turn = |hz: f32| (seconds * hz * std::f32::consts::TAU).sin();
+        let saw = (seconds * 55.0).fract() * 2.0 - 1.0;
+        let beat = (n % 24_000) as f32 / 48_000.0;
+        let kick =
+            (std::f32::consts::TAU * (45.0 * beat + 6.0 * (1.0 - (-beat * 30.0).exp()))).sin() * (-beat * 9.0).exp();
+        let off = ((n + 12_000) % 24_000) as f32 / 48_000.0;
+        let noise = ((n as u32).wrapping_mul(2_654_435_761) >> 8) as f32 / 8_388_608.0 - 1.0;
+        let hat = noise * (-off * 60.0).exp();
+        let both = 0.18 * saw + 0.5 * kick;
+        [both + 0.1 * (turn(220.0) + turn(329.63)) + 0.05 * hat, both + 0.1 * (turn(277.18) + turn(440.0)) + 0.2 * hat]
+    };
+    (0..1024).flat_map(|n| frame(block * 1024 + n)).collect()
+}
+
 /// Every case, and after them the small project with a module of each kind, selected.
 fn cases_and_kinds() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
     let of_kinds = noot_modules::MODULES.iter().map(|m| m.descriptor.id.as_str());
@@ -1846,11 +1895,18 @@ fn shots(folder: &std::path::Path, only: Option<&str>, size: [u32; 2]) {
                 offscreen.frame(|ui| screen.draw(ui, &mut app));
             }
             // Enough frames for a dialog to have faded in, and for a drone to have moved on
-            // its map.
-            let frames = if name == "full-view-drone" { 600 } else { 30 };
-            for _ in 0..if pointing { 90 } else { frames } {
+            // its map, and for the pictures of a sound to have filled.
+            let frames = match name {
+                "full-view-drone" => 600,
+                "visualizers" => 420,
+                _ => 30,
+            };
+            for frame in 0..if pointing { 90 } else { frames } {
                 // The engine is run on, so that what it reports is of the project shown.
-                audio.render(1024);
+                match name {
+                    "visualizers" => _ = audio.with(&music(frame)),
+                    _ => _ = audio.render(1024),
+                }
                 app.tick();
                 offscreen.frame(|ui| screen.draw(ui, &mut app));
             }

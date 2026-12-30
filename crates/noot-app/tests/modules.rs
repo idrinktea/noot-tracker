@@ -492,8 +492,8 @@ fn the_list_of_modules_opens_at_its_favourites_and_its_pages_go_round() {
         };
         (0..times).map(page).collect()
     };
-    assert_eq!(turn("Tab", 6), ["Inputs", "Effects", "Modulators", "Plugins", "Favourites", "Inputs"]);
-    assert_eq!(turn("Shift+Tab", 3), ["Favourites", "Plugins", "Modulators"]);
+    assert_eq!(turn("Tab", 7), ["Inputs", "Effects", "Modulators", "Visualizers", "Plugins", "Favourites", "Inputs"]);
+    assert_eq!(turn("Shift+Tab", 3), ["Favourites", "Plugins", "Visualizers"]);
 
     studio.app.run(Action::ShowAdd(false));
     assert!(!studio.app.view.adding);

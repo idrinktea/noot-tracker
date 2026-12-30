@@ -318,6 +318,10 @@ pub struct Module {
     /// A slot that is not listed is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub saved: Vec<Option<Vec<f32>>>,
+    /// For a module whose sound is drawn: how wide and how tall its box is on the floor. At
+    /// 0 it is as large as a new box of its kind.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub size: [f32; 2],
 }
 
 impl Module {

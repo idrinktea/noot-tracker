@@ -32,6 +32,7 @@ mod start;
 pub mod theme;
 pub mod timeline;
 pub mod tracker;
+mod visual;
 mod voice;
 pub mod window;
 
