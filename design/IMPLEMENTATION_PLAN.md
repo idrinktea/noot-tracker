@@ -1484,6 +1484,7 @@ How the new packages are meant to be built:
   - A notch is the sound less the band part of `noot_dsp::Filter`, which is as loud at its frequency as the sound that went in. `Filter::narrow` sets the band by its width in Hz, so every notch is as wide as the first.
   - The settings glide, and the filters are set again, once in 16 frames.
   - 7 tests in `crates/noot-modules/tests/modules.rs`, under "Notch filter".
+  - `./check.sh` passes after S6.92 (2026-12-30): 6764 tests over both profiles, none failed, and the licence check.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
   - Each band is two state variable filters, tuned a little under and a little over its middle (a Butterworth band pass). Every second band of the carrier is turned over, so that neighbours add up where they meet. The follower of a band is a one-pole with a time up and a time down, and never faster than two turns of the wave of the band.
