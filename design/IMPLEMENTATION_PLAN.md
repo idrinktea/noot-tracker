@@ -1492,6 +1492,17 @@ How the new packages are meant to be built:
   - The hiss and the hum use `db_to_gain`, for which -60 dB is silence: a first range of -90 to -30 dB showed "-inf dB" on the knob for a hiss that could be heard.
   - The mix is written as the bit crusher has it, so that all of one side is exactly that side.
   - 20 tests in `crates/noot-modules/tests/modules.rs`, under "Lo-fi", and the presets in `crates/noot-app/tests/browser.rs`.
+  - `./check.sh` passes after S6.93 (2026-12-30): 6802 tests over both profiles, none failed, and the licence check. A first run stopped at a clippy rule in a test (`chunks_exact` with a fixed size).
+- S6.94, in work (from 2026-12-30). The editor "Sample", step 1 of `design/SAMPLE_EDITOR.md`: the tab, the bench, "Send", more file types. The user approved the mockups H01 to H05 and answered the seven questions. In parts, each with its tests and a commit:
+  - a. The bench in the document (`Document::bench`, `Op::SetBench`, `Edit::change_bench`), the place of a sample (a slot of a module, or the bench), the tab "Sample" in place of the editor inside the module editor. No new save format: a program from before reads such a file, and its history then starts after the first step that changes the bench.
+  - b. The edits "Silence", and "Normalise" that also takes a steady offset away.
+  - c. "Send": the selection, the picked slices or all slices go to the slots of any module that loads a sample, or to a new module. It takes the place of "Extract".
+  - d. Files: FLAC, Ogg Vorbis, and MP3 if a crate passes the licence check. Into a slot or onto the bench.
+  - e. The screen as in H01 and H02: the list with the bench and the modules, the tools, the wave, the slices, the dialog "Send to slots".
+  - f. The bench in temporary files, the switch "keep in the project", and the question when a project is saved.
+  - g. The manual, the README, the glossary and the pictures.
+- Then the steps 2 to 6 of the design: tempo, beats and bars. Lanes and stems from files. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
+- Then task 7 of the list of 2026-12-30: the visualizers.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
   - Each band is two state variable filters, tuned a little under and a little over its middle (a Butterworth band pass). Every second band of the carrier is turned over, so that neighbours add up where they meet. The follower of a band is a one-pole with a time up and a time down, and never faster than two turns of the wave of the band.
