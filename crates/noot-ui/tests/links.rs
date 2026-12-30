@@ -100,6 +100,11 @@ fn an_input_with_a_job_of_its_own_has_its_name_on_the_floor_and_a_numbered_input
     display.run(Action::Select(noot_app::Selected::Nothing));
     assert_eq!((display.count("CARRIER"), display.count("KEY")), (1, 1));
     display.run(Action::Undo);
+    // The two inputs of a vocoder take different sounds, so the first has its name too.
+    display.add("noot.vocoder", [300.0, 300.0]);
+    display.run(Action::Select(noot_app::Selected::Nothing));
+    assert_eq!((display.count("VOICE"), display.count("CARRIER")), (1, 1));
+    display.run(Action::Undo);
     // The inputs of a mixer do the same job, and are counted from the top.
     display.add("noot.mixer", [300.0, 300.0]);
     display.run(Action::Select(noot_app::Selected::Nothing));

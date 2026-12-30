@@ -654,6 +654,7 @@ The sample editor is not a separate workspace. It opens from inside any module t
   - A meter shows how loud the feedback tone is, also while it is not heard.
 - Multi-band EQ / compressor (see "Equaliser and compressor details")
 - **Ring modulator** - multiplies the sound by a second wave (the carrier), for bell-like and metallic tones, or a tremolo when the carrier is slow. The carrier is a wave inside the module (sine, triangle or square, set in Hz or as a note), or whatever is linked to its **carrier** input. Has a mix control.
+- **Vocoder** - makes one sound speak with the voice of another. It has two inputs, **voice** and **carrier**, each with its name on the box, and one output. It cuts both sounds into bands (4 to 40) and lets each band of the carrier through as loud as the voice is in that band. It has a formant shift, a freeze, a gate, a hiss for the s and the t of the voice, and a wave inside that is the carrier while nothing is linked to the carrier input. Design: `design/VOCODER.md`.
 - Filter (low/high/band pass) with resonance
 - Chorus / flanger / phaser
 - Gate (the full version, with more controls than the simple gate found on every link, section 6)
@@ -1518,7 +1519,7 @@ A side panel that can be shown or hidden on any workspace.
 - Modules are listed in groups by what they do, not in one long list:
   - The inputs, in three groups: **Synths**, for sounds that are worked out. **Sample-Based**, for modules that load samples (the SoundFont player is one of them). **Other Input**, for the rest.
   - **Voice Manipulation**: AutoNoot, VocalNoot and UtaNoot
-  - **Effects**, in smaller groups: dynamics (compressor, limiter, gate), EQ and filter, delay and reverb, drive (distortion, fuzz, overdrive, bit crusher), modulation effects (chorus, flanger, phaser, ring modulator, pitch shifter), note effects, and utility (mixer, splitter, stereo width)
+  - **Effects**, in smaller groups: dynamics (compressor, limiter, gate), EQ and filter, delay and reverb, drive (distortion, fuzz, overdrive, bit crusher), modulation effects (chorus, flanger, phaser, ring modulator, vocoder, pitch shifter), note effects, and utility (mixer, splitter, stereo width)
   - **Modulators**
   - **Outputs**
 - The list for adding a module in the module editor has the same groups, on pages. Asked for on 2026-12-23: "When you press tab for Add module, it should initially show favourites (grouped by type), then pressing tab again (or use navigation buttons) will show input modules, then effects, then modulators then plugins - this will cycle round, and shift-tab will go backwards."
@@ -2003,6 +2004,21 @@ One question was asked at the start, how to record the work in git. The answer: 
    - Decided: at "double (stretch)" a slice of a loop is cut off where the next begins, as a slice in sync is that must be shorter. A sample with no slice markers has no next slice, so it is made shorter as a whole, and all of it is heard.
    - Decided: the setting also works on a sample with no slice markers, at the pitch of its note.
    - A turn to a tape position is heard at once. A turn to a stretch position is heard from the next note on.
+3. **A vocoder** (section 7, "Vocoder"). Its design, with what the research found, is `design/VOCODER.md`.
+   - It has two inputs and one output, as asked.
+   - The question was whether there are shorter standard names than "carrier" and "modulator". There are none. "Carrier" is the name in almost every vocoder. The other input is called modulator, program, speech, analysis or mic.
+   - Decided: the inputs are "voice" and "carrier". In this program a modulator is a module that moves knobs, such as an LFO, so a port with that name would say the wrong thing. The help says that other vocoders call the voice the modulator. The name is one word in the code and is easy to change.
+   - Each input has its name beside its port on the box, also the first one.
+   - The advanced settings that the research found in other vocoders and that are built: the number of bands, their range and their width, a formant shift, attack and release, a freeze, a gate ("threshold"), "emphasis", a hiss for the s and the t of the voice ("sibilance"), the highs of the voice passed through ("highs"), bands to the left and to the right ("spread"), and a wave inside for the carrier.
+   - Decided: with nothing linked to the carrier input, the wave inside is the carrier. No switch is needed for it.
+   - Left out: a level for each band, a patch field between the bands, a carrier that follows the pitch of the voice, and a mode by FFT. The design says why.
+   - Limits: the wave inside plays one note and takes no notes from a pattern. The module was measured in tests and was not listened to.
+
+**Asked for on 2026-12-30, later that day: seven more tasks, for after the mockups of the sample editor**
+
+"Can you add the following tasks to the queue to do after the mockups are created, can you do those while waiting for me to review the mockups? 1) Add a "Stereo Spread" effect, which widens the input sound across a stereo range - do research for this, start with this article: https://splice.com/blog/stereo-widening-techniques/  2) Review how the reverb effects work with lower frequencies, they sound great with most sounds, but with very low bass/subass I'm getting a metallic sound (this is particularly audible with the bloom filter). 3) Implement 2 new reverb effects - dungeon and cavern. Dungeon will add a subtle sub-bass swell and dampen with a progressive low pass filter instead of using the volume. Cavern will add a much larger sub-bass swell, but not apply the low pass filter and should aim to maximize the 'room size' with a swirling stereo effect - use the hall reverb with maximum room size as the base, but go much larger. 4) Add a waveshaper effect module 5) Add a notch filter effect module 6) Add a lo-fi degradation effect module, this will simulate tape degragation, but investigate other settings that might be applied, it should be fairly tunable. 7) Create a new class of modules (with tab in "add module") - visualizers, do some research on what to build, and try and build at least 4; an oscilloscope and some sort of spectrum analyzer seem a good start, mostly aim for useful ones, but at least one or two "eyecandy" visualizers would be good. These modules will essentially be pass-through effects with a window displaying the visualizer instead of the usual knobs - you should be able to scale the size of these by dragging. As before, try and go as far as you can before asking questions, as I may not be around until tomorrow. Raise alerts if you need input"
+
+These seven are in the queue behind the five tasks above. The work on them starts when the mockups of the sample editor are written. They are not yet built.
 
 ---
 

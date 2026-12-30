@@ -897,14 +897,17 @@ fn module_box(
     if has(|d| d.inputs.as_slice().len()) {
         painter.circle(input(app, module, 0), 4.5, theme.m[0], Stroke::new(2.5, theme.audio));
     }
-    // An input after the first, such as the key input of a gate: smaller, and it says what it is.
-    for (port, about) in descriptor.map_or(&[][..], |d| d.inputs.as_slice()).iter().enumerate().skip(1) {
+    for (port, about) in descriptor.map_or(&[][..], |d| d.inputs.as_slice()).iter().enumerate() {
         let at = input(app, module, port);
-        painter.circle(at, 3.5, theme.m[0], Stroke::new(2.0, theme.audio));
-        let over = ui.interact(Rect::from_center_size(at, vec2(14.0, 12.0)), id.with(("in", port)), Sense::hover());
-        over.on_hover_text(format!("The {} input: drop a link on it", about.name.as_str()));
-        // An input with a job of its own has its name beside it, over where its link comes in.
-        // The inputs of a mixer are numbered from the top, and an effects loop has its marks.
+        // An input after the first, such as the key input of a gate: smaller, and it says what it is.
+        if port > 0 {
+            painter.circle(at, 3.5, theme.m[0], Stroke::new(2.0, theme.audio));
+            let over = ui.interact(Rect::from_center_size(at, vec2(14.0, 12.0)), id.with(("in", port)), Sense::hover());
+            over.on_hover_text(format!("The {} input: drop a link on it", about.name.as_str()));
+        }
+        // An input with a job of its own has its name beside it, over where its link comes in:
+        // also the first input, as the voice input of a vocoder. The inputs of a mixer are
+        // numbered from the top, and an effects loop has its marks.
         if module.kind != noot_app::LOOP && !about.name.as_str().starts_with("in") {
             let name = about.name.as_str().to_uppercase();
             text(painter, at + vec2(-7.0, -3.0), Align2::RIGHT_BOTTOM, &name, CAPS, theme.ink[1]);

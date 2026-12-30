@@ -118,7 +118,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 | EQ and filter | Filter. Six-band EQ |
 | Delay and reverb | Delay (with characters that are switched on: tape, digital, dub, duck, reverse). Reverb (room, chamber, hall, plate, spring, cloud, shimmer, bloom) |
 | Drive | Distortion. Fuzz. Overdrive. Feedbacker (the feedback of a loud guitar amplifier, with no real sound fed back: tones ring at overtones of the notes that come in, a pad rides the input against the feedback, a button that is held makes it swell, and both go through a tube stage). Bit crusher |
-| Modulation effects | Chorus. Flanger. Phaser. Ring modulator. Pitch shifter |
+| Modulation effects | Chorus. Flanger. Phaser. Ring modulator. Vocoder (4 to 40 bands, with formant shift, freeze, a hiss for the s and the t of the voice, and a carrier wave inside for when nothing is linked to its carrier input). Pitch shifter |
 | Live effects | Beat repeat, with a button that is held. Glitch and tape stop, each with a switch or a chance to play. Effects loop (sends a sound out through other modules and mixes what comes back with it: a pad fades between two inputs and from dry to wet, a button that is held leaves the effects to ring out alone, and a second way round puts effects on the dry sound) |
 | Note effects | Arpeggiator, chord generator and bouncing ball. They turn held notes into a run, each note into a chord, or each note into hits that come faster and faster as a ball bounces, and play any source along a note link |
 | Utility | Stereo width. Mixer. Splitter. Routing matrix (eight sounds to four places, in a grid, with eight slots that keep a grid each and a knob that selects the one that plays) |
@@ -597,6 +597,7 @@ Each package in the plan lists its limits. The ones most likely to be met:
 - The feedback tone of the Feedbacker follows a note with vibrato to within a few hundredths of a semitone, and a pure tone with no overtones less closely. With "tones" at 1, the note of a chord that rings is the one that was caught first, which is not always the loudest. A long hiss can start a tone near "voice". Its output can go a little over full level where a loud input is pushed hard into its tube stage with "volume" at 0 dB or more. It takes about 5 % of one core of the processor, and its output is 24 frames late.
 - Two glitches with the same length of piece make the same choices at the same place in the song.
 - The ducking of the delay and the carrier of the ring modulator use their second input when their switch says so, not by themselves when something is linked to it.
+- The vocoder was measured in tests and was not listened to. Its wave inside plays one note and takes no notes from a pattern: for a tune or for chords, link a synth to its carrier input. A change of "bands" while sound goes through is heard as a short gap.
 - The pitch shifter gives the sound back 25 ms late, and a low note that is moved a long way wavers a little.
 - The multi-band compressor has three bands and no key input.
 - The strongest tone that the envelope follower reads is the loudest one, which is not always the note that is heard. The reading is about a twelfth of a second late.

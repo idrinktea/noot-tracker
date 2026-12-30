@@ -3732,7 +3732,7 @@ pub(crate) fn small_view(d: &Descriptor) -> Vec<usize> {
 }
 
 /// The parameters that get a knob on the box of a new module, by name.
-pub const SMALL_VIEWS: [(&str, &[&str]); 37] = [
+pub const SMALL_VIEWS: [(&str, &[&str]); 38] = [
     // These two draw their slots and their squares on their boxes.
     ("noot.looper", &[]),
     ("noot.matrix", &[]),
@@ -3767,6 +3767,7 @@ pub const SMALL_VIEWS: [(&str, &[&str]); 37] = [
     ("noot.phaser", &["rate", "feedback", "mix"]),
     ("noot.gate", &["threshold", "hold", "release"]),
     ("noot.ring", &["frequency", "mix"]),
+    ("noot.vocoder", &["bands", "formant", "release", "mix"]),
     // Its wave is drawn on its box as well, in the place of a third knob.
     ("noot.lfo", &["cycle", "depth"]),
     ("noot.envelope", &["attack", "release"]),

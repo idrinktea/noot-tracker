@@ -75,6 +75,7 @@ pub mod synth;
 pub mod tape_stop;
 pub mod uta;
 pub mod vocal;
+pub mod vocoder;
 pub mod wavetable;
 pub mod width;
 pub mod wind;
@@ -149,6 +150,7 @@ pub use synth::Synth;
 pub use tape_stop::TapeStop;
 pub use uta::Uta;
 pub use vocal::Vocal;
+pub use vocoder::Vocoder;
 pub use wavetable::Wavetable;
 pub use width::Width;
 pub use wind::{Brass, Woodwind};
@@ -207,6 +209,7 @@ pub static MODULES: &[&ModuleTable] = &[
     table::<Flanger>(),
     table::<Phaser>(),
     table::<Ring>(),
+    table::<Vocoder>(),
     table::<Pitch>(),
     table::<Crusher>(),
     table::<Width>(),

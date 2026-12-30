@@ -22,6 +22,7 @@ use noot_modules::{Matrix, matrix};
 use noot_modules::{MetalDrums, metal};
 use noot_modules::{Mixer, Multiband, Sf2, Slicer, Splitter, mixer, multiband, sf2, slicer, splitter};
 use noot_modules::{Rave, rave};
+use noot_modules::{Vocoder, vocoder};
 use noot_modules::{chord, curve, envelope, maths, midi_cc, note_value, steps};
 use noot_modules::{compressor, delay, distortion, drums, eq, filter, lfo, limiter, reverb, sampler, synth};
 
@@ -83,6 +84,8 @@ struct Play<'a> {
     playing: bool,
     /// From this frame on, the song has this tempo.
     tempo_from: Option<(usize, f64)>,
+    /// The inputs that something is linked to: bit 0 is for the first input.
+    linked: u32,
 }
 
 impl Play<'_> {
@@ -106,6 +109,7 @@ impl Play<'_> {
             read: Default::default(),
             playing: false,
             tempo_from: None,
+            linked: 0,
         }
     }
 
@@ -217,7 +221,7 @@ impl Play<'_> {
                 scale: std::ptr::null(),
                 pieces: std::ptr::null(),
                 behind: 0,
-                linked: 0,
+                linked: self.linked,
             };
             assert!(module.process(&chunk));
             let mut all = self.sent.borrow_mut();
@@ -2743,6 +2747,299 @@ fn the_mix_of_a_ring_modulator_at_nothing_passes_the_sound_untouched() {
     let input = tone(1000.0, 1.0);
     let (left, _) = Play { input: &input, ..ringing() }.set(ring::MIX, 0.0).run(table::<Ring>(), 9600);
     assert_eq!(left, input);
+}
+
+// ---- Vocoder
+
+/// With bands as a new vocoder has them, these are the middles of four of them, in Hz.
+const BAND_6: f32 = 520.0;
+const BAND_7: f32 = 693.0;
+const BAND_8: f32 = 924.0;
+const BAND_12: f32 = 2921.0;
+
+/// A vocoder that listens to the voice as it is, and has no hiss of its own.
+fn vocoder() -> Play<'static> {
+    Play::new(table::<Vocoder>()).set(vocoder::EMPHASIS, 0.0).set(vocoder::SIBILANCE, 0.0)
+}
+
+/// What a vocoder gives on the left with a sound linked to each of its two inputs, from a
+/// tenth of a second on.
+fn spoken(play: Play, voice: &[f32], carrier: &[f32]) -> Vec<f32> {
+    let frames = voice.len().max(carrier.len());
+    let play = Play { input: voice, key: carrier, linked: 0b11, ..play };
+    play.run(table::<Vocoder>(), frames).0[4800..].to_vec()
+}
+
+/// What a vocoder gives with a voice and with nothing linked to its carrier input.
+fn spoken_by_the_wave_inside(play: Play, voice: &[f32]) -> Vec<f32> {
+    let play = Play { input: voice, linked: 0b01, ..play };
+    play.run(table::<Vocoder>(), voice.len()).0[4800..].to_vec()
+}
+
+/// A second of a tone at half strength.
+fn half(hz: f32) -> Vec<f32> {
+    tone_for(1.0, hz, 0.5)
+}
+
+/// A second of two tones at once, each at a quarter strength.
+fn two_tones(hz: f32, other: f32) -> Vec<f32> {
+    tone_for(1.0, hz, 0.25).iter().zip(tone_for(1.0, other, 0.25)).map(|(a, b)| a + b).collect()
+}
+
+/// A second of a buzz with all its overtones, as a voice or a saw has them.
+fn buzz(hz: f32, level: f32) -> Vec<f32> {
+    let overtones = (8000.0 / hz) as usize;
+    let at = |i: usize, n: usize| (std::f32::consts::TAU * hz * (n * i) as f32 / RATE as f32).sin() / n as f32;
+    (0..RATE as usize).map(|i| level * (1..=overtones).map(|n| at(i, n)).sum::<f32>()).collect()
+}
+
+/// Silence for a tenth of a second, a tone for two tenths, and silence again to the end of a second.
+fn a_word(hz: f32) -> Vec<f32> {
+    let mut word = vec![0.0; 4800];
+    word.extend(tone_for(0.2, hz, 0.5));
+    word.resize(RATE as usize, 0.0);
+    word
+}
+
+#[test]
+fn a_vocoder_opens_each_band_of_the_carrier_as_far_as_the_voice_is_loud_in_that_band() {
+    // The carrier has a low tone and a high tone, the two as loud as each other.
+    let carrier = two_tones(BAND_6, BAND_12);
+    let low_voice = spoken(vocoder(), &half(BAND_6), &carrier);
+    let high_voice = spoken(vocoder(), &half(BAND_12), &carrier);
+    assert!(level_at(&low_voice, BAND_6) > 50.0 * level_at(&low_voice, BAND_12));
+    assert!(level_at(&high_voice, BAND_12) > 50.0 * level_at(&high_voice, BAND_6));
+}
+
+#[test]
+fn the_carrier_keeps_its_own_notes_and_the_voice_itself_is_not_heard() {
+    // The voice is at 500 Hz and the carrier at 540 Hz, which are in the same band.
+    let out = spoken(vocoder(), &half(500.0), &half(540.0));
+    assert!(level_at(&out, 540.0) > 0.1, "{}", level_at(&out, 540.0));
+    assert!(level_at(&out, 500.0) < 0.01 * level_at(&out, 540.0));
+}
+
+#[test]
+fn with_no_voice_or_with_no_carrier_a_vocoder_is_silent() {
+    let silence = vec![0.0; RATE as usize];
+    assert_eq!(peak(&spoken(vocoder(), &silence, &half(BAND_6))), 0.0);
+    assert_eq!(peak(&spoken(vocoder(), &half(BAND_6), &silence)), 0.0);
+}
+
+#[test]
+fn a_new_vocoder_is_about_as_loud_as_the_voice_that_goes_in() {
+    // A voice at 150 Hz that peaks near 0.5, and one note of a saw as a source gives it.
+    let (voice, carrier) = (buzz(150.0, 0.3), buzz(110.0, 0.2));
+    let out = spoken(Play::new(table::<Vocoder>()), &voice, &carrier);
+    let louder = loudness(&out) / loudness(&voice);
+    assert!((0.5..2.0).contains(&louder), "{louder}");
+    assert!(peak(&out) < 1.0, "{}", peak(&out));
+}
+
+#[test]
+fn with_nothing_linked_to_the_carrier_input_the_wave_inside_is_the_carrier() {
+    // A new vocoder has a saw at C-3, which is 130.8 Hz. The voice opens the band that
+    // holds the fourth overtone of it.
+    let saw = spoken_by_the_wave_inside(vocoder(), &half(BAND_6));
+    assert!(level_at(&saw, 4.0 * 130.81) > 0.05, "{}", level_at(&saw, 4.0 * 130.81));
+    // "carrier note" is the note of the wave: A-2 is 110 Hz.
+    let lower = spoken_by_the_wave_inside(vocoder().set(vocoder::CARRIER_NOTE, 45.0), &half(BAND_6));
+    assert!(level_at(&lower, 550.0) > 0.05 && level_at(&lower, 4.0 * 130.81) < 0.05 * level_at(&lower, 550.0));
+
+    // A square has no fourth overtone, and noise has no note at all.
+    let wave = |wave: f32| {
+        let play = vocoder().set(vocoder::CARRIER_WAVE, wave).set(vocoder::CARRIER_NOTE, 45.0);
+        spoken_by_the_wave_inside(play, &half(440.0))
+    };
+    let (saw, square, noise) = (wave(vocoder::SAW), wave(vocoder::SQUARE), wave(vocoder::NOISE));
+    assert!(level_at(&saw, 440.0) > 0.05 && level_at(&square, 440.0) < 0.1 * level_at(&saw, 440.0));
+    assert!(loudness(&noise) > 0.02 && level_at(&noise, 440.0) < 0.2 * loudness(&noise));
+
+    // A sound that is linked to the carrier input takes the place of the wave, also a silent one.
+    assert_eq!(peak(&spoken(vocoder(), &half(BAND_6), &vec![0.0; RATE as usize])), 0.0);
+}
+
+#[test]
+fn more_bands_tell_two_tones_apart_that_few_bands_take_for_one() {
+    // The voice is at 520 Hz. The carrier has that tone and one at 700 Hz.
+    let beside = |bands: f32| {
+        let out = spoken(vocoder().set(vocoder::BANDS, bands), &half(520.0), &two_tones(520.0, 700.0));
+        level_at(&out, 700.0) / level_at(&out, 520.0)
+    };
+    assert!(beside(4.0) > 0.5, "with 4 bands the two tones are in one band: {}", beside(4.0));
+    assert!(beside(40.0) < 0.1, "with 40 bands they are three bands apart: {}", beside(40.0));
+}
+
+#[test]
+fn the_bands_start_at_bands_low_and_end_at_bands_high() {
+    let heard = |play: Play, hz: f32| level_at(&spoken(play, &half(hz), &half(hz)), hz);
+    // A new vocoder has bands from 80 Hz to 8000 Hz.
+    assert!(heard(vocoder(), 100.0) > 0.1 && heard(vocoder(), 6000.0) > 0.1);
+    assert!(heard(vocoder().set(vocoder::LOW, 400.0), 100.0) < 0.001);
+    assert!(heard(vocoder().set(vocoder::HIGH, 2000.0), 6000.0) < 0.001);
+    // What is between the two ends is still heard.
+    assert!(heard(vocoder().set(vocoder::LOW, 400.0).set(vocoder::HIGH, 2000.0), 1000.0) > 0.1);
+}
+
+#[test]
+fn narrow_bands_keep_a_voice_out_of_the_band_beside_its_own() {
+    // The voice is in the middle of one band, and the carrier in the middle of the next.
+    let beside = |width: f32| {
+        let out = spoken(vocoder().set(vocoder::WIDTH, width), &half(BAND_6), &half(BAND_7));
+        level_at(&out, BAND_7)
+    };
+    let (narrow, as_new, wide) = (beside(0.25), beside(1.0), beside(2.0));
+    assert!(narrow < 0.1 * as_new && as_new < 0.7 * wide, "{narrow} {as_new} {wide}");
+}
+
+#[test]
+fn formant_moves_the_bands_of_the_voice_against_those_of_the_carrier() {
+    // The voice is at 520 Hz. The carrier has that tone, and one an octave over it.
+    let up = |formant: f32| {
+        let out = spoken(vocoder().set(vocoder::FORMANT, formant), &half(520.0), &two_tones(520.0, 1040.0));
+        level_at(&out, 1040.0) / level_at(&out, 520.0)
+    };
+    assert!(up(0.0) < 0.1 && up(12.0) > 10.0, "{} {}", up(0.0), up(12.0));
+    // And one an octave under it.
+    let down = |formant: f32| {
+        let out = spoken(vocoder().set(vocoder::FORMANT, formant), &half(520.0), &two_tones(520.0, 260.0));
+        level_at(&out, 260.0) / level_at(&out, 520.0)
+    };
+    assert!(down(0.0) < 0.1 && down(-12.0) > 10.0, "{} {}", down(0.0), down(-12.0));
+}
+
+#[test]
+fn spread_puts_every_second_band_to_the_left_and_the_others_to_the_right() {
+    let sides = |spread: f32, hz: f32| {
+        let tone = half(hz);
+        let play = Play { input: &tone, key: &tone, linked: 0b11, ..vocoder() }.set(vocoder::SPREAD, spread);
+        let (left, right) = play.run(table::<Vocoder>(), RATE as usize);
+        (level_at(&left[4800..], hz), level_at(&right[4800..], hz))
+    };
+    let (left, right) = sides(0.0, BAND_6);
+    assert_eq!(left, right);
+    let (left, right) = sides(1.0, BAND_6);
+    assert!(left > 5.0 * right, "{left} {right}");
+    let (left, right) = sides(1.0, BAND_7);
+    assert!(right > 5.0 * left, "{left} {right}");
+}
+
+#[test]
+fn attack_is_how_fast_a_band_opens_and_release_is_how_fast_it_closes() {
+    // The voice says one short word. The carrier is a steady tone.
+    let (word, carrier) = (a_word(BAND_8), half(BAND_8));
+    let out = |play: Play| Play { input: &word, key: &carrier, linked: 0b11, ..play }.run(table::<Vocoder>(), 48_000).0;
+    let (quick, slow_to_open) = (out(vocoder()), out(vocoder().set(vocoder::ATTACK, 200.0)));
+    let open = peak(&quick[12_000..14_400]);
+    assert!(open > 0.1, "{open}");
+    // 20 ms into the word.
+    assert!(peak(&quick[5760..5900]) > 0.9 * open && peak(&slow_to_open[5760..5900]) < 0.5 * open);
+
+    // A tenth of a second after the word.
+    let slow_to_close = out(vocoder().set(vocoder::RELEASE, 5000.0));
+    assert!(peak(&quick[19_200..19_400]) < 0.001 * open && peak(&slow_to_close[19_200..19_400]) > 0.7 * open);
+}
+
+#[test]
+fn a_low_band_does_not_follow_each_turn_of_its_own_wave() {
+    // With the shortest times, a band at 100 Hz that followed each turn would put tones 200 Hz
+    // over and under the carrier.
+    let play = vocoder().set(vocoder::ATTACK, 0.5).set(vocoder::RELEASE, 5.0);
+    let out = spoken(play, &half(100.0), &half(100.0));
+    assert!(level_at(&out, 300.0) < 0.1 * level_at(&out, 100.0), "{}", level_at(&out, 300.0) / level_at(&out, 100.0));
+}
+
+#[test]
+fn threshold_keeps_a_quiet_voice_from_opening_the_bands() {
+    // A breath at -54 dB, and a word at -6 dB.
+    let (breath, word, carrier) = (tone_for(1.0, BAND_6, 0.002), half(BAND_6), half(BAND_6));
+    let gated = || vocoder().set(vocoder::THRESHOLD, -30.0);
+    assert!(peak(&spoken(vocoder(), &breath, &carrier)) > 0.0005);
+    assert_eq!(peak(&spoken(gated(), &breath, &carrier)), 0.0);
+    let louder = peak(&spoken(gated(), &word, &carrier)) / peak(&spoken(vocoder(), &word, &carrier));
+    assert!((louder - 1.0).abs() < 0.01, "{louder}");
+}
+
+#[test]
+fn freeze_holds_every_band_as_open_as_it_is() {
+    // The voice says a word in a low band, and after it one in a high band. The carrier has both tones.
+    let mut voice = a_word(BAND_6);
+    voice.splice(24_000..33_600, tone_for(0.2, BAND_12, 0.5));
+    let carrier = two_tones(BAND_6, BAND_12);
+    let frozen = Play { input: &voice, key: &carrier, linked: 0b11, ..vocoder() }.turn(9600, vocoder::FREEZE, 1.0);
+    let (left, _) = frozen.run(table::<Vocoder>(), RATE as usize);
+    let (during, long_after) = (&left[9600..14_400], &left[38_400..48_000]);
+    // The low band is still as open as in the word, and the second word opened nothing.
+    let held = level_at(long_after, BAND_6) / level_at(during, BAND_6);
+    assert!((held - 1.0).abs() < 0.05, "{held}");
+    assert!(level_at(&left[24_000..33_600], BAND_12) < 0.02 * level_at(during, BAND_6));
+}
+
+#[test]
+fn emphasis_lifts_the_highs_of_the_voice_so_that_the_high_bands_open_further() {
+    let out = |emphasis: f32, hz: f32| {
+        level_at(&spoken(vocoder().set(vocoder::EMPHASIS, emphasis), &tone_for(1.0, hz, 0.1), &half(hz)), hz)
+    };
+    let lifted = db_over(out(12.0, 6000.0), out(0.0, 6000.0));
+    assert!((lifted - 12.0).abs() < 1.0, "{lifted}");
+    assert!(db_over(out(12.0, 200.0), out(0.0, 200.0)).abs() < 0.5, "the lows stay as they are");
+    // What the voice itself gives to the output is not lifted: only what the bands listen to.
+    let through = |emphasis: f32| {
+        let play = vocoder().set(vocoder::EMPHASIS, emphasis).set(vocoder::HIGHS, 1.0);
+        level_at(&spoken(play, &half(12_000.0), &half(110.0)), 12_000.0)
+    };
+    assert!((through(12.0) / through(0.0) - 1.0).abs() < 0.01);
+}
+
+#[test]
+fn sibilance_puts_a_hiss_where_the_voice_has_highs_and_the_carrier_has_none() {
+    // The carrier is one low tone. The voice says "s", and then "oo".
+    let (s, oo, carrier) = (half(6000.0), half(200.0), half(110.0));
+    let hiss = |voice: &[f32], sibilance: f32| spoken(vocoder().set(vocoder::SIBILANCE, sibilance), voice, &carrier);
+    assert!(loudness(&hiss(&s, 0.0)) < 0.001, "{}", loudness(&hiss(&s, 0.0)));
+    assert!(loudness(&hiss(&s, 1.0)) > 0.03, "{}", loudness(&hiss(&s, 1.0)));
+    let more = loudness(&hiss(&oo, 1.0)) / loudness(&hiss(&oo, 0.0));
+    assert!((more - 1.0).abs() < 0.01, "the hiss is only in the high bands: {more}");
+}
+
+#[test]
+fn highs_lets_through_what_the_voice_has_above_the_highest_band() {
+    let carrier = half(110.0);
+    let out = |highs: f32, hz: f32| spoken(vocoder().set(vocoder::HIGHS, highs), &half(hz), &carrier);
+    // A new vocoder has bands up to 8000 Hz.
+    assert!(loudness(&out(0.0, 12_000.0)) < 0.001);
+    let through = level_at(&out(1.0, 12_000.0), 12_000.0);
+    assert!((0.35..0.55).contains(&through), "{through}");
+    assert!(level_at(&out(1.0, 1000.0), 1000.0) < 0.02, "under the highest band the voice stays out");
+}
+
+#[test]
+fn the_mix_of_a_vocoder_at_nothing_gives_the_voice_back_as_it_came_in() {
+    let (voice, carrier) = (buzz(150.0, 0.3), half(BAND_6));
+    let play = Play { input: &voice, key: &carrier, linked: 0b11, ..vocoder() }.set(vocoder::MIX, 0.0);
+    assert_eq!(play.run(table::<Vocoder>(), voice.len()).0, voice);
+    // At 1 nothing of the voice itself is left.
+    let silence = vec![0.0; RATE as usize];
+    assert_eq!(peak(&spoken(vocoder().set(vocoder::MIX, 1.0), &voice, &silence)), 0.0);
+}
+
+#[test]
+fn the_volume_of_a_vocoder_is_in_db() {
+    let out = |volume: f32| loudness(&spoken(vocoder().set(vocoder::VOLUME, volume), &half(BAND_6), &half(BAND_6)));
+    assert!((db_over(out(6.0), out(0.0)) - 6.0).abs() < 0.01 && (db_over(out(-12.0), out(0.0)) + 12.0).abs() < 0.01);
+}
+
+#[test]
+fn every_preset_of_the_vocoder_speaks_and_does_not_clip() {
+    let presets = table::<Vocoder>().presets.as_slice();
+    let names: Vec<&str> = presets.iter().map(|preset| preset.name.as_str()).collect();
+    assert_eq!(names, ["Classic", "Robot", "Whisper", "Smooth", "Pad"]);
+    assert!(presets[0].sets.as_slice().is_empty(), "the first is a new module");
+    let voice = buzz(150.0, 0.3);
+    for name in names {
+        let out = spoken_by_the_wave_inside(preset_of(table::<Vocoder>(), name), &voice);
+        assert!((0.1..0.4).contains(&loudness(&out)) && peak(&out) < 1.0, "{name}: {} {}", loudness(&out), peak(&out));
+    }
 }
 
 // ---- Pitch shifter

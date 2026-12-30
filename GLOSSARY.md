@@ -63,6 +63,9 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Plugin | A module that is made by someone else, in the CLAP, LV2, VST3 or LADSPA format. |
 | Module of your own | A module that is built as a file of its own and put into the modules folder. The code calls it a drop-in module. |
 | Freeze | A recording of a module plays in the place of the module, to spare the processor. |
+| Vocoder | An effect that makes one sound speak with the voice of another. It has two inputs: the voice and the carrier. |
+| Carrier | The sound that an effect shapes with another sound. In the vocoder it is the sound that is made to speak. In the ring modulator it is the wave that the sound is multiplied by. |
+| Voice (of the vocoder) | The sound that speaks: the first input of the vocoder. Other vocoders call it the modulator. |
 
 ## Patterns
 
@@ -251,6 +254,7 @@ These words are in the source code and in the documents of the folder `design`.
 |---|---|
 | Block | A piece of a lane in the song. Also the block size of the sound card. |
 | Effect | A module that changes sound. Also a letter and a number in the FX column of a pattern. |
+| Freeze | A recording that plays in the place of a module. Also the switch of the vocoder that holds its bands as they are. |
 | Group | Modules that are one box. Also settings under one name in a panel. |
 | Key | The home note and scale of the song. Also a key of the keyboard. |
 | Letter | One of the 26 letters that move settings. Also the letter of an effect in the FX column, which is another thing. |
@@ -263,3 +267,4 @@ These words are in the source code and in the documents of the folder `design`.
 | Tag | A word on a thing in the browser. Also the mark on a setting for the controller editor. |
 | Track | A series of notes in a pattern. Also an automation track, and the chord track of the song. |
 | View | A page of controllers. Also a way to show an editor: the mixer view, the full view, the launcher. |
+| Voice | A module that sings words (VocalNoot, UtaNoot). Also one note of a module that can sound several at once, and the first input of the vocoder. |

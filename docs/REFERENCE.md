@@ -1182,6 +1182,32 @@ Inputs: in, carrier. Outputs: out.
 | wave | sine, triangle, square | The shape of the wave inside. |
 | carrier | wave, input | Wave: the carrier is the wave inside. Input: it is the sound at the carrier input. |
 
+#### Vocoder
+
+Makes one sound speak with the voice of another. It has two inputs, and each has its name on the box. Link the sound that speaks to the voice input: a voice, or a drum loop. Link the sound that is to speak to the carrier input: a chord of a synth, a pad, a noise. The module cuts both into bands, from low to high. Each band of the carrier is heard as loud as the voice is in that band, so the carrier gets the vowels and the rhythm of the voice and keeps its own notes. A carrier with many overtones speaks most clearly: a saw, not a sine. With nothing linked to the carrier input, a wave inside the module is the carrier. Other vocoders call the voice the modulator.
+
+Inputs: voice, carrier. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| bands | 4 to 40 | How many bands the sound is cut into. With few the voice is coarse, as a robot of an old film. With many it is smooth, and the words are clearer. Sixteen is the sound of the classic machines. |
+| bands low | 40 Hz to 500 Hz | Where the lowest band starts. Raise it to keep the boom of a voice out. |
+| bands high | 2.00 kHz to 16.00 kHz | Where the highest band ends. Lower it for a darker and older sound. |
+| bands width | 0.2 x to 2.0 x | How wide a band is, as so many times the room it has. Under 1 the bands are narrow: they ring and whistle. Over 1 they lie over each other and the sound is soft. |
+| formant | -12 semitones to +12 semitones | Moves the bands of the voice up or down against the bands of the carrier. Up, the voice is that of a smaller mouth. Down, of a larger one. The notes do not change. |
+| spread | 0 % to 100 % | Puts every second band more to the left, and the others more to the right. At 0 the bands are where the carrier is. |
+| attack | 0.5 ms to 200 ms | How fast a band opens when the voice gets louder in it. Short is clear. A low band is never faster than two turns of its own wave. |
+| release | 5.0 ms to 5.00 s | How fast a band closes when the voice gets quieter in it. Short is clear and can be rough. Long smears the words into each other, as a pad. |
+| threshold | -inf dB to -20.0 dB | A band is closed while the voice is quieter than this in it. Raise it to keep breath and noise between the words from opening the bands. |
+| freeze | off, on | On: every band stays as open as it is, whatever the voice does. The carrier holds the vowel of that moment. |
+| emphasis | +0.0 dB to +12.0 dB | Lifts the highs of the voice before the bands listen to it. A voice has far less in its highs than in its lows, so without this the high bands open only a little. More is brighter, and the words are clearer. |
+| sibilance | 0 % to 100 % | A hiss that is put into the high bands of the carrier, so that s, t and f of the voice are heard also with a carrier that has no highs. |
+| highs | 0 % to 100 % | How much of the voice itself is heard above the highest band: its own s and t, as they are. |
+| carrier wave | saw, square, noise | The wave inside, which is the carrier while nothing is linked to the carrier input: a saw, a square, or noise for a whisper. |
+| carrier note | C--1 to G-9 | The note of the wave inside. |
+| mix | 0 % to 100 % | The balance of the voice as it came in and the carrier that speaks: 1 is only the second. |
+| volume | -24.0 dB to +24.0 dB | How loud the module is. |
+
 #### Pitch shifter
 
 Moves the pitch of the sound up or down, by as much as two octaves. The amount can be swept while the sound plays. With the mix part of the way down, the moved sound sits beside the sound as it came in, as a harmony.
