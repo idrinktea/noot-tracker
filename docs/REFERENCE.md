@@ -1261,6 +1261,22 @@ Inputs: in. Outputs: out.
 | fine | -100 cents to +100 cents | Moves the pitch a little further, in hundredths of a semitone. |
 | mix | 0 % to 100 % | The balance of the sound as it came in and the moved sound: 1 is only the moved sound. |
 
+#### Stereo spread
+
+Makes a sound wider. It adds a difference between the left and the right that the sound did not have, so it also widens a sound that is the same on both sides. With the types diffuse, delay and detune, the two sides added to one (mono) give the sound as it was.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| spread | 0 % to 100 % | How much of the made-up difference is added. At 0 there is none. |
+| width | 0 % to 200 % | How loud the difference is that the sound has between its sides as it comes in. 0 is mono, 1 leaves it as it is, and 2 doubles it. |
+| type | diffuse, delay, detune, Haas | What the difference is made from. Diffuse: a copy of the sound that is smeared in time. Delay: a late copy, which sounds more hollow. Detune: a late copy at a pitch a little higher, which moves. Haas: the right side is late. That is the widest, but the two sides added to one do not give the sound as it was. |
+| delay | 1.0 ms to 40 ms | How late the copy is, or how long it is smeared. With Haas, how late the right side is. |
+| detune | 0.0 cents to 25.0 cents | How much higher the pitch of the copy is. Only the type detune uses it. |
+| mono below | 20 Hz to 500 Hz | Below this frequency the two sides are the same, so that the bass stays in the middle. |
+| side high gain | -12.0 dB to +12.0 dB | Makes the highs of the difference louder or quieter. Louder highs at the sides sound more open. |
+
 ### Live effects
 
 #### Beat repeat

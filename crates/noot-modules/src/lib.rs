@@ -71,6 +71,7 @@ pub mod sine;
 pub mod slicer;
 pub mod sound_in;
 pub mod splitter;
+pub mod spread;
 pub mod steps;
 pub mod synth;
 pub mod tape_stop;
@@ -147,6 +148,7 @@ pub use sine::Sine;
 pub use slicer::Slicer;
 pub use sound_in::SoundIn;
 pub use splitter::Splitter;
+pub use spread::Spread;
 pub use steps::Steps;
 pub use synth::Synth;
 pub use tape_stop::TapeStop;
@@ -216,6 +218,7 @@ pub static MODULES: &[&ModuleTable] = &[
     table::<Pitch>(),
     table::<Crusher>(),
     table::<Width>(),
+    table::<Spread>(),
     table::<Repeat>(),
     table::<TapeStop>(),
     table::<Glitch>(),

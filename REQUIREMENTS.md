@@ -658,6 +658,7 @@ The sample editor is not a separate workspace. It opens from inside any module t
 - **Vocoder** - makes one sound speak with the voice of another. It has two inputs, **voice** and **carrier**, each with its name on the box, and one output. It cuts both sounds into bands (4 to 40) and lets each band of the carrier through as loud as the voice is in that band. It has a formant shift, a freeze, a gate, a hiss for the s and the t of the voice, and a wave inside that is the carrier while nothing is linked to the carrier input. Design: `design/VOCODER.md`.
 - Filter (low/high/band pass) with resonance
 - Chorus / flanger / phaser
+- **Stereo spread** - makes a sound wider, also a sound that is the same on both sides (asked for on 2026-12-30: item 1 of the second block of that day). "spread" adds a difference between the sides that is made from the sound: a smeared copy ("diffuse"), a late copy ("delay"), a late copy at a higher pitch ("detune"), or a late right side ("Haas"). "width" is for the difference that the sound has already. "mono below" keeps the bass in the middle, and "side high gain" lifts the highs of the difference.
 - Gate (the full version, with more controls than the simple gate found on every link, section 6)
 - Limiter
 - Bit crusher
@@ -1520,7 +1521,7 @@ A side panel that can be shown or hidden on any workspace.
 - Modules are listed in groups by what they do, not in one long list:
   - The inputs, in four groups: **Synths**, for sounds that are worked out. **Drums**, for the drum machine and the drum synths (asked for on 2026-12-30). **Sample-Based**, for modules that load samples (the SoundFont player is one of them). **Other Input**, for the rest.
   - **Voice Manipulation**: AutoNoot, VocalNoot and UtaNoot
-  - **Effects**, in smaller groups: dynamics (compressor, limiter, gate), EQ and filter, delay and reverb, drive (distortion, fuzz, overdrive, bit crusher), modulation effects (chorus, flanger, phaser, ring modulator, vocoder, pitch shifter), note effects, and utility (mixer, splitter, stereo width)
+  - **Effects**, in smaller groups: dynamics (compressor, limiter, gate), EQ and filter, delay and reverb, drive (distortion, fuzz, overdrive, bit crusher), modulation effects (chorus, flanger, phaser, ring modulator, vocoder, pitch shifter, stereo spread), note effects, and utility (mixer, splitter, stereo width)
   - **Modulators**
   - **Outputs**
 - The list for adding a module in the module editor has the same groups, on pages. Asked for on 2026-12-23: "When you press tab for Add module, it should initially show favourites (grouped by type), then pressing tab again (or use navigation buttons) will show input modules, then effects, then modulators then plugins - this will cycle round, and shift-tab will go backwards."
@@ -2040,7 +2041,17 @@ One question was asked at the start, how to record the work in git. The answer: 
 
 "Can you add the following tasks to the queue to do after the mockups are created, can you do those while waiting for me to review the mockups? 1) Add a "Stereo Spread" effect, which widens the input sound across a stereo range - do research for this, start with this article: https://splice.com/blog/stereo-widening-techniques/  2) Review how the reverb effects work with lower frequencies, they sound great with most sounds, but with very low bass/subass I'm getting a metallic sound (this is particularly audible with the bloom filter). 3) Implement 2 new reverb effects - dungeon and cavern. Dungeon will add a subtle sub-bass swell and dampen with a progressive low pass filter instead of using the volume. Cavern will add a much larger sub-bass swell, but not apply the low pass filter and should aim to maximize the 'room size' with a swirling stereo effect - use the hall reverb with maximum room size as the base, but go much larger. 4) Add a waveshaper effect module 5) Add a notch filter effect module 6) Add a lo-fi degradation effect module, this will simulate tape degragation, but investigate other settings that might be applied, it should be fairly tunable. 7) Create a new class of modules (with tab in "add module") - visualizers, do some research on what to build, and try and build at least 4; an oscilloscope and some sort of spectrum analyzer seem a good start, mostly aim for useful ones, but at least one or two "eyecandy" visualizers would be good. These modules will essentially be pass-through effects with a window displaying the visualizer instead of the usual knobs - you should be able to scale the size of these by dragging. As before, try and go as far as you can before asking questions, as I may not be around until tomorrow. Raise alerts if you need input"
 
-These seven are in the queue behind the five tasks above. The work on them starts when the mockups of the sample editor are written. They are not yet built.
+These seven are in the queue behind the five tasks above. The work on them started when the mockups of the sample editor were written. What was decided without asking is written under each item, as it is built.
+
+1. **A stereo spread** (section 7, "Stereo spread"). The research started from the article that was named, which has four ways to widen a sound: the Haas effect, an EQ of the side, panning that moves, and plugins made for it.
+   - Built: the Haas effect (the type "Haas"), the EQ of the side ("side high gain"), and what the plugins of the article do: a difference between the sides that is made from the middle (the types "diffuse", "delay" and "detune").
+   - Not built: panning that moves. It is another effect, and a modulator on the pan of a link does it now.
+   - Decided: the three types that make the difference from the middle leave the middle alone, so the two sides added to one give the sound as it was. The research found that this is what the better wideners do. "Haas" can not do that, and the help says so.
+   - Decided: "mono below" (120 Hz at first), so that a new stereo spread does not move the bass to one side.
+   - Decided: the sound is turned down a little as "spread" goes up (3 dB at the top), so that it stays as loud as it came in. It has no volume knob.
+   - Decided: it is a module of its own beside "Stereo width", which stays the plain tool. It is listed with the modulation effects, as the chorus is.
+   - Left out of what the research found: a guard that holds the difference below the middle, a high cut of the made-up side, and a width for each band.
+   - Limit: it was measured in tests and was not listened to.
 
 ---
 

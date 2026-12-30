@@ -208,7 +208,7 @@ The [reference](REFERENCE.md#modules) lists every module with all its settings. 
 | EQ and filter | Filter, equaliser |
 | Delay and reverb | Delay, reverb |
 | Drive | Distortion, fuzz, overdrive, feedbacker, bit crusher |
-| Modulation effects | Chorus, flanger, phaser, ring modulator, vocoder, pitch shifter |
+| Modulation effects | Chorus, flanger, phaser, ring modulator, vocoder, pitch shifter, stereo spread |
 | Live effects | Beat repeat, tape stop, glitch, effects loop |
 | Note effects | Arpeggiator, chord generator, bouncing ball |
 | Utility | Stereo width, mixer, splitter, routing matrix |
@@ -267,6 +267,12 @@ Some things that are not plain from the knobs:
 - **Long file player.** Plays a long wav file from the disk in its place in the song: a whole take or a backing track. The file is not copied into the project.
 - **SF2 player.** Drag a SoundFont file (`.sf2`) from the browser onto the floor. The panel lists every instrument of the file.
 - **Bouncing ball.** A note effect, used as the arpeggiator is: link its note port to the module it is to play, and give it notes from its own pattern or from the keys. Each note is played again and again as a ball bounces. "first gap" is the time from the first hit to the second, held in beats. "bounce" is how much of each gap the next one is: at 0.75 a fall lasts four times the first gap, so one beat gives one bar. "shortest gap" is the limit, where the ball rests. With "loop" on, the ball goes back from the limit to the first gap and comes down again, until the key is let go or an OFF comes in the pattern. "fade" makes the hits quieter as the gaps get shorter.
+- **Stereo spread.** Makes a sound wider. It adds a difference between the left and the right that the sound did not have, so it also widens a sound that is the same on both sides.
+  - "spread" is how much of that difference is added. "width" is for the difference that the sound came in with: 0 is mono, 100 % leaves it, 200 % doubles it.
+  - "type" is what the difference is made from. "diffuse" is a copy of the sound that is smeared in time: the most natural. "delay" is a late copy: more hollow. "detune" is a late copy at a pitch a little higher ("detune", in cents): it moves. "Haas" makes the right side late: the widest.
+  - With the first three types, the two sides added to one (mono) give the sound as it was. With "Haas" they do not: listen to the song in mono before that type is kept.
+  - "mono below" keeps the bass in the middle: below that frequency the two sides are the same. "side high gain" makes the highs of the difference louder, which sounds more open.
+  - The module "Stereo width" is the plain tool: it only makes the difference louder or quieter that a sound has, and pans.
 - **Vocoder.** Makes one sound speak with the voice of another. It has two inputs, and each has its name beside its port on the box.
   - Link the sound that speaks to "VOICE": a voice, or a drum loop. A link that is let go anywhere on the box goes there.
   - Link the sound that is to speak to "CARRIER", the small port at the top left: a chord of a synth, a pad, a noise. A carrier with many overtones speaks most clearly: a saw, not a sine.

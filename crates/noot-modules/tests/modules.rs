@@ -23,6 +23,7 @@ use noot_modules::{Matrix, matrix};
 use noot_modules::{MetalDrums, metal};
 use noot_modules::{Mixer, Multiband, Sf2, Slicer, Splitter, mixer, multiband, sf2, slicer, splitter};
 use noot_modules::{Rave, rave};
+use noot_modules::{Spread, spread};
 use noot_modules::{Vocoder, vocoder};
 use noot_modules::{chord, curve, envelope, maths, midi_cc, note_value, steps};
 use noot_modules::{compressor, delay, distortion, drums, eq, filter, lfo, limiter, reverb, sampler, synth};
@@ -7671,7 +7672,7 @@ fn the_modules_name_the_ready_made_parts_of_their_full_views() {
 #[test]
 fn the_settings_of_every_module_are_named_and_explained_as_the_style_guide_says() {
     // `design/MODULE_STYLE.md`. The first version of the piano is a joke: its knobs are all "noot".
-    let proper_names = ["French horn", "English", "Japanese", "Hz", "RMS"];
+    let proper_names = ["French horn", "English", "Japanese", "Hz", "RMS", "Haas"];
     for table in noot_modules::MODULES.iter().filter(|table| table.descriptor.id.as_str() != "noot.piano.v1") {
         let (kind, settings) = (table.descriptor.id.as_str(), table.descriptor.params.as_slice());
         assert!(!table.help.about.as_str().is_empty(), "{kind} says what it is for");
@@ -11523,4 +11524,146 @@ fn a_pan_and_a_volume_are_for_the_drum_of_their_note() {
     let ratio = loudness(&sound[9600..19_200]) / loudness(&as_played[9600..19_200]);
     assert!((ratio - 0.5).abs() < 0.01, "half as loud from there on: {ratio}");
     assert!(biggest_step(&sound[4700..5300]) <= biggest_step(&as_played[4700..5300]), "with no jump");
+}
+
+// ---- Stereo spread: a difference between the sides that the sound did not have
+
+/// A stereo spread with a sound that is the same on both sides.
+fn spread_of(input: &[f32]) -> Play<'_> {
+    Play { input, ..Play::new(table::<Spread>()) }
+}
+
+/// What the two sides share, and what differs between them.
+fn middle_and_side((left, right): (Vec<f32>, Vec<f32>)) -> (Vec<f32>, Vec<f32>) {
+    left.iter().zip(&right).map(|(l, r)| ((l + r) * 0.5, (l - r) * 0.5)).unzip()
+}
+
+/// The frame at which a sound is at its loudest.
+fn loudest_frame(sound: &[f32]) -> usize {
+    (0..sound.len()).max_by(|a, b| sound[*a].abs().total_cmp(&sound[*b].abs())).unwrap()
+}
+
+#[test]
+fn a_stereo_spread_gives_a_sound_that_is_the_same_on_both_sides_a_difference_between_them() {
+    let input = hiss(48_000);
+    let how_much_differs = |spread: f32| {
+        let play = spread_of(&input).set(spread::SPREAD, spread);
+        let (middle, side) = middle_and_side(play.run(table::<Spread>(), 48_000));
+        loudness(&side) / loudness(&middle)
+    };
+    assert_eq!(how_much_differs(0.0), 0.0, "no spread: the sides stay the same");
+    let (half, full) = (how_much_differs(0.5), how_much_differs(1.0));
+    assert!((half - 0.5).abs() < 0.05, "at half spread the difference is half as loud as the middle: {half}");
+    assert!((full - 1.0).abs() < 0.05, "at full spread it is as loud as the middle: {full}");
+}
+
+#[test]
+fn a_new_stereo_spread_gives_the_sound_back_about_as_loud_as_it_came_in() {
+    let input = hiss(48_000);
+    let (left, right) = spread_of(&input).run(table::<Spread>(), 48_000);
+    for side in [left, right] {
+        let louder = 20.0 * (loudness(&side) / loudness(&input)).log10();
+        assert!(louder.abs() < 1.0, "{louder} dB");
+    }
+}
+
+#[test]
+fn the_sides_of_a_stereo_spread_added_to_one_give_the_sound_as_it_was_with_every_type_but_haas() {
+    let input = hiss(24_000);
+    // At full spread the sound is turned down by 3 dB, so that it stays as loud as it was.
+    let turned_down = std::f32::consts::FRAC_1_SQRT_2;
+    let how_far_from_the_sound = |kind: f32, turned_down: f32| {
+        let play = spread_of(&input).set(spread::KIND, kind).set(spread::SPREAD, 1.0);
+        let (middle, _) = middle_and_side(play.run(table::<Spread>(), 24_000));
+        middle.iter().zip(&input).map(|(m, x)| (m - x * turned_down).abs()).fold(0.0, f32::max)
+    };
+    for kind in [spread::DIFFUSE, spread::DELAYED, spread::DETUNED] {
+        assert!(how_far_from_the_sound(kind, turned_down) < 1e-5, "type {kind}");
+    }
+    assert!(how_far_from_the_sound(spread::HAAS, 1.0) > 0.3, "with Haas the late right side is in the sum");
+}
+
+#[test]
+fn the_width_of_a_stereo_spread_is_for_the_difference_that_the_sound_came_in_with() {
+    // A tone that is upside down on the right: all of it is difference.
+    let (input, upside_down) = (tone(440.0, 0.25), tone(440.0, -0.25));
+    let left_at = |width: f32| {
+        let play = Play { input: &input, right: Some(&upside_down), ..Play::new(table::<Spread>()) };
+        let play = play.set(spread::SPREAD, 0.0).set(spread::MONO_BELOW, 20.0).set(spread::WIDTH, width);
+        peak(&play.run(table::<Spread>(), 9600).0[4800..])
+    };
+    assert_eq!(left_at(0.0), 0.0, "mono: nothing is left of it");
+    assert!((left_at(1.0) - 0.25).abs() < 0.005, "as it came in: {}", left_at(1.0));
+    assert!((left_at(2.0) - 0.5).abs() < 0.01, "twice as loud: {}", left_at(2.0));
+}
+
+#[test]
+fn the_type_delay_makes_the_difference_from_a_copy_that_is_late_by_the_delay() {
+    let input = click(4800);
+    let the_side_is_loudest_at = |ms: f32| {
+        let play = spread_of(&input).set(spread::KIND, spread::DELAYED).set(spread::DELAY, ms);
+        loudest_frame(&middle_and_side(play.run(table::<Spread>(), 4800)).1)
+    };
+    assert_eq!(the_side_is_loudest_at(10.0), 480, "10 ms after the click");
+    assert_eq!(the_side_is_loudest_at(30.0), 1440, "30 ms after the click");
+}
+
+#[test]
+fn the_type_diffuse_smears_the_copy_so_that_a_click_is_not_heard_twice() {
+    let input = click(4800);
+    let side_of = |kind: f32| {
+        let play = spread_of(&input).set(spread::KIND, kind).set(spread::SPREAD, 1.0).set(spread::MONO_BELOW, 20.0);
+        middle_and_side(play.run(table::<Spread>(), 4800)).1
+    };
+    let (smeared, late) = (side_of(spread::DIFFUSE), side_of(spread::DELAYED));
+    assert!(peak(&smeared) < 0.5 * peak(&late), "{} against {}", peak(&smeared), peak(&late));
+    let ratio = loudness(&smeared) / loudness(&late);
+    assert!((ratio - 1.0).abs() < 0.05, "all of the click is there, spread over time: {ratio}");
+}
+
+#[test]
+fn the_type_detune_makes_the_difference_from_a_copy_at_a_higher_pitch() {
+    let input = tone_for(2.0, 1000.0, 0.5);
+    let side_at = |cents: f32| {
+        let play = spread_of(&input).set(spread::KIND, spread::DETUNED).set(spread::DETUNE, cents);
+        middle_and_side(play.run(table::<Spread>(), 96_000)).1[48_000..].to_vec()
+    };
+    // 25 cents above 1000 Hz is 1014.5 Hz.
+    let (same_pitch, higher) = (side_at(0.0), side_at(25.0));
+    assert!(level_at(&same_pitch, 1000.0) > 10.0 * level_at(&same_pitch, 1014.5));
+    assert!(level_at(&higher, 1014.5) > 3.0 * level_at(&higher, 1000.0));
+}
+
+#[test]
+fn with_the_type_haas_the_right_side_is_late_by_the_delay() {
+    let input = click(4800);
+    let play = spread_of(&input).set(spread::KIND, spread::HAAS).set(spread::SPREAD, 1.0).set(spread::DELAY, 10.0);
+    let (left, right) = play.set(spread::MONO_BELOW, 20.0).run(table::<Spread>(), 4800);
+    assert_eq!((loudest_frame(&left), loudest_frame(&right)), (0, 480));
+}
+
+#[test]
+fn below_the_mono_frequency_of_a_stereo_spread_the_two_sides_stay_the_same() {
+    let bass = tone_for(1.0, 60.0, 0.5);
+    let how_much_differs = |mono_below: f32| {
+        let play = spread_of(&bass).set(spread::KIND, spread::DELAYED).set(spread::SPREAD, 1.0);
+        let (_, side) = middle_and_side(play.set(spread::MONO_BELOW, mono_below).run(table::<Spread>(), 48_000));
+        loudness(&side[24_000..])
+    };
+    assert!(how_much_differs(20.0) > 0.1, "{}", how_much_differs(20.0));
+    assert!(how_much_differs(500.0) < 0.05 * how_much_differs(20.0), "a bass of 60 Hz stays in the middle");
+}
+
+#[test]
+fn the_side_high_gain_of_a_stereo_spread_makes_the_highs_of_the_difference_louder_or_quieter() {
+    let input = hiss(48_000);
+    let highs_of_the_side = |db: f32| {
+        let (middle, side) =
+            middle_and_side(spread_of(&input).set(spread::SIDE_HIGH_GAIN, db).run(table::<Spread>(), 48_000));
+        (power_between(&side, 6000.0, 12_000.0), power_between(&middle, 6000.0, 12_000.0))
+    };
+    let ((quieter, middle_before), (as_it_is, _), (louder, middle_after)) =
+        (highs_of_the_side(-12.0), highs_of_the_side(0.0), highs_of_the_side(12.0));
+    assert!(louder > 10.0 * as_it_is && quieter < 0.1 * as_it_is, "{quieter}, {as_it_is}, {louder}");
+    assert!((middle_after / middle_before - 1.0).abs() < 1e-4, "the middle is left alone");
 }
