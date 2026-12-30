@@ -1493,15 +1493,18 @@ How the new packages are meant to be built:
   - The mix is written as the bit crusher has it, so that all of one side is exactly that side.
   - 20 tests in `crates/noot-modules/tests/modules.rs`, under "Lo-fi", and the presets in `crates/noot-app/tests/browser.rs`.
   - `./check.sh` passes after S6.93 (2026-12-30): 6802 tests over both profiles, none failed, and the licence check. A first run stopped at a clippy rule in a test (`chunks_exact` with a fixed size).
-- S6.94, in work (from 2026-12-30). The editor "Sample", step 1 of `design/SAMPLE_EDITOR.md`: the tab, the bench, "Send", more file types. The user approved the mockups H01 to H05 and answered the seven questions. In parts, each with its tests and a commit:
+- S6.94, done (2026-12-30). The editor "Sample", step 1 of `design/SAMPLE_EDITOR.md`: the tab, the bench, "Send", more file types. The user approved the mockups H01 to H05 and answered the seven questions. In parts, each with its tests and a commit:
   - a. The bench in the document (`Document::bench`, `Op::SetBench`, `Edit::change_bench`), the place of a sample (a slot of a module, or the bench), the tab "Sample" in place of the editor inside the module editor. No new save format: a program from before reads such a file, and its history then starts after the first step that changes the bench.
   - b. The edits "Silence", and "Normalise" that also takes a steady offset away.
   - c. "Send": the selection, the picked slices or all slices go to the slots of any module that loads a sample, or to a new module. It takes the place of "Extract".
-  - d. Files: FLAC, Ogg Vorbis, and MP3 if a crate passes the licence check. Into a slot or onto the bench.
-  - e. The screen as in H01 and H02: the list with the bench and the modules, the tools, the wave, the slices, the dialog "Send to slots".
-  - f. The bench in temporary files, the switch "keep in the project", and the question when a project is saved.
-  - g. The manual, the README, the glossary and the pictures.
-- Then the steps 2 to 6 of the design: tempo, beats and bars. Lanes and stems from files. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
+  - d. Files: FLAC (`claxon`), Ogg Vorbis (`vorbis_rs`) and MP3 (`nanomp3` 0.2.0, MIT or Apache-2.0, which passes the licence check). Into a slot or onto the bench. `noot_storage::import` reads them, and `files::wav_bytes` gives the browser and the loaders a WAV.
+  - e. The screen as in H01 and H02: the list with the bench and the modules, the tools, the wave, the slices, the dialog "Send to slots". The tools are placed by `Flow`, which starts a new row when a tool does not fit. A drag that starts inside the selection and goes to the list sends the selection (`Action::DropSelection`).
+  - f. The bench in temporary files (`App::bench_folder`, a file for each sound, named by its hash), the switch "keep in the project", and the question when a project is saved (`Action::SaveBench`). `keep_bench_in_step` gives the sounds of the kept samples to the next save. `load` drops a bench sample that is not kept when its file is gone. `Quit` deletes the files.
+  - g. The manual, the README, the glossary, the requirements and the picture of the manual.
+  - What differs from the design, and what is not built, is in `design/SAMPLE_EDITOR.md` under "Step 1 as it was built".
+  - Tests: `sample` of the app (74: the bench, the edits, "Send", the drop, the temporary files, the question at the save, the crash) and of the UI (26: the tab, the two lists, the drag to the list, the dialog, the question), `import` of the storage (4), `slicer`, `files`, `browser`, `text_fit` (the tools in a narrow window), `screen` (the top bar with seven tabs).
+  - Limits: the new edits, "Send" and the readers of FLAC, Ogg Vorbis and MP3 files were measured in tests and were not listened to. The screens were drawn in light and in dark at 1920 and at 1280 points and looked at.
+- S6.95 and on: the steps 2 to 6 of the design: tempo, beats and bars. Lanes and stems from files. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
 - Then task 7 of the list of 2026-12-30: the visualizers.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.

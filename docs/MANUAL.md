@@ -69,7 +69,7 @@ Sound goes out through ALSA. Choose the sound card, the block size and the sampl
 
 From the top:
 
-- **The top bar.** The name of the project (a dot after it means there are changes that are not saved), then New, Open, Save, Save as, Render, Undo, Redo, History and Browser. In the middle are the tabs of the editors, the letters and the settings. At the right is the choice of a light or a dark look.
+- **The top bar.** The name of the project (a dot after it means there are changes that are not saved), then New, Open, Save, Save as, Render, Undo, Redo, History and Browser. In the middle are the tabs of the editors, the letters and the settings. At the right is the choice of a light or a dark look. In a narrow window that choice is on the Settings tab only.
 - **The version.** A click on the name "noot" at the left of the top bar opens "About noot". It says which version of the program this is. The start screen says it too.
 - **The transport.** Play, stop and record. "Pattern" or "Song" says what Play plays: each module's own pattern round and round, or the song. The dark display shows the bar, beat and row, the time, the tempo, the time signature, the key, and the chord that sounds now. Then come the tempo buttons, "Tap", "Click" (the metronome) and "Capture". "KEYS PLAY" names the module that the note keys play, with the octave: click it to split the keys between modules. At the right are "Lock" and "Panic" for the stage, the load of the processor and the level of the main output. In a narrow window the things at the right are left out one by one, as in the picture: "KEYS PLAY", "Lock" and "Panic" (which keep their keys), then the load.
 - **The editor** fills the middle. Most editors have a panel at the right for whatever is selected.
@@ -87,7 +87,7 @@ Four things work everywhere:
 
 ![Command search](images/search.png)
 
-The tabs have keys too: F2 modules, F3 pattern, F4 song, F5 settings, F9 controllers. The Letters tab has no key: click it, or find "Letters" with Ctrl+K.
+The tabs have keys too: F2 modules, F3 pattern, F4 song, F5 settings, F9 controllers. The Sample tab and the Letters tab have no key: click the tab, or find "Sample" or "Letters" with Ctrl+K.
 
 A knob is turned by a drag up or down. Hold Shift to turn it finely. A double click puts it back to the value it starts with. A right click on a knob opens its menu: "Tag for the controller editor", "MIDI learn", "Automation track in the song", the letters, and "Add an LFO here". Values are shown in real units: Hz, ms, dB, semitones.
 
@@ -261,7 +261,7 @@ Some things that are not plain from the knobs:
   - **Preserve pitch** says how a slice is made to fit. Off, it is played slower or faster, and so lower or higher, as a tape is. On, it is stretched and keeps its pitch: each hit is played once as it was recorded, and what rings after it is made longer. A slice that must be shorter is cut off where the next begins. With it on, "pitch" changes the pitch of a slice and not how long it lasts.
   - **Quantize** puts every slice marker on a grid of the tempo of the loop: a slice lasts a whole number of places of the grid, the nearest to what it has. "Grid" is the length of a place: 1/16 is four places in a beat. This takes out the small differences in time of a loop that was played by hand. With "sync to tempo" on too, the grid is that of the tempo of the song.
   - **Speed** plays every slice at half or at double its speed, on top of what the other settings do. It has five positions. "normal" changes nothing. "half (tape)" is as a tape at half its speed: a slice lasts twice as long and is an octave lower. "double (tape)" lasts half as long and is an octave higher. "half (stretch)" lasts twice as long and keeps its pitch: each hit is played once, and what rings after it is made longer. "double (stretch)" lasts half as long and keeps its pitch: a slice of a loop is cut off where the next begins, and a sample with no slice markers is made shorter as a whole.
-  - A sample with no slice markers is one slice. The notes play it as a sample player does: C-4 ("first note") plays it as it was recorded, and other notes play it higher or lower. "Extract" in the sample editor makes such samples from the slices of a loop. "Sync to tempo" and "quantize" do nothing to them. "Speed" does.
+  - A sample with no slice markers is one slice. The notes play it as a sample player does: C-4 ("first note") plays it as it was recorded, and other notes play it higher or lower. "Send" in the sample editor makes such samples from the slices of a loop. "Sync to tempo" and "quantize" do nothing to them. "Speed" does.
 - **Clip player.** Plays loops in time with the song: a slot shows how many beats its loop lasts. "Make pattern" writes a pattern that plays it. "fit" set to "tape" lets the pitch move with the tempo.
 - **Granular synth.** Holds one moment of a sound for as long as the key is down. Drag in the wave to choose the moment. "travel" moves it through the sound.
 - **Long file player.** Plays a long wav file from the disk in its place in the song: a whole take or a backing track. The file is not copied into the project.
@@ -765,21 +765,48 @@ The projects it lists are those of the folder that you last opened or saved a pr
 
 ![The sample editor, with slices](images/sample-editor.png)
 
-"Edit" beside a slot in the panel of a module opens the sample editor.
+The tab "Sample" is the sample editor. "Edit" beside a slot in the panel of a module opens the tab with the sample of that slot. The tab keeps its sample while you work in another tab.
+
+**The list of samples** is at the left.
+
+- "IN MODULES" has each module that loads a sample, with the slots that have one. A click on a sample opens it.
+- "BENCH" has the samples that are in no slot: a song, or a loop that is to be cut up. "Load a file" loads a file to the bench. A sample on the bench makes no sound in the song.
+- The program reads WAV, FLAC, Ogg Vorbis and MP3 files, into a slot and onto the bench.
+- Drag the selection from the wave to a module in the list. A copy of it goes to the first free slot of that module. On a slot in the list, the copy replaces the sample of that slot.
+
+**The bench and the project file.** The sound of a bench sample is in a temporary file, so that the project file stays small.
+
+- "Keep in the project" saves the sample with the project.
+- When you save and the bench has samples that are not kept, the program asks once: keep them in the project, or save without them.
+- A bench sample that is not kept is gone when the program closes. After a crash, the autosaved copy finds it again.
+- "Take off the bench" takes the sample off the bench.
+
+**The edits**
 
 - Drag in the wave to select. Trim, cut, copy and paste work on the selection.
-- "Fade in" and "Fade out" (with a length in ms), "Reverse", "Normalise" and "Gain".
+- "Fade in" and "Fade out" (with a length in ms), "Silence", "Reverse", "Normalise" and "Gain". "Silence" needs a selection or picked slices. "Normalise" also takes away a steady offset of the wave.
 - "Rate" and "Bits" change the sample rate and the number of bits of the sample.
 - "Set loop" makes the selection the loop. "Crossfade loop" smooths the join.
 - "Reset" puts the sound back as it was loaded.
+- In a narrow window the tools are in more rows.
 
-**Slices**, for the beat slicer:
+**Slices**
 
 - "Find slices" puts a marker at each hit. The sensitivity slider finds more or fewer.
 - "Slice evenly" cuts the sample into equal parts. **K** adds a marker where the selection starts.
-- A click on a slice selects it, Shift a run of them, Ctrl one more. Fades, reverse, normalise and gain then work on each selected slice by itself.
-- "Extract" puts each selected slice into a slot of its own: the next empty slots of the module, in the order of the slices. The status line says which slots. The loop stays as it is. In a beat slicer, set "slot" to such a slot, and the notes play that one slice higher or lower.
-- Each note from C-4 up plays one slice. The flag of a slice shows its note.
+- The list at the right has each slice, with where it starts and how long it is.
+- A click on a slice picks it, in the wave or in the list. Shift picks a run of them, Ctrl one more. The fades, "Silence", "Reverse", "Normalise" and "Gain" then work on each picked slice by itself.
+- In a beat slicer, each note from C-4 up plays one slice. The flag of a slice and the list show its note.
+
+**Send to slots.** "Send" puts copies of sound into the slots of a module. The sample that is cut stays as it is.
+
+- What is sent: the selection, the picked slices, or all slices. A sample with no slice markers is sent whole.
+- Where it goes: a module that loads a sample (a sample player, a beat slicer, a clip player, a granular synth), or a new module of one of these kinds. A new module is put below the others, and has no links yet.
+- "First slot" is the slot of the first piece. With "Only free slots", the pieces pass over the slots that have a sample. Without it, they replace what is there. The dialog shows each slot, and says what is replaced.
+- For a beat slicer, the pieces can also go into one slot, with a slice marker between them.
+- "Fade the ends" fades each piece in and out over 2 ms, so that it does not click.
+- One undo takes the whole send back.
+- In a beat slicer, set "slot" to a slot with one piece, and the notes play that piece higher or lower.
 
 In a pattern of a beat slicer, `E03` plays the slice three times over, `R00` plays it backwards and `O80` starts it half way in.
 

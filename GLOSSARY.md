@@ -11,7 +11,7 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Word | Meaning |
 |---|---|
 | Top bar | The row at the top of the window. It has the name of the project, the file buttons, Undo and Redo, and the tabs. |
-| Tab | One of the pages of the window: Modules, Pattern, Song, Letters, Controllers, Settings. |
+| Tab | One of the pages of the window: Modules, Pattern, Song, Sample, Letters, Controllers, Settings. |
 | Editor | The part in the middle of the window. Each tab has its editor: the module editor, the pattern editor, the song editor, the controller editor. |
 | Transport | The row with play, stop and record. Its display shows the bar, the beat, the row, the time, the tempo, the time signature, the key and the chord. |
 | Pattern mode, Song mode | What Play plays. In Pattern mode each module plays its own pattern round and round. In Song mode the song plays. |
@@ -150,9 +150,11 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Browser | The list of samples, SoundFont files, presets, saved groups, modules and projects (Ctrl+B). |
 | Favourite | A thing in the browser, or a module in the list of modules, that is marked with the star. |
 | Tag (in the browser) | A word that is given to things in the browser, to find them by. |
-| Sample editor | The window where a sample is cut, faded, reversed, looped and sliced. |
+| Sample editor | The tab "Sample", where a sample is cut, faded, reversed, looped and sliced. It lists every sample of the project. |
+| Bench | The place in the sample editor for samples that are in no slot of a module: a song, or a loop that is to be cut up. |
+| Keep in the project | The switch of a bench sample that saves it with the project. A bench sample that is not kept is in a temporary file, and is gone when the program closes. |
 | Slice | One part of a sample between two markers. In the beat slicer each note plays one slice. A sample with no markers is one slice. |
-| Extract (slices) | To put each selected slice of a sample into a slot of its own, as a sample with no markers. |
+| Send (to slots) | To put a copy of the selection of a sample, or of its slices, into slots of a module. The sample that is cut stays as it is. |
 | Sync to tempo | The switch of the beat slicer that keeps its slices to the tempo of the song. |
 | Preserve pitch | The switch of the beat slicer that fits a slice by a stretch that keeps its pitch, and not by a change of speed. |
 | Speed (of the beat slicer) | The switch that plays every slice at half or at double its speed: as a tape does, with the pitch an octave lower or higher, or by a stretch that keeps the pitch. |

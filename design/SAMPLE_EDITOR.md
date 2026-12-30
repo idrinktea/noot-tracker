@@ -289,6 +289,19 @@ None of these gives what a musician calls a stem. Two of them are useful tools f
 | 6 | "Demucs" in the dialog, when the program finds it on the computer | Medium | How Demucs is installed differs from computer to computer |
 | - | MP3 files, in step 1 if a crate passes the licence check | Small | The licence |
 
+### Step 1 as it was built (2026-12-30)
+
+Step 1 is built. It differs from the sections above in these points:
+
+- **The list (3.2).** The list shows the slots that have a sample, and for each module how many of its slots are free. It does not show a row for each free slot. A drag of the selection to the row of a module sends it to the first free slot. A drag to the row of a slot replaces the sample of that slot.
+- **The tools (3.3, 3.4).** In a narrow window the tools go into more rows. The strip above the wave scrolls. Its ends are not dragged to zoom: the buttons "-", "Fit" and "+" zoom.
+- **Normalise (3.4).** The steady offset is the mean of the whole channel, and not of the part. A low note in a short slice is then not taken for an offset.
+- **Send (3.6).** A slot that the send replaces is marked with the word "replaced", and a new one with "new". A new sample is named "{name} - {number of the slice}", "{name} - selection" or "{name} - slices". A new module is put below the others and has no links. The names with a lane and a bar come with steps 2 and 3.
+- **The bench files (3.10).** The temporary files are in the folder `noot-bench` of the temporary folder of the system, one file for each sound, named by its hash. They are deleted when the program closes. After a crash they stay, and the autosaved copy finds them.
+- **The question at the save (3.10).** It is asked once for each sample. The answer "save without" holds until the program closes or a new bench sample comes.
+- **Not built in step 1:** FLAC for a kept bench sample (it is saved as WAV). The size in the list. "The sound of a bench sample is in memory only while the sample is open": it is in memory while the project is open. A sample that was kept and saved, and is then not kept, stays in the project file until the history is dropped.
+- **No new save format.** The bench is a new part of the document that an older program does not read. An older program opens such a project without its bench, and its history starts after the first step that changes the bench.
+
 Steps 1 to 3 give the whole way of working that was asked for: load a song, see its tempo and its bars, cut it by bars, send the cuts to slots, with stems from files. Step 5 puts the separation inside.
 
 ## 10. Questions, and the answers of the user (2026-12-30)

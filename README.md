@@ -10,6 +10,14 @@ The project name is NootTracker. The program calls itself noot. It is written in
 
 **This is version 0.0.8.** New since version 0.0.7: the effects loop has a second way round, "DRY FX", for effects on its dry sound, and the way it had is called "MAIN FX". The beat slicer keeps its slices to the tempo of the song with "sync to tempo": by tape speed or, with "preserve pitch", by a stretch that keeps the pitch and plays each drum hit once. "Quantize" puts each slice marker on a grid. The beat slicer has sixteen slots: "Extract" in the sample editor puts each selected slice into a slot of its own, and a slot with one slice is played higher or lower by the note. The button "Put in the song" of the chord progression editor is whole in a narrow window. Version 0.0.8 opens the projects of versions 0.0.1 to 0.0.7. An older version does not open a project that version 0.0.8 saved: it says that the project needs version 0.0.8. Until release 1.0.0, we cannot promise that the modules stay as they are. A module can change from one version to the next, and such a change can break a song that was made with an older version: it can sound different, or not play as it did. From 1.0.0 on, a module that changes in such a way is to keep its older version beside the new one. The way to do that is built: [design/MODULE_VERSIONS.md](design/MODULE_VERSIONS.md).
 
+**In the source after version 0.0.8, and not in the two downloads yet:**
+
+- The tab "Sample": the sample editor with a list of every sample of the project, a bench for samples that are in no slot, "Send to slots" in place of "Extract", and FLAC, Ogg Vorbis and MP3 files.
+- A vocoder, a drum machine of recorded drums, a stereo spread, a waveshaper, a notch filter and a lo-fi effect.
+- The reverb types "dungeon" and "cavern", and low notes that ring on at their own pitch in the reverb.
+- A steelpan in the tuned percussion, and a speed setting in the beat slicer.
+- A filter in the list of modules, a "Random" button in the panel of a module, and a presets menu that scrolls.
+
 | To read | What it is |
 |---|---|
 | [docs/MANUAL.md](docs/MANUAL.md) | The manual: how to use the program, by subject, with pictures |
@@ -164,8 +172,11 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 
 ### Samples
 
-- A sample editor: trim, cut, paste, fades with a length, reverse, normalise, gain, rate, bits, and a loop with crossfade.
-- Slice markers found with a sensitivity slider. Slices are selected and edited one by one.
+- A sample editor in a tab of its own: trim, cut, paste, fades with a length, silence, reverse, normalise, gain, rate, bits, and a loop with crossfade.
+- A list of every sample of the project, and a bench for samples that are in no slot. A bench sample is in a temporary file until the user keeps it in the project.
+- Slice markers found with a sensitivity slider. Slices are picked and edited one by one, in the wave or in a list.
+- "Send to slots": copies of the selection or of slices go to the slots of any module that loads a sample, or to a new module. The selection can also be dragged to a slot.
+- WAV, FLAC, Ogg Vorbis and MP3 files.
 - Reset to the sound as it was loaded.
 - A browser with search, favourites, tags, preview, presets and saved groups.
 
@@ -439,7 +450,7 @@ Two things to know everywhere:
 
 ## Files
 
-- A project is one `.noot` file (SQLite inside). It holds the song, its samples (unless the project keeps them in a folder beside it) and the whole undo history. The save format has a version number, now 48. Recordings are wav files in a folder beside the project. A file in any older format is upgraded when it is opened. A file from a newer version of the program is refused, with a message that says which version it needs.
+- A project is one `.noot` file (SQLite inside). It holds the song, its samples (unless the project keeps them in a folder beside it) and the whole undo history. The save format has a version number, now 49. Recordings are wav files in a folder beside the project. A file in any older format is upgraded when it is opened. A file from a newer version of the program is refused, with a message that says which version it needs.
 - Presets (`.nootpreset`) and saved groups (`.nootgroup`) are kept in the `presets` and `groups` folders of the settings folder. The presets that come with a module are not files.
 - Earlier versions had groups with no output of their own. A project from then gets an output for each group when it is opened, and the sound links that left a group are led through it (a step in the history that can be undone). A saved group from then gets its outputs when it is added.
 - Earlier versions had a Random modulator. A project, a preset or a saved group that holds one opens with an LFO of the random shape in its place, set to do the same.
@@ -563,6 +574,13 @@ Each package in the plan lists its limits. The ones most likely to be met:
 
 - The SF2 player does not read the modulators of a SoundFont file, and the pitch wheel and the sustain pedal do nothing to it. It has no chorus or reverb of its own: link it to those effects.
 - The list of instruments marks the one that is loaded by its name. On another machine, load the SoundFont file again before choosing another instrument.
+- The sample editor has no tempo, beats, bars, grid or stems yet. They are designed in [design/SAMPLE_EDITOR.md](design/SAMPLE_EDITOR.md), and are the next steps of the plan.
+- A bench sample that is kept is saved in the project as WAV, and not as FLAC: about 40 MB for a song of 4 minutes at 16 bits.
+- The sound of every bench sample is in memory while the project is open. Each edit of a sample keeps a whole copy of the sound for undo. For a bench sample that is not kept, each copy is also a temporary file. A song of some minutes is too long for many edits.
+- A bench sample that was kept and saved, and is then not kept, stays in the project file until the history is dropped. So does every sample that undo can bring back.
+- An Ogg Vorbis or an MP3 file is kept as a WAV of 16 bits.
+- The edits "Silence" and "Normalise", "Send" and the readers of FLAC, Ogg Vorbis and MP3 files were measured in tests and were not listened to.
+- With seven tabs, the top bar of a window narrower than about 1300 points has no choice of a light or a dark look. The choice is on the Settings tab.
 - A beat slicer has no pads view and no settings for each slice, and has no "Pattern from slices". It does not stretch a sample that has no slice markers: the clip player does that. A stretched slice starts to flutter at less than about half the tempo of its loop. "Beats" is one setting for all of its slots. A slice lights up in the sample editor while its key is held, not for as long as it sounds.
 - A beat slicer with "play on" on plays on from a slice through the rest of the sample as it is. It does not go round at the end of the sample.
 - A beat slicer in a project from before version 0.0.1 keeps its first slice on C-3: set "first note" to 60 for C-4.

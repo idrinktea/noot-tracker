@@ -2128,6 +2128,24 @@ How the answers are read:
 - The mockups H01 to H05 are approved, so the editor is built to them.
 - The visualizers (task 7 of the list above) wait until the sample editor is done: the newer request goes first.
 
+Decided without asking while step 1 was built (2026-12-30):
+
+- The tab "Sample" has no key. It keeps its sample while another tab is shown. A sample that the editor plays stops when the tab is left.
+- No new save format for the bench. An older program opens such a project without its bench.
+- "Normalise" takes the mean of the whole channel as the steady offset, and not the mean of the part.
+- "Silence" needs a selection or picked slices.
+- "Send" starts with these choices: the selection if there is one, else the picked slices, else all slices. The module of the sample, else the first module that loads a sample, else a new sample player. The first free slot. "Only free slots" on. "Fade the ends" on.
+- A piece is named by the sample and the number of its slice: "loop - 3".
+- A new module that a send makes has no links, as the module of a rendered sample has none.
+- An Ogg Vorbis or an MP3 file is kept as a WAV of 16 bits. The browser lists and previews FLAC, Ogg Vorbis and MP3 files too. MP3 is read with the crate `nanomp3` (MIT or Apache-2.0). The crate `symphonia` was not taken: its licence, MPL-2.0, is not on the list of the licence check.
+- The list of samples shows the filled slots, and not a row for each free slot.
+- A drag of the selection to a module goes to its first free slot. A drag to a slot replaces the sample of that slot.
+- The tools above the wave go into more rows in a narrow window.
+- The question at the save is asked once for each bench sample, not at every save.
+- The temporary files of the bench are deleted when the program closes. After a crash they stay, so that the autosaved copy has its sounds.
+- A kept bench sample is saved as WAV for now. FLAC inside the project is left for later: every reader of a stored sample must then know both kinds.
+- With seven tabs, a window narrower than about 1300 points has no choice of a light or a dark look in the top bar. The file buttons stay, and the choice is on the Settings tab.
+
 ---
 
 ## 20. Open questions
