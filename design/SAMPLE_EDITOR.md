@@ -334,6 +334,42 @@ Step 3 is built. It differs from the sections above in these points:
 - **Not built in step 3:** the keys S, M and T. The label that says where the stems came from. The list "Send from the lanes". The time that the work will take, before it starts. A new name or a new place for a lane. "Detect" and "Find slices" on a stem.
 - **Not tried:** "Hits and tones" and "Centre and sides" on recorded music. Nothing was listened to.
 
+### Steps 4 to 6 as they were built (2026-12-30)
+
+**Step 4, the test.** The files are the ONNX files of the Spleeter model with 4 stems, from the page named in section 11. Measured on a computer with 16 threads, with Linux:
+
+| | `rten` 0.28 | `tract` 0.23 |
+|---|---|---|
+| Reads the files as they are | Yes, also those with numbers of 16 bits | Yes, when the number of pieces is left open |
+| One net, 12 seconds of sound | 0.07 to 0.09 s | 1.2 s |
+| The numbers | The same as `tract` to six places | The same as `rten` to six places |
+| Size of a test program | 7 MB | 36 MB |
+| Crates that it brings | 15 | about 130 |
+| The build for Windows, under Wine | The same numbers, bit for bit, at the same speed | Not tried |
+
+- The decision: `rten`. Its licence is MIT or Apache-2.0, and the licence check passes with it. It adds about 4.5 MB to the program, which is 38 MB with it.
+- Memory: 187 MB for one piece of 12 seconds, 1.5 GB for 20 pieces at once. So the program shows a net one piece at a time.
+- How it sounds was not judged by ear. It was scored against true stems, on a song of 32 seconds that the program made: the recorded drums of the drum machine, a synth bass, the piano and a sung voice, each at about the same level. SDR, higher is cleaner: drums 11.5 dB, bass 4.9 dB, vocals 3.4 dB, other 2.6 dB. The mean is 5.6 dB. The paper of the model says 5.9 dB for recorded music. With the band up to 11 kHz in place of 16 kHz the figures are the same to 0.1 dB.
+- At 48 kHz the figures are 10.7, 4.5, 3.1 and 2.3 dB: the sample goes to 44.1 kHz and back.
+- Time in the program: 2.4 s for the song of 32 seconds, 17.3 s for 256 seconds of stereo sound.
+
+**Step 5, the model in the program.**
+
+- **The files.** The four "wide" files with numbers of 16 bits, 78.7 MB together, from a fixed revision of the page. The program knows the blake3 hash of each file and uses no other.
+- **The fetch (3.9).** "Get the model..." shows the address, the size, who serves the files and the licence. "Fetch 78.7 MB" then fetches, with the `curl` or the `wget` of the computer, told to speak https only. An address that does not start with "https://" is refused before a program runs. A file is written under a name that ends in ".part", and gets its name when it is whole and is the file that the program knows. "Stop the fetch" ends it. No crate was added for the network.
+- **By hand.** "Model files on this computer..." takes the four files from the folder of a file that the user chooses.
+- **The work (5.1).** The sound goes to two channels at 44.1 kHz. Looks of 4096 frames, one every 1024, in pieces of 512 looks. Each net says how strong each pitch is in its stem. The share of a stem is its square against the squares of all four. The first three stems are taken out of the mix with their shares. The fourth is what they leave.
+- **Where it is.** `crates/noot-app/src/model.rs`. The tests have no model: a stand-in net does one sum, and a stand-in for curl copies files of the computer.
+
+**Step 6, Demucs.**
+
+- The dialog offers "Demucs" when a program named `demucs` is in a folder of PATH.
+- The program writes the sample, or the selection, as a WAV file into a folder of its own, runs `demucs -o OUT --float32 --clip-mode none FILE`, and reads each WAV file that Demucs writes as a lane. What Demucs says of how far it is, is shown. "Stop" stops Demucs. The folder is deleted after.
+- NootTracker fetches nothing for Demucs. The dialog says that Demucs fetches its own model, and what its makers say about its licence.
+- Where it is: `crates/noot-app/src/demucs.rs`. The tests run a stand-in program.
+- Tried by hand with Demucs 4.1.0 on Linux, with no graphics card, on the song of 32 seconds: 22 seconds, of which 14 were its start and the fetch of its own model. SDR: drums 17.5 dB, bass 6.9 dB, vocals 0.0 dB, other 0.3 dB. Demucs did not take the sung voice of VocalNoot for a voice: this song is a poor test of the vocals of any model. The stems of Demucs add up to the sample to -32 dB.
+- The fetch of step 5 was tried by hand on Linux through the program, with `curl` and with `wget`: 79 MB in 10 seconds, and stems were made with the files that came.
+
 Steps 1 to 3 give the whole way of working that was asked for: load a song, see its tempo and its bars, cut it by bars, send the cuts to slots, with stems from files. Step 5 puts the separation inside.
 
 ## 10. Questions, and the answers of the user (2026-12-30)

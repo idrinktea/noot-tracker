@@ -743,6 +743,7 @@ Candidates, to be confirmed (maintenance, licence) when the stage that needs eac
 | Project file, settings | `rusqlite` with SQLite built in; `serde` and `serde_json` (all in use) |
 | Shared, unchanging collections | `Arc` and `Vec` from the standard library so far: an edit copies a list of pointers. `im` if a project grows large enough to need it |
 | Screen | `winit`, `wgpu`, `egui` with `egui-wgpu` and `egui-winit`; `pollster` to wait for the graphics device |
+| Running the model for stems | `rten` and `rten-tensor` (in use): they run the ONNX files of the Spleeter model, which the user fetches. The fetch itself is done by the `curl` or the `wget` of the computer, so the program has no network code |
 | Loading drop-in modules | `libloading` |
 | Plugins | `clap-sys` (CLAP) and `vst3` (VST3), which are bindings only; our own structs for LV2, with `oxttl` to read its text files; `x11rb` for their windows; `cc` for the few lines of C in the guard |
 | Link | `rusty_link` |

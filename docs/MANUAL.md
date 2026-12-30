@@ -840,12 +840,24 @@ The tab "Sample" is the sample editor. "Edit" beside a slot in the panel of a mo
 
 ![A drum loop with its hits and its tones as two stems, each a lane under the sample](images/sample-stems.png)
 
-- "Stems" opens the dialog "Stems". It has three ways to get stems.
+- "Stems" opens the dialog "Stems". It has these ways to get stems.
+
+![The dialog "Stems", on a computer that does not have the model yet](images/sample-stems-dialog.png)
+
+- "Spleeter model": four lanes: vocals, drums, bass and other, which is the rest. The model is that of Deezer, from 2019. Each stem has some of the other sounds in it, and can sound thin or watery. It is good enough to sample from.
+- The program has no model in it. The model is 4 files, 78.7 MB together. "Get the model..." shows where the files come from, how large they are, who serves them and which licence they have. The program fetches them only when you then press "Fetch 78.7 MB". "Stop the fetch" ends a fetch.
+- The program fetches over https only, with the `curl` or the `wget` of the computer. It uses a file only when it is the file that this version of the program knows.
+- The other way to get the model: fetch the four files with a browser, from the page that the dialog shows. Then press "Model files on this computer..." and choose one of them. The files are `vocals.wide.fp16.onnx`, `drums.wide.fp16.onnx`, `bass.wide.fp16.onnx` and `other.wide.fp16.onnx`.
+- The files go into the folder `models/spleeter-4stems` of the settings folder. They are not part of a project. To take the model off the computer, delete that folder.
+- The model takes about 17 seconds for four minutes of stereo sound, on a computer with 16 threads. It needs about 1.5 GB of memory in that time.
+- "Demucs": four lanes, cleaner than those of the Spleeter model. Demucs is a program of its own: see https://github.com/adefossez/demucs. The dialog offers it only when the program `demucs` is in a folder of PATH.
+- NootTracker runs Demucs on the sample, or on the selection, and reads its files back. This can take minutes. The first time, Demucs fetches its own model from the internet. Its makers say that the licence of that model is not clear: it was trained on music that was for research only.
 - "Stem files": the files that another program or a web service made from the song. "Add a stem file..." reads one file as one lane, with the name of the file. The dialog stays open for the next file.
 - A stem file must be as long as the sample, to a tenth of a second. So add the stem files before you trim or cut the sample. A file with the name of a lane that is there replaces the sound of that lane.
 - "Hits and tones": two lanes, built in. The hits are what starts suddenly: drums, plucks. The tones are what sounds on: chords, bass, voice. It takes the drums out of a loop. It does not tell instruments apart.
 - "Centre and sides": two lanes of a stereo sample, built in. The centre is what the two sides have in common: often the voice, the kick and the bass together. The sides are what is left.
-- The two built-in ways work on the selection or on the whole sample. Stems of the selection are silent outside it. The two stems add up to the sample. They take the place of the stems that the sample had.
+- Each way but "Stem files" works on the selection or on the whole sample. Stems of the selection are silent outside it. They take the place of the stems that the sample had.
+- The stems of the Spleeter model and of the two built-in ways add up to the sample. The stems of Demucs nearly do.
 - The work runs in the background. The dialog and the right column say how far it is, and each has "Stop". "Hits and tones" takes about 11 seconds for four minutes of stereo sound. You can use the editor in that time. If the sound of the sample changes in that time, the sample does not get the stems.
 - The selection, the grid and the slice markers go through all lanes.
 - "S" on the head of a lane: only the lanes with S are heard. "M": the lane is not heard. With an M on a stem, the other stems are heard together, and "Mix" is not. A lane that is not heard is faint. S and M are for listening only.

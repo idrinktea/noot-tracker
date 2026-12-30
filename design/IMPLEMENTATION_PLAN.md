@@ -1528,7 +1528,14 @@ How the new packages are meant to be built:
   - Measured in a release build, on four minutes of stereo sound at 44.1 kHz: "Hits and tones" 10.9 seconds, "Centre and sides" 1.1 seconds, a cut on three lanes 1.6 seconds.
   - Limits: the two built-in ways were tried on sounds that the tests make, and not on recorded music. Nothing was listened to.
   - `./check.sh` passes after S6.96 (2026-12-30): 6984 tests over both profiles, none failed, and the licence check.
-- S6.97 and on: the steps 4 to 6 of the design. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
+- S6.97, done (2026-12-30). The editor "Sample", steps 4 to 6 of the design: stems from the Spleeter model, and from Demucs.
+  - a. The test of step 4: `rten` runs the model, and `tract` gives the same numbers. The figures are in `design/SAMPLE_EDITOR.md` under "Steps 4 to 6 as they were built".
+  - b. The model in the program (`crates/noot-app/src/model.rs`): the nets with `rten`, the looks and the shares, the last stem as the rest.
+  - c. The fetch of the model, when the user says so, with `curl` or `wget` over https. The files of the model from a folder of the computer.
+  - d. Demucs (`crates/noot-app/src/demucs.rs`): found in PATH, run on a file, its files read back.
+  - e. The dialog "Stems": the model and its state, the question before a fetch, the fetch, Demucs when it is found.
+  - f. A change of the rate of a sample keeps the weights of each place between two frames.
+  - Tests: `model` of the app (21), `sample` of the app (121) and of the UI (40).
 - Then task 7 of the list of 2026-12-30: the visualizers.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.

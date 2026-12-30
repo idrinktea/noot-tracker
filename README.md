@@ -13,7 +13,8 @@ The project name is NootTracker. The program calls itself noot. It is written in
 **In the source after version 0.0.8, and not in the two downloads yet:**
 
 - The tab "Sample": the sample editor with a list of every sample of the project, a bench for samples that are in no slot, "Send to slots" in place of "Extract", and FLAC, Ogg Vorbis and MP3 files.
-- A sample on the bench can have stems, each a lane under it: from the stem files of another program, or from the built-in "Hits and tones" and "Centre and sides". A lane has solo and mute for listening, and a tick for the edits and for "Send".
+- A sample on the bench can have stems, each a lane under it. The stems come from the Spleeter model (vocals, drums, bass and other), from a Demucs that is installed on the computer, from the stem files of another program, or from the built-in "Hits and tones" and "Centre and sides". A lane has solo and mute for listening, and a tick for the edits and for "Send".
+- The program has no model in it. It fetches the Spleeter model (78.7 MB) only when the user asks for it, after it said what it fetches, from where and under which licence.
 - A sample can have a tempo: typed, tapped, set from a selection of some bars, or found by "Detect" with the hits and the beats. The editor has a grid of beats and bars, a snap to hits, beats, bars or markers, and "Slice by grid".
 - A vocoder, a drum machine of recorded drums, a stereo spread, a waveshaper, a notch filter and a lo-fi effect.
 - The reverb types "dungeon" and "cavern", and low notes that ring on at their own pitch in the reverb.
@@ -180,7 +181,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 - The tempo of a sample: typed, tapped, set from a selection of some bars, or found by "Detect". A grid of beats and bars, steady or with a line at each beat that was found, and a tick at each hit.
 - A snap to zero crossings, hits, beats, bars or slice markers. Slice markers at every beat or every few bars.
 - "Send to slots": copies of the selection or of slices go to the slots of any module that loads a sample, or to a new module. The selection can also be dragged to a slot.
-- Stems of a bench sample, each a lane under it: the stem files of another program, or the built-in "Hits and tones" and "Centre and sides". Solo and mute for listening. The edits and "Send" work on the lanes that are ticked.
+- Stems of a bench sample, each a lane under it: from the Spleeter model, from an installed Demucs, from the stem files of another program, or from the built-in "Hits and tones" and "Centre and sides". Solo and mute for listening. The edits and "Send" work on the lanes that are ticked.
 - WAV, FLAC, Ogg Vorbis and MP3 files.
 - Reset to the sound as it was loaded.
 - A browser with search, favourites, tags, preview, presets and saved groups.
@@ -579,7 +580,17 @@ Each package in the plan lists its limits. The ones most likely to be met:
 
 - The SF2 player does not read the modulators of a SoundFont file, and the pitch wheel and the sustain pedal do nothing to it. It has no chorus or reverb of its own: link it to those effects.
 - The list of instruments marks the one that is loaded by its name. On another machine, load the SoundFont file again before choosing another instrument.
-- The program does not take a song apart into drums, bass and voice by itself yet. Stems of instruments come from the files of another program, with "Stem files". A model inside the program is the next step of [design/SAMPLE_EDITOR.md](design/SAMPLE_EDITOR.md).
+- The Spleeter model was scored on one song of 32 seconds that the program made itself: the recorded drums of the drum machine, a synth bass, the piano and a sung voice. The stems were 11.5 dB (drums), 4.9 dB (bass), 3.4 dB (vocals) and 2.6 dB (other) nearer to the true ones than noise is, which is the measure SDR. It was not tried on recorded music, and nothing was listened to.
+- The Spleeter model is from 2019. Programs with a newer model give cleaner stems. The "Demucs" way gives such stems, with a program that the user installs.
+- The Spleeter model works at 44.1 kHz. A sample at another rate is changed to that rate and back. What that loses goes to the lane "other".
+- Four minutes of stereo sound take the Spleeter model about 17 seconds on a computer with 16 threads, and about 1.5 GB of memory. All threads are used: a song that plays at the same time can drop out.
+- The program fetches the model with the `curl` or the `wget` of the computer. Windows 10 and later have `curl`. With neither of them, fetch the four files with a browser and use "Model files on this computer...".
+- The files of the model are on the account of a third person at Hugging Face, not of Deezer, who made the model. The program uses only the files whose contents it knows. If the account takes the files away, the fetch fails.
+- The licence of the trained model: the paper of Deezer says MIT. The page of Deezer names the licence of the code only. The dialog says so before a fetch.
+- The "Demucs" way was tried by hand with Demucs 4.1.0 on Linux, on the song of 32 seconds: it took 22 seconds with no graphics card. Its drums and its bass were cleaner than those of the Spleeter model (17.5 dB and 6.9 dB). It did not take the sung voice of VocalNoot for a voice. It was not tried on Windows.
+- The fetch of the model was tried by hand on Linux, with `curl` and with `wget`: 79 MB in 10 seconds. It was not tried on Windows.
+- The "Demucs" way looks for a program named `demucs` in the folders of PATH. A Demucs that is installed another way is not found. NootTracker gives Demucs no settings: it uses its default model, and the graphics card when Demucs finds one.
+- The makers of Demucs say that the licence of its model is not clear. NootTracker does not fetch that model: Demucs does, the first time it runs.
 - "Hits and tones" and "Centre and sides" were measured in tests and were not listened to. "Hits and tones" was tried on sounds that the tests make: a held note with bursts of noise, and a drum loop over a chord. A hit with a long tail, as a kick drum has, is partly in the tones.
 - A stem file must be as long as the sample, to a tenth of a second: add the stem files before the sample is trimmed or cut. A stem file that starts a little early or late is not moved into place.
 - Each stem is a whole sound of the size of the sample, in memory and on the disk. An edit of the length of a long sample writes every lane again: a cut in four minutes of stereo sound with two stems took 1.6 seconds, and the program waits in that time.

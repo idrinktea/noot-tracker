@@ -2187,6 +2187,23 @@ Decided without asking while step 3 was built (2026-12-30):
 - No new save format. `stems` of a bench sample is left out of the file when it is empty. An older program drops it.
 - Not built from the mockups H04 and H05: the keys S, M and T for the lane under the pointer. The label that says where the stems came from. The list "Send from the lanes": the ticks are on the heads, and the send button says how many samples go. The time that the work will take, before it starts. The table "What to expect", which is for the model of step 5.
 
+Decided without asking while steps 4 to 6 were built (2026-12-30):
+
+- The test of step 4 chose the crate `rten`. It reads the files of the model as they are, gives the same numbers as `tract` to six places, is about 20 times as fast, and adds about 4.5 MB to the program. `tract` adds about 30 MB.
+- The files of the model are the four "wide" files with numbers of 16 bits, 78.7 MB together. They separate up to 16 kHz. The other files of the same page separate up to 11 kHz only, and are as large.
+- The address has the revision of the page in it, so that the files cannot change. The program also knows the blake3 hash of each file, and uses no file with another hash. This holds for files that the user chooses too.
+- The program fetches with the `curl` or the `wget` of the computer, and not with a crate. So the program has no network code of its own and no new licence to pass. The design had named a new crate. Each of the two programs is told to speak https only, also when the address sends it on.
+- The fetch has two steps, as answer 4 asks: "Get the model..." shows the address, the size, who serves the files and the licence. Only "Fetch 78.7 MB" then fetches. Nothing is fetched at another time.
+- The model is kept in the folder `models/spleeter-4stems` of the settings folder, not in a project. There is no button that deletes it.
+- The dialog "Stems" starts on "Spleeter model" (answer 5: "default to spleeter").
+- The lanes have the names that the files of the model have: vocals, drums, bass, other.
+- The lane "other" is what the first three stems leave of the sample. So the four stems add up to the sample at each rate.
+- The model is shown 16 kHz of each look. Above that, a stem gets the share that it has in the look on the whole.
+- A change of the rate of a sample now works out its weights once for each place between two frames. It gives the same sound, and is about four times as fast from 48 kHz to 44.1 kHz. The edit "Rate" and a paste between two rates use it too.
+- Demucs is looked for when the dialog opens, under the name `demucs` in the folders of PATH. It is run with `-o`, `--float32` and `--clip-mode none`, on a WAV file of the sample or of the selection. Each WAV file that it writes becomes a lane with the name of the file. The program gives Demucs no model name and no other setting.
+- NootTracker never fetches the model of Demucs. The dialog says that Demucs fetches its own model the first time, and what its makers say about the licence.
+- Not built: a choice of the model or of its files, the graphics card for the Spleeter model, a button that deletes the model, a setting for where Demucs is.
+
 ---
 
 ## 20. Open questions
