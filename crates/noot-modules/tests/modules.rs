@@ -25,6 +25,7 @@ use noot_modules::{Mixer, Multiband, Sf2, Slicer, Splitter, mixer, multiband, sf
 use noot_modules::{Rave, rave};
 use noot_modules::{Spread, spread};
 use noot_modules::{Vocoder, vocoder};
+use noot_modules::{Waveshaper, waveshaper};
 use noot_modules::{chord, curve, envelope, maths, midi_cc, note_value, steps};
 use noot_modules::{compressor, delay, distortion, drums, eq, filter, lfo, limiter, reverb, sampler, synth};
 
@@ -11878,4 +11879,152 @@ fn the_side_high_gain_of_a_stereo_spread_makes_the_highs_of_the_difference_loude
         (highs_of_the_side(-12.0), highs_of_the_side(0.0), highs_of_the_side(12.0));
     assert!(louder > 10.0 * as_it_is && quieter < 0.1 * as_it_is, "{quieter}, {as_it_is}, {louder}");
     assert!((middle_after / middle_before - 1.0).abs() < 1e-4, "the middle is left alone");
+}
+
+// ---- Waveshaper: the wave of a sound bent along a curve
+
+/// A waveshaper of one type, with no drive and its volume as it is: what comes out is
+/// what the curve makes of the sound.
+fn shaper(kind: usize) -> Play<'static> {
+    let table = table::<Waveshaper>();
+    Play::new(table).set(waveshaper::KIND, kind as f32).set(waveshaper::DRIVE, 0.0).set(waveshaper::VOLUME, 0.0)
+}
+
+/// What a waveshaper makes of a tone of 440 Hz, once it has settled.
+fn shaped(play: Play, level: f32) -> Vec<f32> {
+    let input = tone_for(0.5, 440.0, level);
+    Play { input: &input, ..play }.run(table::<Waveshaper>(), 24_000).0[12_000..].to_vec()
+}
+
+/// How loud the overtones of a tone of 440 Hz are in a sound: the tone itself first, then
+/// the second, and so on up to the eighth.
+fn up_to_the_eighth(sound: &[f32]) -> Vec<f32> {
+    (1..=8).map(|times| level_at(sound, 440.0 * times as f32)).collect()
+}
+
+#[test]
+fn the_soft_curve_leaves_a_quiet_sound_as_it_is_and_holds_a_loud_one_under_the_ceiling() {
+    let quiet = shaped(shaper(waveshaper::SOFT), 0.05);
+    assert!((peak(&quiet) - 0.05).abs() < 0.001, "{}", peak(&quiet));
+    let loud = shaped(shaper(waveshaper::SOFT).set(waveshaper::DRIVE, 36.0), 1.0);
+    assert!(peak(&loud) > 0.9 && peak(&loud) < 1.1, "{}", peak(&loud));
+    // A wave that is held under a ceiling on both sides alike has the odd overtones only.
+    let found = up_to_the_eighth(&loud);
+    assert!(found[2] > 0.2 * found[0] && found[1] < 0.01 * found[0], "{found:?}");
+}
+
+#[test]
+fn the_shape_of_the_soft_curve_is_how_sharp_its_bend_is() {
+    // A tone at half the ceiling. A round bend has turned it down already, and a sharp one
+    // has not reached it.
+    let at_half = |shape: f32| peak(&shaped(shaper(waveshaper::SOFT).set(waveshaper::SHAPE, shape), 0.5));
+    assert!((at_half(0.0) - 0.333).abs() < 0.01, "round: a third, and not a half ({})", at_half(0.0));
+    assert!((at_half(1.0) - 0.5).abs() < 0.01, "sharp: as it came in ({})", at_half(1.0));
+}
+
+#[test]
+fn the_fold_curve_turns_a_wave_back_from_the_ceiling() {
+    // A tone that is pushed to three times the ceiling goes up to it, back down to the
+    // floor, and up again, in each half of its wave: it crosses the middle three times as often.
+    let folded = shaped(shaper(waveshaper::FOLD).set(waveshaper::DRIVE, 9.54), 1.0);
+    assert!(peak(&folded) < 1.1, "{}", peak(&folded));
+    let plain = shaped(shaper(waveshaper::FOLD), 0.5);
+    assert_eq!(cycles(&folded), 3 * cycles(&plain));
+
+    // Sharp turns give overtones all the way up. Round turns give none above the tenth or so.
+    let from_the_15th_up = |shape: f32| {
+        let play = shaper(waveshaper::FOLD).set(waveshaper::DRIVE, 9.54).set(waveshaper::SHAPE, shape);
+        let sound = shaped(play, 1.0);
+        (15..=25).map(|times| level_at(&sound, 440.0 * times as f32)).sum::<f32>()
+    };
+    let (sharp, round) = (from_the_15th_up(0.0), from_the_15th_up(1.0));
+    assert!(sharp > 0.02 && round < 0.1 * sharp, "sharp {sharp}, round {round}");
+}
+
+#[test]
+fn the_rectify_curve_takes_the_lower_half_of_the_wave_away_or_turns_it_up() {
+    let made_of =
+        |shape: f32| up_to_the_eighth(&shaped(shaper(waveshaper::RECTIFY).set(waveshaper::SHAPE, shape), 0.25));
+    let (as_it_is, half_gone, turned_up) = (made_of(0.0), made_of(0.5), made_of(1.0));
+    assert!(as_it_is[1] < 0.01 * as_it_is[0], "at 0 the tone is as it came in: {as_it_is:?}");
+    assert!(half_gone[1] > 0.3 * half_gone[0], "half way, the tone and its octave: {half_gone:?}");
+    assert!(turned_up[0] < 0.01 * turned_up[1], "right up, the octave and no more of the tone: {turned_up:?}");
+}
+
+#[test]
+fn the_harmonic_curve_turns_a_full_level_tone_into_one_of_its_overtones() {
+    for (shape, overtone) in [(0.0, 2), (0.5, 5), (1.0, 8)] {
+        let found = up_to_the_eighth(&shaped(shaper(waveshaper::HARMONIC).set(waveshaper::SHAPE, shape), 1.0));
+        for (at, level) in found.iter().enumerate() {
+            if at + 1 == overtone {
+                assert!(*level > 0.9, "shape {shape}: overtone {overtone} at full level: {found:?}");
+            } else {
+                assert!(*level < 0.02, "shape {shape}: and nothing at overtone {}: {found:?}", at + 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_dead_zone_curve_lets_nothing_through_that_is_quieter_than_its_zone() {
+    // Half way, the zone is 0.45 wide.
+    let zone = || shaper(waveshaper::DEAD_ZONE).set(waveshaper::SHAPE, 0.5);
+    assert!(peak(&shaped(zone(), 0.4)) < 0.001, "{}", peak(&shaped(zone(), 0.4)));
+    let tips = peak(&shaped(zone(), 0.9));
+    assert!((tips - 0.82).abs() < 0.05, "of a tone of 0.9 the tips come through, at full size: {tips}");
+}
+
+#[test]
+fn the_bias_of_a_waveshaper_bends_the_two_halves_of_the_wave_unevenly() {
+    let even = |bias: f32| {
+        let play = shaper(waveshaper::SOFT).set(waveshaper::DRIVE, 12.0).set(waveshaper::BIAS, bias);
+        let found = up_to_the_eighth(&shaped(play, 0.5));
+        found[1] / found[0]
+    };
+    assert!(even(0.0) < 0.001, "with none there is no even overtone: {}", even(0.0));
+    assert!(even(0.5) > 0.1, "with some, the octave is there: {}", even(0.5));
+
+    // Silence stays silence, wherever the bias puts it on the curve.
+    let silence = vec![0.0; 4800];
+    for kind in [waveshaper::SOFT, waveshaper::HARMONIC, waveshaper::DEAD_ZONE] {
+        let play = Play { input: &silence, ..shaper(kind) }.set(waveshaper::BIAS, 1.0);
+        assert_eq!(peak(&play.run(table::<Waveshaper>(), 4800).0), 0.0, "type {kind}");
+    }
+}
+
+#[test]
+fn a_waveshaper_adds_few_false_tones_and_its_high_cut_takes_the_top_off() {
+    // The curve is run at four times the sample rate. With a flat cut and a lot of drive,
+    // what folds back is a quarter of what plain clipping leaves (see the test of the fuzz).
+    let hard = Play::new(table::<Waveshaper>()).set(waveshaper::DRIVE, 30.0).set(waveshaper::SHAPE, 1.0);
+    let found = false_tones(table::<Waveshaper>(), hard);
+    assert!(found.iter().all(|level| *level < 0.02), "{found:?}");
+
+    // A tone of 440 Hz that is all but a square wave, and its seventh overtone at 3080 Hz.
+    let seventh = |high_cut: f32| {
+        let play = shaper(waveshaper::SOFT).set(waveshaper::DRIVE, 36.0).set(waveshaper::HIGH_CUT, high_cut);
+        let found = up_to_the_eighth(&shaped(play, 1.0));
+        found[6] / found[0]
+    };
+    assert!(seventh(1000.0) < 0.5 * seventh(20_000.0), "{} against {}", seventh(1000.0), seventh(20_000.0));
+}
+
+#[test]
+fn the_mix_and_the_volume_of_a_waveshaper() {
+    // With no mix the sound comes out as it went in, 24 frames late: the time the bending takes.
+    let input = tone(440.0, 0.5);
+    let play = Play { input: &input, ..Play::new(table::<Waveshaper>()) }.set(waveshaper::DRIVE, 48.0);
+    let (left, _) = play.set(waveshaper::MIX, 0.0).run(table::<Waveshaper>(), 9600);
+    assert_eq!(left[24..], input[..9576]);
+
+    let at = |volume: f32| peak(&shaped(shaper(waveshaper::SOFT).set(waveshaper::VOLUME, volume), 0.05));
+    assert!((at(-6.02) / at(0.0) - 0.5).abs() < 0.01, "6 dB down is half as loud");
+}
+
+#[test]
+fn a_new_waveshaper_gives_a_sound_back_about_as_loud_as_it_came_in() {
+    let input = tone_for(0.5, 440.0, 0.5);
+    let (left, _) = Play { input: &input, ..Play::new(table::<Waveshaper>()) }.run(table::<Waveshaper>(), 24_000);
+    let louder = 20.0 * (loudness(&left[12_000..]) / loudness(&input)).log10();
+    assert!(louder.abs() < 3.0, "{louder} dB");
 }

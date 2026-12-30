@@ -78,6 +78,7 @@ pub mod tape_stop;
 pub mod uta;
 pub mod vocal;
 pub mod vocoder;
+pub mod waveshaper;
 pub mod wavetable;
 pub mod width;
 pub mod wind;
@@ -155,6 +156,7 @@ pub use tape_stop::TapeStop;
 pub use uta::Uta;
 pub use vocal::Vocal;
 pub use vocoder::Vocoder;
+pub use waveshaper::Waveshaper;
 pub use wavetable::Wavetable;
 pub use width::Width;
 pub use wind::{Brass, Woodwind};
@@ -205,6 +207,7 @@ pub static MODULES: &[&ModuleTable] = &[
     table::<Distortion>(),
     table::<Fuzz>(),
     table::<Overdrive>(),
+    table::<Waveshaper>(),
     table::<Feedbacker>(),
     table::<Eq>(),
     table::<Compressor>(),

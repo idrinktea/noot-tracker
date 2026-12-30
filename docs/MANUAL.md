@@ -207,7 +207,7 @@ The [reference](REFERENCE.md#modules) lists every module with all its settings. 
 | Dynamics | Compressor, multi-band compressor, limiter, gate |
 | EQ and filter | Filter, equaliser |
 | Delay and reverb | Delay, reverb |
-| Drive | Distortion, fuzz, overdrive, feedbacker, bit crusher |
+| Drive | Distortion, fuzz, overdrive, waveshaper, feedbacker, bit crusher |
 | Modulation effects | Chorus, flanger, phaser, ring modulator, vocoder, pitch shifter, stereo spread |
 | Live effects | Beat repeat, tape stop, glitch, effects loop |
 | Note effects | Arpeggiator, chord generator, bouncing ball |
@@ -273,6 +273,15 @@ Some things that are not plain from the knobs:
   - **Cavern.** Twice as big as the biggest hall. Its echoes wander from one side to the other and back, in 5 seconds. "movement" makes them wander faster, down to 1.5 seconds.
   - In a dungeon and in a cavern, the character is how much the sub-bass swells after the sound: a little in a dungeon, over 0.6 seconds, and a lot in a cavern, over 1.5 seconds. What swells is the part of the sound below 80 Hz. A sound with no low end gets no swell.
   - The low end of every type goes round long echoes of its own, so that a bass note rings on at its own pitch. "low cut" keeps the low end out of the space.
+- **Waveshaper.** Bends the wave of a sound along a curve, which adds overtones. "drive" pushes the sound into the curve, and "volume" brings the level back.
+  - "type" is the curve, and "shape" is the thing that belongs to the type.
+  - **soft** leans towards a ceiling. The shape is how sharp the bend is: round at 0, a flat cut at 100 %.
+  - **fold** turns back from the ceiling, and again from the floor: the more drive, the more turns. The shape is how round the turns are. Round turns sound smoother.
+  - **rectify** works on the lower half of the wave. At 0 the wave is as it came. Half way the lower half is gone. At 100 % it is turned up, and the sound is an octave higher.
+  - **harmonic** turns a tone at full level into one of its overtones. The shape chooses which: the second at 0, the fifth half way, the eighth at 100 %. A quieter tone gives a mix of the tone and its overtones, so the sound changes as a note dies away. Give it one note at a time.
+  - **dead zone** lets nothing through that is quiet. The shape is how wide the zone is. Only the tips of a loud wave come through: thin and broken, as a pedal whose battery is flat.
+  - "bias" moves the sound up or down the curve, so that the two halves of the wave are bent unevenly. That adds the even overtones (the octave first), which most of the curves do not give by themselves.
+  - The module "Distortion" is the plain tool, with three curves. The waveshaper runs its curve at four times the sample rate, so it leaves far fewer false tones in a high sound. It is 24 frames late for that, and the program makes up for it.
 - **Stereo spread.** Makes a sound wider. It adds a difference between the left and the right that the sound did not have, so it also widens a sound that is the same on both sides.
   - "spread" is how much of that difference is added. "width" is for the difference that the sound came in with: 0 is mono, 100 % leaves it, 200 % doubles it.
   - "type" is what the difference is made from. "diffuse" is a copy of the sound that is smeared in time: the most natural. "delay" is a late copy: more hollow. "detune" is a late copy at a pitch a little higher ("detune", in cents): it moves. "Haas" makes the right side late: the widest.

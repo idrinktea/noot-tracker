@@ -301,7 +301,7 @@ fn modules_are_listed_in_groups_by_what_they_do_and_are_found_by_the_name_of_the
     studio.run(Action::SearchBrowser("live effects".into()));
     assert_eq!(listed(&studio), ["Beat repeat", "Effects loop", "Glitch", "Tape stop"]);
     studio.run(Action::SearchBrowser("drive".into()));
-    assert_eq!(listed(&studio), ["Bit crusher", "Distortion", "Feedbacker", "Fuzz", "Overdrive"]);
+    assert_eq!(listed(&studio), ["Bit crusher", "Distortion", "Feedbacker", "Fuzz", "Overdrive", "Waveshaper"]);
 }
 
 #[test]

@@ -640,6 +640,7 @@ The sample editor is not a separate workspace. It opens from inside any module t
 - Echo / delay, with characters that can be switched on (see "Delay details")
 - Reverb, with a choice of types (see "Reverb details")
 - Distortion
+- **Waveshaper** (asked for on 2026-12-30) - bends the wave of a sound along a curve. Five curves: soft, fold, rectify, harmonic, dead zone. Drive, type, shape (the thing that belongs to the type), bias, high cut, mix and volume.
 - **Fuzz** - a thick, sustaining fuzz, loosely after guitar pedals such as the Big Muff. Sustain, tone (with the scooped middle such pedals have) and volume. A module of its own, not a setting of the distortion.
 - **Overdrive** - the soft, uneven clipping of a valve amplifier pushed hard, which answers to how hard it is played. Turned up, it moves towards the sound of a Tube Screamer: less bass going in, a bump in the middle. Drive, tone and level. A module of its own as well.
 - **Feedbacker** (asked for on 2026-12-23, after research and a design: `design/FEEDBACK.md`) - the feedback of a guitar amplifier that is turned up loud. "This won't literally feed the sound back, but will be designed to mimic feedback from an amp".
@@ -1523,7 +1524,7 @@ A side panel that can be shown or hidden on any workspace.
 - Modules are listed in groups by what they do, not in one long list:
   - The inputs, in four groups: **Synths**, for sounds that are worked out. **Drums**, for the drum machine and the drum synths (asked for on 2026-12-30). **Sample-Based**, for modules that load samples (the SoundFont player is one of them). **Other Input**, for the rest.
   - **Voice Manipulation**: AutoNoot, VocalNoot and UtaNoot
-  - **Effects**, in smaller groups: dynamics (compressor, limiter, gate), EQ and filter, delay and reverb, drive (distortion, fuzz, overdrive, bit crusher), modulation effects (chorus, flanger, phaser, ring modulator, vocoder, pitch shifter, stereo spread), note effects, and utility (mixer, splitter, stereo width)
+  - **Effects**, in smaller groups: dynamics (compressor, limiter, gate), EQ and filter, delay and reverb, drive (distortion, fuzz, overdrive, waveshaper, bit crusher), modulation effects (chorus, flanger, phaser, ring modulator, vocoder, pitch shifter, stereo spread), note effects, and utility (mixer, splitter, stereo width)
   - **Modulators**
   - **Outputs**
 - The list for adding a module in the module editor has the same groups, on pages. Asked for on 2026-12-23: "When you press tab for Add module, it should initially show favourites (grouped by type), then pressing tab again (or use navigation buttons) will show input modules, then effects, then modulators then plugins - this will cycle round, and shift-tab will go backwards."
@@ -2071,6 +2072,15 @@ These seven are in the queue behind the five tasks above. The work on them start
    - Decided: "movement" also sets how fast the echoes of a cavern wander: there and back in 5 seconds with none, in 1.5 seconds with all of it. The low end does not wander: a bass that moves from side to side is hard to listen to.
    - Decided: a dungeon is turned down by 4 dB, because a space whose level falls slowly holds more sound. Hiss then comes out 4 dB quieter than it went in, and a sound from the middle as loud as out of a hall.
    - Limit: both were measured in tests and were not listened to.
+4. **A waveshaper** (section 7, "Waveshaper"). The research gave twelve curves and ten settings that such effects have. Five curves and seven settings were built.
+   - The five curves are the ones that differ most from each other: "soft" (a ceiling, from a round bend to a flat cut), "fold", "rectify", "harmonic" (a Chebyshev curve: a full-level tone becomes one overtone) and "dead zone".
+   - Decided: one knob, "shape", is the thing that belongs to the type, as "character" is in the reverb. So one curve covers what would be two or three: the soft curve with its shape right up is a hard clip, and the fold goes from the fold of a triangle to the fold of a sine.
+   - Decided: "bias" in place of curves of their own for a valve and a diode. A soft curve with bias gives the uneven halves that those have.
+   - Decided: the curve always runs at four times the sample rate. There is no setting for quality.
+   - Decided: silence stays silence. What the curve gives for silence is taken off, also with bias, and a steady push to one side is filtered out.
+   - Decided: the settings are named as those of the distortion, but for "high cut", which is the name that the style guide has for it.
+   - Not built: a picture of the curve in the panel. The parts that a panel is made of have none that draws a curve. Not built: a curve that the user draws, steps (the bit crusher has them), a level that sets itself.
+   - Limit: it was measured in tests and was not listened to.
 
 ---
 

@@ -1473,6 +1473,11 @@ How the new packages are meant to be built:
   - `LONGEST_SCALE` is 8, for the cavern at its biggest. The damping of an echo is now kept in the echo (`Echo::damp`), because each echo of a dungeon has its own.
   - Tests: five new ones under "Dungeon and cavern". The list of types in the tests has ten.
   - `./check.sh` passes after S6.90 (2026-12-30): 6730 tests over both profiles, none failed, and the licence check.
+- S6.91, done (2026-12-30). A waveshaper, as asked: "Add a waveshaper effect module".
+  - `noot.waveshaper` (`crates/noot-modules/src/waveshaper/v1/mod.rs`), with the drive effects. Seven settings: "drive", "type" (soft, fold, rectify, harmonic, dead zone), "shape", "bias", "high cut", "mix", "volume".
+  - `bend(kind, shape, x)` is the curve. It runs inside `noot_dsp::Oversampler`, at four times the sample rate. The module is 24 frames late and says so (`latency`), and the dry sound for "mix" is held back by as much.
+  - What the curve gives at the bias is taken off each frame, so that silence stays silence. A filter at 10 Hz takes off the steady push that an uneven curve leaves.
+  - 10 tests in `crates/noot-modules/tests/modules.rs`, under "Waveshaper". One of them found that the usual measure of brightness does not see a high cut on a square wave: the test reads the seventh overtone.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
   - Each band is two state variable filters, tuned a little under and a little over its middle (a Butterworth band pass). Every second band of the carrier is turned over, so that neighbours add up where they meet. The follower of a band is a one-pole with a time up and a time down, and never faster than two turns of the wave of the band.

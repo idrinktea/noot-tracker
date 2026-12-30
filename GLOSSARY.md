@@ -65,6 +65,7 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Plugin | A module that is made by someone else, in the CLAP, LV2, VST3 or LADSPA format. |
 | Module of your own | A module that is built as a file of its own and put into the modules folder. The code calls it a drop-in module. |
 | Freeze | A recording of a module plays in the place of the module, to spare the processor. |
+| Waveshaper | An effect that bends the wave of a sound along a curve, which adds overtones. |
 | Stereo spread | An effect that makes a sound wider: it adds a difference between the left and the right that the sound did not have. |
 | Vocoder | An effect that makes one sound speak with the voice of another. It has two inputs: the voice and the carrier. |
 | Carrier | The sound that an effect shapes with another sound. In the vocoder it is the sound that is made to speak. In the ring modulator it is the wave that the sound is multiplied by. |

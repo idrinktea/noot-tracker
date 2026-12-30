@@ -1128,6 +1128,22 @@ Inputs: in. Outputs: out.
 | tone | 500 Hz to 16.00 kHz | Takes the high end off what comes out. |
 | volume | -36.0 dB to +6.0 dB | How loud what comes out is. |
 
+#### Waveshaper
+
+Bends the wave of a sound along a curve, which adds overtones to it. The type is the curve. The louder the sound and the higher the drive, the more of the curve the sound reaches, so most types change a loud sound more than a quiet one.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| drive | +0.0 dB to +48.0 dB | How hard the sound is pushed into the curve. |
+| type | soft, fold, rectify, harmonic, dead zone | The curve. Soft leans towards a ceiling. Fold turns back from the ceiling. Rectify takes the lower half of the wave away or turns it up. Harmonic turns a full-level tone into one of its overtones. Dead zone lets nothing through that is quiet. |
+| shape | 0 % to 100 % | The thing that belongs to the type. Soft: how sharp the bend is, up to a flat cut. Fold: how round the turns are. Rectify: half way the lower half is gone, and right up it is turned up, which sounds an octave higher. Harmonic: which overtone, from the second to the eighth. Dead zone: how wide the zone is. |
+| bias | -100 % to 100 % | Moves the sound up or down the curve, so that the two halves of the wave are bent unevenly. That adds the even overtones, which most curves do not give by themselves. |
+| high cut | 200 Hz to 20.00 kHz | Takes the high end off what comes out. |
+| mix | 0 % to 100 % | The balance of the clean sound and the bent one: 1 is only the bent one. |
+| volume | -36.0 dB to +6.0 dB | How loud the bent sound is. Drive makes it louder: this brings it back. |
+
 #### Feedbacker
 
 The feedback of a guitar amplifier that is turned up loud. It does not feed its output back. It listens for the strongest tones of the input, and a tone of its own starts to ring at an overtone of each: the feedback tone. That tone grows, holds at one level however loud the input is, and dies away when the input has stopped. The input and the feedback tone then go through a tube stage together. Drag the dot in the pad: across goes from the input alone to the feedback tone alone, and up is how strong the feedback is. Hold the button for feedback at once. It works best straight after the source, and before a delay or a reverb.
