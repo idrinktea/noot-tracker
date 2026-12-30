@@ -629,6 +629,7 @@ Inputs: none. Outputs: out. 16 sample slots.
 | preserve pitch | off, on | What fits a slice to the tempo or to the grid. Off: it is played faster or slower, and so higher or lower, as a tape is. On: it is stretched, and keeps its pitch. Each hit is played once as it is, and what comes after it in the slice is made longer. A slice that must be shorter is cut off. |
 | quantize | off, on | On: every slice lasts a whole number of places of the grid, the nearest to what it has, so that every marker falls on the grid of the tempo of the sample. It does nothing to a sample with no slice markers. |
 | quantize grid | 1/4, 1/8, 1/16, 1/32 | The grid that slices are moved to, as a length of a note: 1/16 is four places in a beat. |
+| speed | normal, half (tape), double (tape), half (stretch), double (stretch) | Plays every slice at half or at double its speed, on top of what the other settings do. Half (tape) and double (tape): as a tape does, so at half the speed a slice lasts twice as long and is an octave lower, and at double the speed it lasts half as long and is an octave higher. Half (stretch) and double (stretch): the pitch stays. At half the speed each hit is played once and what comes after it is made longer. At double the speed a slice of a loop is cut off where the next begins, and a sample with no slice markers is made shorter as a whole. A stretch starts with the next note. |
 
 | Effect | Name | What it does, and what its number means |
 |---|---|---|

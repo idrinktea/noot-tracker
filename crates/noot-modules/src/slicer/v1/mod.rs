@@ -29,6 +29,13 @@ pub const BEATS: usize = 8;
 pub const PRESERVE_PITCH: usize = 9;
 pub const QUANTIZE: usize = 10;
 pub const GRID: usize = 11;
+pub const SPEED: usize = 12;
+
+pub const NORMAL: f32 = 0.0;
+pub const HALF_TAPE: f32 = 1.0;
+pub const DOUBLE_TAPE: f32 = 2.0;
+pub const HALF_STRETCH: f32 = 3.0;
+pub const DOUBLE_STRETCH: f32 = 4.0;
 
 pub const ONE_SHOT: f32 = 0.0;
 pub const WHILE_HELD: f32 = 1.0;
@@ -52,6 +59,25 @@ const OFF_ON: [Str; 2] = [Str::new("off"), Str::new("on")];
 /// beat has.
 const GRIDS: [Str; 4] = [Str::new("1/4"), Str::new("1/8"), Str::new("1/16"), Str::new("1/32")];
 const PLACES: [f64; 4] = [1.0, 2.0, 4.0, 8.0];
+const SPEEDS: [Str; 5] = [
+    Str::new("normal"),
+    Str::new("half (tape)"),
+    Str::new("double (tape)"),
+    Str::new("half (stretch)"),
+    Str::new("double (stretch)"),
+];
+
+/// What the "speed" setting asks for: how many times as fast a slice goes by, and how many
+/// times as high it sounds. By tape the two go together. By stretch the pitch stays.
+fn speed_of(set: f32) -> (f64, f64) {
+    match set.round() {
+        HALF_TAPE => (0.5, 0.5),
+        DOUBLE_TAPE => (2.0, 2.0),
+        HALF_STRETCH => (0.5, 1.0),
+        DOUBLE_STRETCH => (2.0, 1.0),
+        _ => (1.0, 1.0),
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 struct Voice {
@@ -79,12 +105,18 @@ struct Voice {
     cut: bool,
     /// It is fitted to the tempo of the song or to the grid. Then `slice` and `at` are places
     /// of the sample as it is played, which only go up: backwards, they count from its end.
-    /// `speed` is not used.
+    /// `speed` is not used. A voice that started with the "speed" setting at a stretch is
+    /// fitted too, also where its sample has no markers.
     fitted: bool,
     back: bool,
     /// Fitted, it keeps its pitch: it is stretched, and not played faster or slower.
     stretched: bool,
+    /// How many times as high the note plays a sample with no markers. Fitted, the voice
+    /// needs it apart from `speed`.
+    higher: f64,
     stretch: Stretch,
+    /// The stretch is where the voice is. It is not while the voice plays as a tape does.
+    in_step: bool,
     /// The slice it is in now, and where it was when the stretch began there.
     part: (f64, f64),
     run: f64,
@@ -167,6 +199,7 @@ impl Module for Slicer {
             Param::switch("preserve pitch", &OFF_ON, 0),
             Param::switch("quantize", &OFF_ON, 0),
             Param::switch("quantize grid", &GRIDS, 2),
+            Param::switch("speed", &SPEEDS, 0),
         ])
         .sample_slots(SLOTS as u32);
     const HELP: Help = Help::new(
@@ -202,6 +235,9 @@ impl Module for Slicer {
                 "On: every slice lasts a whole number of places of the grid, the nearest to what it has, so that every marker falls on the grid of the tempo of the sample. It does nothing to a sample with no slice markers.",
             ),
             Str::new("The grid that slices are moved to, as a length of a note: 1/16 is four places in a beat."),
+            Str::new(
+                "Plays every slice at half or at double its speed, on top of what the other settings do. Half (tape) and double (tape): as a tape does, so at half the speed a slice lasts twice as long and is an octave lower, and at double the speed it lasts half as long and is an octave higher. Half (stretch) and double (stretch): the pitch stays. At half the speed each hit is played once and what comes after it is made longer. At double the speed a slice of a loop is cut off where the next begins, and a sample with no slice markers is made shorter as a whole. A stretch starts with the next note.",
+            ),
         ],
     );
 
@@ -210,7 +246,7 @@ impl Module for Slicer {
 
     const PARTS: &'static [Part] = &[
         Part::group("slices", &[SLOT as u32, FIRST_NOTE as u32, PITCH as u32, PLAY as u32, CUT as u32, PLAY_ON as u32]),
-        Part::group("tempo", &[SYNC as u32, BEATS as u32, PRESERVE_PITCH as u32]),
+        Part::group("tempo", &[SYNC as u32, BEATS as u32, PRESERVE_PITCH as u32, SPEED as u32]),
         Part::group("quantize", &[QUANTIZE as u32, GRID as u32]),
     ];
 
@@ -292,7 +328,8 @@ impl Slicer {
                 let into = asked.offset * (end - start);
                 let (speed, again) = (if asked.reverse { -speed } else { speed }, asked.repeat.saturating_sub(1));
                 let on = params[PLAY_ON] > 0.5;
-                let fitted = !cuts.is_empty() && (params[SYNC] > 0.5 || params[QUANTIZE] > 0.5);
+                let (faster, as_high) = speed_of(params[SPEED]);
+                let fitted = !cuts.is_empty() && (params[SYNC] > 0.5 || params[QUANTIZE] > 0.5) || faster != as_high;
                 // Fitted, its places are of the sample as it is played: backwards, from its end.
                 let (plays, at) = match (fitted, asked.reverse) {
                     (true, true) => ((frames - end, frames - start), frames - end + into),
@@ -325,8 +362,10 @@ impl Slicer {
                     cut: false,
                     fitted,
                     back: asked.reverse,
-                    stretched: params[PRESERVE_PITCH] > 0.5,
+                    stretched: params[PRESERVE_PITCH] > 0.5 && !cuts.is_empty(),
+                    higher,
                     stretch: Stretch::new(self.rate, 0.0),
+                    in_step: true,
                     part,
                     run: at,
                 };
@@ -358,6 +397,7 @@ impl Slicer {
         let (fade_in, fade_out) = (FADE_IN_MS * 0.001 * rate, FADE_OUT_MS * 0.001 * rate);
         let pan = approach(PAN_MS, rate);
         let higher = 2f64.powf(params[PITCH] as f64 / 12.0);
+        let (faster, as_high) = speed_of(params[SPEED]);
         for voice in self.voices.iter_mut().filter(|v| v.sounding) {
             // The slot may have been emptied since the note began.
             let Some(sample) = samples.slot(voice.slot) else {
@@ -369,17 +409,20 @@ impl Slicer {
             let frames = sample.frames as f64;
             let beats = if params[BEATS] > 0.0 { params[BEATS] as f64 } else { beats_of(frames / sample.rate) };
             let beat = frames / beats;
+            // A sample with no markers has no tempo that could be kept to.
+            let whole = sample.slices.is_empty();
             let fit = Fit {
                 cuts: sample.slices,
                 frames,
                 beat,
-                grid: (params[QUANTIZE] > 0.5).then(|| PLACES[(params[GRID] as usize).min(PLACES.len() - 1)]),
-                lasts: if params[SYNC] > 0.5 { 60.0 / tempo * self.rate } else { beat * self.rate / sample.rate },
+                grid: (!whole && params[QUANTIZE] > 0.5).then(|| PLACES[(params[GRID] as usize).min(PLACES.len() - 1)]),
+                lasts: match !whole && params[SYNC] > 0.5 {
+                    true => 60.0 / tempo * self.rate,
+                    false => beat * self.rate / sample.rate,
+                },
             };
-            // What the sample is at its own pitch, or at the pitch that is set.
-            let step = sample.rate / self.rate * higher;
+            let high = higher * voice.higher;
             let hit = HIT_MS * 0.001 * sample.rate;
-            let short = hit + GRAIN_MS * 0.001 * self.rate * step;
             let mut pace = fit.pace(voice.back, voice.part);
             for i in 0..left.len() {
                 // The sample may be a shorter one than when the note began.
@@ -421,13 +464,24 @@ impl Slicer {
                 // How far it goes in a frame, and what is heard of the sample there.
                 let (moves, heard) = match voice.fitted {
                     false => {
-                        let (whole, part) = (voice.at as i64, voice.at.fract() as f32);
-                        let around = [-1, 0, 1, 2].map(|d| (whole + d).clamp(0, last) as usize);
-                        (voice.speed, [between(around.map(|j| l[j]), part), between(around.map(|j| r[j]), part)])
+                        let (frame, part) = (voice.at as i64, voice.at.fract() as f32);
+                        let around = [-1, 0, 1, 2].map(|d| (frame + d).clamp(0, last) as usize);
+                        // A voice that plays as a tape does cannot start a stretch: the next note does.
+                        let tape = if faster == as_high { faster } else { 1.0 };
+                        (voice.speed * tape, [between(around.map(|j| l[j]), part), between(around.map(|j| r[j]), part)])
                     }
                     true => {
+                        // How fast it goes through the slice, and at what pitch. What fits it
+                        // to the tempo keeps its pitch or does not, and so does the speed
+                        // that is set on top of that.
+                        let (pace, step) = match voice.stretched {
+                            true => (pace * faster, sample.rate / self.rate * high * as_high),
+                            false => (pace * high * faster, pace * high * as_high),
+                        };
+                        let stretched = pace != step;
+                        let short = hit + GRAIN_MS * 0.001 * self.rate * step;
                         let (bound, once) = (voice.part.1 as i64, voice.part.1 - voice.part.0 < short);
-                        let (back, stretched) = (voice.back, voice.stretched);
+                        let back = voice.back;
                         // Stretched, nothing is heard of the slice after the one it is in: the
                         // hit of that slice comes when the voice gets there. A grain that runs
                         // past the end of its slice goes back from there, so that it does not
@@ -443,14 +497,26 @@ impl Slicer {
                         };
                         match stretched {
                             true => {
-                                // A slice that must be shorter is not squeezed: it plays as it
-                                // is, and is cut off where the next begins.
-                                let slow = if once { step / pace } else { (step / pace).min(1.0) };
+                                if !voice.in_step {
+                                    (voice.in_step, voice.run) = (true, voice.at);
+                                    voice.stretch.jump(voice.at);
+                                }
+                                // A slice of a loop that must be shorter is not squeezed: it
+                                // plays as it is, and is cut off where the next begins. A
+                                // sample with no markers has no next slice: it is squeezed.
+                                let slow = match (once, whole) {
+                                    (true, _) => step / pace,
+                                    (false, true) => 1.0,
+                                    (false, false) => (step / pace).min(1.0),
+                                };
                                 let at = voice.run + (voice.at - voice.run) * slow;
                                 let within = (voice.part.0 + hit, voice.part.1);
                                 (pace, voice.stretch.next_within(sound, step, at, pace * slow, within))
                             }
-                            false => (pace * higher, read(&sound, voice.at)),
+                            false => {
+                                voice.in_step = false;
+                                (pace, read(&sound, voice.at))
+                            }
                         }
                     }
                 };

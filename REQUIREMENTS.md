@@ -1995,6 +1995,14 @@ One question was asked at the start, how to record the work in git. The answer: 
    - "strike at": the middle of a note gives the most of the note itself, and its edge the most of its overtones.
    - Decided: a pan has no tube, so the setting "tube" is how much the notes beside a note on the pan ring with it. These are the fourth and the fifth above it.
    - Limits: the model is the same as that of the bars, a set of tones that ring and die away. The bloom is made of two tones at one pitch, and not of steel that bends. The sound was measured in tests and was not listened to.
+2. **The beat slicer has a setting "speed"** (section 7, "Beat slicer").
+   - It has five positions: "normal", "half (tape)", "double (tape)", "half (stretch)" and "double (stretch)". They are the five that were asked for, in that order: off, "*2", "/2", "*2 (stretch)" and "/2 (stretch)".
+   - By tape, half the speed is twice as long and an octave lower, and double the speed is half as long and an octave higher. By stretch the pitch stays.
+   - Decided, the names: what is halved or doubled is the speed, which every position says in one word. "(tape)" says that the pitch goes with it, as the help of the module says of "preserve pitch": "as a tape is". "(stretch)" was asked for. "*2" was the length, so it is "half".
+   - Decided: the setting is on top of "sync to tempo", "quantize" and "pitch". In sync by tape speed, "half (stretch)" keeps the pitch that the tempo gave the slice.
+   - Decided: at "double (stretch)" a slice of a loop is cut off where the next begins, as a slice in sync is that must be shorter. A sample with no slice markers has no next slice, so it is made shorter as a whole, and all of it is heard.
+   - Decided: the setting also works on a sample with no slice markers, at the pitch of its note.
+   - A turn to a tape position is heard at once. A turn to a stretch position is heard from the next note on.
 
 ---
 

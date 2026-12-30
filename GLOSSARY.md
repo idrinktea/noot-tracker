@@ -144,6 +144,7 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Extract (slices) | To put each selected slice of a sample into a slot of its own, as a sample with no markers. |
 | Sync to tempo | The switch of the beat slicer that keeps its slices to the tempo of the song. |
 | Preserve pitch | The switch of the beat slicer that fits a slice by a stretch that keeps its pitch, and not by a change of speed. |
+| Speed (of the beat slicer) | The switch that plays every slice at half or at double its speed: as a tape does, with the pitch an octave lower or higher, or by a stretch that keeps the pitch. |
 | Quantize (slices) | The switch of the beat slicer that makes each slice last a whole number of places of a grid, so that each marker is on the grid. |
 | Loop (of a sample) | The part of a sample that plays round and round. |
 | SoundFont | A file of sampled instruments (`.sf2`). The SF2 player plays it. |

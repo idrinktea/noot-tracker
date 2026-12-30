@@ -2272,6 +2272,104 @@ fn stretched_a_slice_that_is_no_more_than_its_hit_plays_once_and_leaves_silence(
     assert_eq!(peak(&out[1920..]), 0.0);
 }
 
+/// A loop of 0.4 seconds that is a tone of 440 Hz.
+fn a440_loop() -> Vec<f32> {
+    tone_for(0.4, 440.0, 0.5)
+}
+
+/// A slicer that plays the second slice of a loop, with the "speed" setting at one of its
+/// positions. A slice is 4800 frames long.
+fn second_slice_at(sample: &[f32], speed: f32) -> Play<'static> {
+    slicer_of(sample).set(slicer::SPEED, speed).at(0, slice(2))
+}
+
+#[test]
+fn by_tape_the_speed_setting_plays_a_slice_at_half_or_at_double_its_speed_and_so_lower_or_higher() {
+    let a440 = a440_loop();
+    let play = |speed: f32| second_slice_at(&a440, speed).run(table::<Slicer>(), 19_200).0;
+    let (normal, half, double) = (play(slicer::NORMAL), play(slicer::HALF_TAPE), play(slicer::DOUBLE_TAPE));
+    assert!(is_at(&normal[..2400], 440.0) && lasts(&normal) == 4800);
+    assert!(is_at(&half[..2400], 220.0) && lasts(&half) == 9600, "twice as long, and an octave lower");
+    assert!(is_at(&double[..2400], 880.0) && lasts(&double) == 2400, "half as long, and an octave higher");
+    // A turn of the setting is heard in a slice that is sounding: 1920 frames of the slice
+    // at its own speed, and the other 2880 at half that speed, which takes 5760.
+    let turned = second_slice_at(&a440, slicer::NORMAL).turn(1920, slicer::SPEED, slicer::HALF_TAPE);
+    let turned = turned.run(table::<Slicer>(), 19_200).0;
+    assert!(is_at(&turned[..1920], 440.0) && is_at(&turned[1920..4800], 220.0) && lasts(&turned) == 7680);
+}
+
+#[test]
+fn by_stretch_the_speed_setting_makes_a_slice_longer_or_shorter_and_keeps_its_pitch() {
+    let a440 = a440_loop();
+    let play = |speed: f32| second_slice_at(&a440, speed).run(table::<Slicer>(), 19_200).0;
+    let (half, double) = (play(slicer::HALF_STRETCH), play(slicer::DOUBLE_STRETCH));
+    assert!(is_at(&half[..9600], 440.0), "{} waves", cycles(&half[..9600]));
+    assert!((9500..=9600).contains(&lasts(&half)), "twice as long: {}", lasts(&half));
+    let steady = half[960..9120].chunks(480).map(peak);
+    assert!(steady.clone().all(|level| (0.4..0.55).contains(&level)), "{:?}", steady.collect::<Vec<_>>());
+    // At double the speed a slice of a loop makes room for the next: it plays as it is, and is cut off.
+    assert!(is_at(&double[..2400], 440.0) && lasts(&double) == 2400, "half as long: {}", lasts(&double));
+}
+
+#[test]
+fn at_half_speed_by_stretch_each_hit_of_a_drum_loop_is_heard_once_and_twice_as_far_from_the_last() {
+    let hits = four_hits();
+    let play = slicer_of(&hits).set(slicer::SPEED, slicer::HALF_STRETCH).set(slicer::PLAY_ON, 1.0);
+    let out = play.at(0, slice(1)).run(table::<Slicer>(), 38_400).0;
+    for hit in 0..4 {
+        assert!(peak(&out[hit * 9600..hit * 9600 + 96]) > 0.8, "hit {}", hit + 1);
+    }
+    let loud: Vec<usize> = (0..out.len()).filter(|frame| out[*frame].abs() > 0.3).collect();
+    assert!(loud.iter().all(|frame| frame % 9600 < 96), "a click is nowhere else: {loud:?}");
+    let rings = out[960..9120].chunks(480).map(peak);
+    assert!(
+        rings.clone().all(|level| level > 0.04),
+        "what rings after a hit fills the time: {:?}",
+        rings.collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn by_stretch_a_sample_with_no_markers_is_made_longer_or_shorter_as_a_whole_at_the_pitch_of_its_note() {
+    // A fifth of a second: a tenth at 440 Hz, and then a tenth at 880 Hz.
+    let two_tones: Vec<f32> = [tone_for(0.1, 440.0, 0.5), tone_for(0.1, 880.0, 0.5)].concat();
+    let play = |speed: f32, note: i32| {
+        let whole = Play { slices: vec![], ..slicer_of(&two_tones) };
+        whole.set(slicer::SPEED, speed).at(0, on(note)).run(table::<Slicer>(), 38_400).0
+    };
+    let half = play(slicer::HALF_STRETCH, 60);
+    assert!((19_000..=19_200).contains(&lasts(&half)), "twice as long: {}", lasts(&half));
+    assert!(is_at(&half[1200..6000], 440.0) && is_at(&half[12_000..18_000], 880.0), "each tone at its own pitch");
+    // It has no next slice to make room for, so at double the speed all of it is heard.
+    let double = play(slicer::DOUBLE_STRETCH, 60);
+    assert!((4700..=4800).contains(&lasts(&double)), "half as long: {}", lasts(&double));
+    assert!(is_at(&double[240..1440], 440.0) && is_at(&double[3360..4560], 880.0), "the second tone is heard too");
+    // The note an octave up plays it an octave higher and in half the time, and from there it is stretched.
+    let octave_up = play(slicer::HALF_STRETCH, 72);
+    assert!((9400..=9600).contains(&lasts(&octave_up)), "{}", lasts(&octave_up));
+    let (first_tone, as_recorded) = (level_at(&octave_up[600..2400], 880.0), level_at(&octave_up[600..2400], 440.0));
+    assert!(first_tone > 0.3 && as_recorded < 0.05, "the first tone is at 880 Hz: {first_tone} and {as_recorded}");
+}
+
+#[test]
+fn the_speed_setting_is_on_top_of_what_sync_to_tempo_does() {
+    // The loop is one beat at 150 beats a minute, and the song has half that tempo. In sync
+    // a slice is twice as long and, with "preserve pitch" off, an octave lower.
+    let a440 = a440_loop();
+    let play = |speed: f32| {
+        let synced = Play { tempo: 75.0, ..second_slice_at(&a440, speed).set(slicer::SYNC, 1.0) };
+        synced.run(table::<Slicer>(), 38_400).0
+    };
+    let (normal, half, double) = (play(slicer::NORMAL), play(slicer::HALF_TAPE), play(slicer::DOUBLE_TAPE));
+    assert!(is_at(&normal[..4800], 220.0) && lasts(&normal) == 9600);
+    assert!(is_at(&half[..4800], 110.0) && lasts(&half) == 19_200, "another octave down");
+    assert!(is_at(&double[..4800], 440.0) && lasts(&double) == 4800, "back to what was recorded");
+    // By stretch the slice keeps the pitch that the tempo gave it.
+    let stretched = play(slicer::HALF_STRETCH);
+    assert!(is_at(&stretched[..9600], 220.0), "{} waves", cycles(&stretched[..9600]));
+    assert!((19_000..=19_200).contains(&lasts(&stretched)), "{}", lasts(&stretched));
+}
+
 /// A loop of one beat with markers that are not on the sixteenths: the first is 300 frames
 /// early, and the last 600 frames late. Each slice is a tenth of full level louder.
 fn uneven_stairs() -> (Vec<f32>, Vec<u32>) {
