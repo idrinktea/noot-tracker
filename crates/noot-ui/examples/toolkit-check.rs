@@ -51,7 +51,8 @@ fn app() -> (App, Offline) {
     let config = std::env::temp_dir().join(format!("noot-toolkit-check-{}", std::process::id()));
     let audio = Offline::default();
     let live = Arc::new(LiveInput::default());
-    let mut app = App::new(noot_modules::MODULES.to_vec(), Box::new(audio.clone()), config, live);
+    let mut app = App::new(noot_modules::MODULES.to_vec(), Box::new(audio.clone()), config.clone(), live);
+    app.keep_bench_files_in(config.join("bench"));
     app.set_midi(Box::new(Keyboards));
     (app, audio)
 }
@@ -1012,6 +1013,13 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
             small(),
             Tab::Sample,
             [a_sample_in_the_editor(small().modules[1].id), on_the_bench()].concat(),
+        ),
+        // The question that a save asks about a bench sample that is not kept in the project.
+        (
+            "sample-keep",
+            small(),
+            Tab::Sample,
+            [on_the_bench(), vec![Action::SaveAs(std::env::temp_dir().join("noot-toolkit-check-keep.noot"))]].concat(),
         ),
         // The dialog "Send to slots" of S6.94, for two picked slices.
         (

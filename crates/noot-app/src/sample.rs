@@ -1,12 +1,13 @@
 //! The sample editor: what it shows, and its edits. A sample is never changed. Each edit
 //! makes a new version and points the slot at it, so undo goes back to the version before.
 
-use crate::{App, Tab};
+use crate::{Action, App, Dialog, Tab};
 use noot_core::Sample;
 use noot_doc::{Edit, Id, SampleRef};
 use noot_storage::StoredSample;
 use std::f64::consts::PI;
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Where a sample is: in a slot of a module, or on the bench of the sample editor.
@@ -354,9 +355,7 @@ impl App {
     pub(crate) fn sample_onto_bench(&mut self, stored: StoredSample, sound: Arc<Sample>, sample: SampleRef) {
         let label = format!("Load {} to the bench", sample.name);
         self.samples.insert(stored.hash.clone(), sound);
-        if !self.unsaved.iter().any(|s| s.hash == stored.hash) {
-            self.unsaved.push(Arc::new(stored));
-        }
+        self.keep_for_bench(stored);
         let mut id = 0;
         if self.edit(&label, |e| {
             id = e.add_to_bench(sample);
@@ -364,6 +363,118 @@ impl App {
         }) {
             self.show_sample(Place::Bench(id));
         }
+    }
+
+    /// The temporary file of a sound of the bench.
+    pub(crate) fn bench_file(&self, hash: &str) -> PathBuf {
+        self.bench_folder.join(format!("{hash}.wav"))
+    }
+
+    /// Keeps the sound of a bench sample that is not kept in the project: in a temporary
+    /// file, so that the project file stays small. If the file cannot be written, the sound
+    /// goes with the next save.
+    fn keep_for_bench(&mut self, stored: StoredSample) {
+        if self.bench_files.contains(&stored.hash) {
+            return;
+        }
+        let file = self.bench_file(&stored.hash);
+        match std::fs::create_dir_all(&self.bench_folder).and_then(|()| std::fs::write(file, &stored.bytes)) {
+            Ok(()) => drop(self.bench_files.insert(stored.hash)),
+            Err(_) if self.unsaved.iter().any(|sample| sample.hash == stored.hash) => {}
+            Err(_) => self.unsaved.push(Arc::new(stored)),
+        }
+    }
+
+    /// After any change: the sounds of the bench samples that are kept in the project go
+    /// with the next save.
+    pub(crate) fn keep_bench_in_step(&mut self) {
+        if self.bench_files.is_empty() {
+            return;
+        }
+        let kept = self.doc.bench.iter().filter(|one| one.keep);
+        let wanted: Vec<(String, String)> = kept
+            .flat_map(|one| {
+                [&one.sample.hash, &one.sample.original].map(|hash| (hash.clone(), one.sample.name.clone()))
+            })
+            .filter(|(hash, _)| self.bench_files.contains(hash) && !self.bench_in_project.contains(hash))
+            .collect();
+        for (hash, name) in wanted {
+            let Ok(bytes) = std::fs::read(self.bench_file(&hash)) else { continue };
+            self.bench_in_project.insert(hash.clone());
+            if !self.unsaved.iter().any(|sample| sample.hash == hash) {
+                self.unsaved.push(Arc::new(StoredSample { hash, name, bytes }));
+            }
+        }
+    }
+
+    /// A bench sample that is not kept in the project is gone when the program closes.
+    pub(crate) fn clear_bench_files(&mut self) {
+        for hash in std::mem::take(&mut self.bench_files) {
+            let _ = std::fs::remove_file(self.bench_file(&hash));
+        }
+        let _ = std::fs::remove_dir(&self.bench_folder);
+    }
+
+    /// The bench samples that a save asks about: those that are not kept in the project, and
+    /// that the user has not said to save without.
+    fn loose_on_bench(&self) -> Vec<&noot_doc::BenchSample> {
+        let loose = |one: &&noot_doc::BenchSample| {
+            !one.keep && !self.bench_asked.contains(&one.id) && self.samples.contains_key(&one.sample.hash)
+        };
+        self.doc.bench.iter().filter(loose).collect()
+    }
+
+    /// Asks what a save is to do with the bench samples that are not kept in the project.
+    /// Returns whether it asked.
+    pub(crate) fn ask_about_bench(&mut self, path: &Path) -> bool {
+        let loose = self.loose_on_bench();
+        if loose.is_empty() {
+            return false;
+        }
+        let names: Vec<&str> = loose.iter().map(|one| one.sample.name.as_str()).collect();
+        let size: usize = loose
+            .iter()
+            .filter_map(|one| self.samples.get(&one.sample.hash))
+            .map(|s| s.data.len() * s.bits as usize / 8)
+            .sum();
+        let (title, it) = match names[..] {
+            [one] => (format!("{one} is on the bench, and is not kept in the project"), "it"),
+            _ => (format!("{} samples are on the bench, and are not kept in the project", names.len()), "them"),
+        };
+        // The title has the name of a single sample.
+        let which = if names.len() == 1 { String::new() } else { format!("{}\n\n", names.join(", ")) };
+        let text = format!(
+            "{which}A bench sample that is not kept is gone when the program closes. A sample that is kept is saved \
+             in the project file: {} more.",
+            crate::size_text(size)
+        );
+        let choices = vec![
+            (format!("Keep {it} in the project"), Action::SaveBench { path: path.into(), keep: true }),
+            (format!("Save without {it}"), Action::SaveBench { path: path.into(), keep: false }),
+            ("Go back".into(), Action::CloseDialog),
+        ];
+        self.dialog = Some(Dialog { title, text, choices });
+        true
+    }
+
+    /// Saves after the question about the bench was answered.
+    pub(crate) fn save_bench(&mut self, path: PathBuf, keep: bool) {
+        self.dialog = None;
+        let loose: Vec<Id> = self.loose_on_bench().iter().map(|one| one.id).collect();
+        if keep {
+            let label = match loose.len() {
+                1 => "Keep the bench sample in the project",
+                _ => "Keep the bench samples in the project",
+            };
+            let keep = |bench: &mut Vec<noot_doc::BenchSample>| {
+                bench.iter_mut().filter(|one| loose.contains(&one.id)).for_each(|one| one.keep = true)
+            };
+            self.edit(label, |e| e.change_bench(keep));
+            self.keep_bench_in_step();
+        } else {
+            self.bench_asked.extend(loose);
+        }
+        self.save(path);
     }
 
     pub(crate) fn take_off_bench(&mut self, id: Id) {
@@ -774,8 +885,12 @@ impl App {
         slices.sort_unstable();
         slices.dedup();
         self.samples.insert(hash.clone(), Arc::new(new));
-        if !self.unsaved.iter().any(|sample| sample.hash == hash) {
-            self.unsaved.push(Arc::new(StoredSample { hash: hash.clone(), name: wanted.name.clone(), bytes }));
+        let stored = StoredSample { hash: hash.clone(), name: wanted.name.clone(), bytes };
+        let kept = |id: Id| self.doc.bench.iter().any(|one| one.id == id && one.keep);
+        match view.place {
+            Place::Bench(id) if !kept(id) => self.keep_for_bench(stored),
+            _ if self.unsaved.iter().any(|sample| sample.hash == hash) => {}
+            _ => self.unsaved.push(Arc::new(stored)),
         }
         // The sound it was loaded as is kept, for Reset. An edit that makes that sound again
         // leaves nothing to go back to.

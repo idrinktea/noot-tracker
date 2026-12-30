@@ -890,6 +890,171 @@ fn a_sample_of_the_bench_is_kept_in_the_project_when_the_user_says_so() {
     assert!(!studio.app.doc().bench[0].keep);
 }
 
+/// The sounds that a project file holds, by their hash.
+fn sounds_in(file: &std::path::Path) -> Vec<String> {
+    noot_storage::samples(file).unwrap().0.into_iter().map(|sample| sample.hash).collect()
+}
+
+/// The temporary file of the sound of the first sample on the bench.
+fn bench_file(studio: &Studio) -> std::path::PathBuf {
+    studio.folder.join("bench").join(format!("{}.wav", studio.app.doc().bench[0].sample.hash))
+}
+
+#[test]
+fn a_save_asks_about_a_bench_sample_that_is_not_kept_and_saves_without_it() {
+    let mut studio = on_the_bench(&ramp(100));
+    let (file, sound) = (studio.folder.join("Song.noot"), bench_file(&studio));
+    assert!(sound.exists(), "the sound is in a temporary file");
+
+    studio.run(Action::SaveAs(file.clone()));
+    let dialog = studio.app.dialog.clone().expect("the save asks first");
+    assert_eq!(dialog.title, "song.wav is on the bench, and is not kept in the project");
+    let answers: Vec<&str> = dialog.choices.iter().map(|(says, _)| says.as_str()).collect();
+    assert_eq!(answers, ["Keep it in the project", "Save without it", "Go back"]);
+    let says = "A bench sample that is not kept is gone when the program closes. A sample that is kept is saved in \
+                the project file: 400 bytes more.";
+    assert_eq!(dialog.text, says);
+    assert!(!file.exists(), "nothing is saved before the answer");
+
+    studio.run(dialog.choices[1].1.clone());
+    studio.app.wait();
+    assert_eq!(studio.app.status, "Saved Song");
+    assert_eq!(sounds_in(&file), Vec::<String>::new(), "the project file does not hold the sound");
+    assert_eq!(bench(&studio), ["song.wav"], "it is on the bench until the program closes");
+
+    // The answer holds for that sample: the next save does not ask again.
+    studio.run(Action::SetTempo { tempo: 140.0, done: true });
+    studio.keys(&["Ctrl+S"]);
+    assert!(studio.app.dialog.is_none());
+    studio.app.wait();
+
+    // The program closes. The next session finds the project with nothing on its bench.
+    studio.run(Action::Quit);
+    assert!(!sound.exists(), "the temporary file is deleted");
+    let mut next = Studio::in_folder(studio.folder.clone());
+    next.run(Action::Open(file));
+    next.app.wait();
+    assert!(bench(&next).is_empty() && next.app.doc().tempo == 140.0);
+}
+
+#[test]
+fn a_save_names_each_bench_sample_that_is_not_kept_and_one_answer_is_for_all() {
+    let mut studio = on_the_bench(&ramp(100));
+    let second = wav_file(&studio, "second.wav", 32, &[&ramp(200)]);
+    studio.run(Action::LoadToBench(second));
+    studio.app.wait();
+    let first = studio.app.doc().bench[0].id;
+    studio.run(Action::KeepOnBench { id: first, keep: true });
+    let third = wav_file(&studio, "third.wav", 32, &[&ramp(300)]);
+    studio.run(Action::LoadToBench(third));
+    studio.app.wait();
+
+    let file = studio.folder.join("Song.noot");
+    studio.run(Action::SaveAs(file.clone()));
+    let dialog = studio.app.dialog.clone().unwrap();
+    assert_eq!(dialog.title, "2 samples are on the bench, and are not kept in the project");
+    assert!(dialog.text.starts_with("second.wav, third.wav\n\n") && dialog.text.ends_with("2.0 kB more."));
+    assert_eq!(dialog.choices[0].0, "Keep them in the project");
+    studio.run(dialog.choices[0].1.clone());
+    studio.app.wait();
+    assert!(studio.app.doc().bench.iter().all(|one| one.keep));
+    assert_eq!(sounds_in(&file).len(), 3);
+    // One undo takes the answer back.
+    assert_eq!(studio.app.undo_label(), Some("Keep the bench samples in the project"));
+}
+
+#[test]
+fn a_save_keeps_a_bench_sample_in_the_project_when_the_user_answers_so() {
+    let mut studio = on_the_bench(&ramp(100));
+    let file = studio.folder.join("Song.noot");
+    let hash = studio.app.doc().bench[0].sample.hash.clone();
+    studio.run(Action::SaveAs(file.clone()));
+    let keep = studio.app.dialog.clone().unwrap().choices[0].1.clone();
+    studio.run(keep);
+    studio.app.wait();
+    assert!(studio.app.doc().bench[0].keep && !studio.app.dirty());
+    assert_eq!(sounds_in(&file), [hash], "the project file holds the sound");
+
+    studio.run(Action::Quit);
+    let mut next = Studio::in_folder(studio.folder.clone());
+    next.run(Action::Open(file));
+    next.app.wait();
+    assert_eq!(bench(&next), ["song.wav"]);
+    let id = next.app.doc().bench[0].id;
+    next.run(Action::ShowSample(Place::Bench(id)));
+    assert_eq!(next.app.sample_in_editor().unwrap().1.frames(), 100, "with its sound");
+}
+
+#[test]
+fn a_bench_sample_with_the_switch_keep_is_saved_with_no_question() {
+    let mut studio = on_the_bench(&ramp(100));
+    let (file, id) = (studio.folder.join("Song.noot"), studio.app.doc().bench[0].id);
+    studio.run(Action::KeepOnBench { id, keep: true });
+    // An edit of a sample that is kept goes into the project too, with the sound as it was loaded.
+    studio.run(Action::SelectInSample { from: 0, to: 50 });
+    studio.run(Action::Sample(SampleEdit::Trim));
+    studio.run(Action::SaveAs(file.clone()));
+    assert!(studio.app.dialog.is_none());
+    studio.app.wait();
+    let now = studio.app.doc().bench[0].sample.clone();
+    let mut held = sounds_in(&file);
+    held.sort();
+    let mut wanted = vec![now.hash, now.original];
+    wanted.sort();
+    assert_eq!(held, wanted, "the sound as it is, and as it was loaded for Reset");
+}
+
+#[test]
+fn the_edits_of_a_bench_sample_that_is_not_kept_stay_out_of_the_project_file() {
+    let mut studio = on_the_bench(&ramp(100));
+    let file = studio.folder.join("Song.noot");
+    studio.run(Action::SelectInSample { from: 0, to: 50 });
+    studio.run(Action::Sample(SampleEdit::Trim));
+    assert!(bench_file(&studio).exists(), "the edited sound has a temporary file of its own");
+    studio.run(Action::SaveAs(file.clone()));
+    let without = studio.app.dialog.clone().unwrap().choices[1].1.clone();
+    studio.run(without);
+    studio.app.wait();
+    assert_eq!(sounds_in(&file), Vec::<String>::new());
+
+    // A piece that is sent to a slot is a sample of the project, and is saved.
+    let player = studio.add("noot.sampler");
+    studio.run(Action::DropSelection { module: player, slot: None });
+    studio.keys(&["Ctrl+S"]);
+    studio.app.wait();
+    let sent = studio.app.doc().module(player).unwrap().samples[0].clone().unwrap();
+    assert_eq!(sounds_in(&file), [sent.hash]);
+}
+
+#[test]
+fn a_bench_sample_that_is_not_kept_is_found_again_after_a_crash() {
+    let mut studio = on_the_bench(&ramp(100));
+    let file = studio.folder.join("Song.noot");
+    studio.run(Action::SaveAs(file.clone()));
+    let without = studio.app.dialog.clone().unwrap().choices[1].1.clone();
+    studio.run(without);
+    studio.app.wait();
+    let second = wav_file(&studio, "second.wav", 32, &[&ramp(200)]);
+    studio.run(Action::LoadToBench(second));
+    studio.app.wait();
+    studio.app.autosave_every = std::time::Duration::ZERO;
+    studio.app.tick();
+    studio.app.wait();
+    // The program does not close: it is gone, and its temporary files stay.
+    drop(studio.app);
+
+    let mut next = Studio::in_folder(studio.folder.clone());
+    next.run(Action::Open(file.clone()));
+    next.app.wait();
+    assert_eq!(bench(&next), ["song.wav"], "the project as it was saved, with the sound from its temporary file");
+    next.run(Action::Recover(studio.folder.join("Song.noot.autosave")));
+    next.app.wait();
+    assert_eq!(bench(&next), ["song.wav", "second.wav"]);
+    let id = next.app.doc().bench[1].id;
+    next.run(Action::ShowSample(Place::Bench(id)));
+    assert_eq!(next.app.sample_in_editor().unwrap().1.frames(), 200);
+}
+
 #[test]
 fn the_editor_goes_from_a_sample_of_a_slot_to_one_of_the_bench_and_back() {
     let (mut studio, player) = editing(&ramp(100));

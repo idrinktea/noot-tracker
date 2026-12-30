@@ -67,7 +67,8 @@ impl Display {
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let live = Arc::new(LiveInput::default());
-        let app = App::new(noot_modules::MODULES.to_vec(), card, folder.join("config"), live);
+        let mut app = App::new(noot_modules::MODULES.to_vec(), card, folder.join("config"), live);
+        app.keep_bench_files_in(folder.join("bench"));
         let ctx = egui::Context::default();
         theme::install_fonts(&ctx);
         let (drawn, curves, uprights, filled, levels) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());

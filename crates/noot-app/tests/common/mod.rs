@@ -42,7 +42,10 @@ impl Studio {
     pub fn with_sound_card(folder: PathBuf, card: impl FnOnce(Offline) -> Box<dyn Audio>) -> Self {
         let (audio, live) = (Offline::default(), Arc::new(LiveInput::default()));
         live.set_enabled(true);
-        let app = App::new(noot_modules::MODULES.to_vec(), card(audio.clone()), folder.join("config"), live.clone());
+        let mut app =
+            App::new(noot_modules::MODULES.to_vec(), card(audio.clone()), folder.join("config"), live.clone());
+        // The temporary files of the bench of the sample editor, where the next session finds them.
+        app.keep_bench_files_in(folder.join("bench"));
         Self { app, live, audio, folder }
     }
 

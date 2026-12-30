@@ -535,13 +535,15 @@ fn list(ui: &mut Ui, app: &mut App, theme: &Theme, rect: Rect) -> Vec<Target> {
 
     let length = |place: Place| app.sound_at(place).map_or(String::new(), |sound| length_text(sound));
     let mut rows = vec![Row::Heading("BENCH", "in no slot")];
-    for one in &app.doc().bench {
+    // A bench sample whose sound is gone is not shown: one that was not kept in the project,
+    // when undo brings it back in a later session.
+    for one in app.doc().bench.iter().filter(|one| app.sound_at(Place::Bench(one.id)).is_some()) {
         // A sample that is kept is saved with the project.
         let note =
             if one.keep { format!("kept  {}", length(Place::Bench(one.id))) } else { length(Place::Bench(one.id)) };
         rows.push(Row::Sample(Place::Bench(one.id), String::new(), one.sample.name.clone(), note));
     }
-    if app.doc().bench.is_empty() {
+    if rows.len() == 1 {
         rows.push(Row::Hint("Load a file here: a song, or a loop to cut up."));
     }
     rows.push(Row::Heading("IN MODULES", ""));

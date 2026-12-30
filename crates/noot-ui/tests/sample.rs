@@ -108,6 +108,24 @@ fn the_list_shows_the_bench_and_the_modules_and_a_click_opens_a_sample() {
 }
 
 #[test]
+fn a_save_asks_what_to_do_with_a_bench_sample_that_is_not_kept() {
+    let mut display = in_the_editor();
+    let path = ramp_file(&display, "song.wav");
+    display.run(Action::LoadToBench(path));
+    display.app.wait();
+    let file = display.folder.join("Song.noot");
+    display.run(Action::SaveAs(file.clone()));
+    display.settle();
+    assert!(display.shows("song.wav is on the bench, and is not kept in the project"));
+    assert_eq!(display.misfits(), Vec::<String>::new(), "the question fits in its window");
+
+    display.click_on("Keep it in the project");
+    display.app.wait();
+    display.settle();
+    assert!(file.exists() && display.shows("kept  0.04 s"), "it is saved, and the list says that the sample is kept");
+}
+
+#[test]
 fn a_click_in_the_list_of_slices_picks_a_slice_as_a_click_on_the_wave_does() {
     let mut display = in_the_editor();
     display.run(Action::SliceEvenly(4));

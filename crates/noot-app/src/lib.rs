@@ -10,7 +10,7 @@ use noot_engine::{Controller, Follows, LiveClock, LiveControl, LiveIn, LiveNote,
 use noot_module_api::{Descriptor, ModuleTable, Param, Part, group, part};
 pub use noot_module_api::{from_knob, to_knob};
 use noot_storage::StoredSample;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -607,6 +607,12 @@ pub enum Action {
     Open(PathBuf),
     Save,
     SaveAs(PathBuf),
+    /// The answer to the question that a save asks when the bench has samples that are not
+    /// kept in the project: keep them and save, or save without them.
+    SaveBench {
+        path: PathBuf,
+        keep: bool,
+    },
     /// Opens or shuts the history screen.
     ShowHistory(bool),
     /// Undoes or redoes until this many steps of the history are done.
@@ -1926,6 +1932,15 @@ pub struct App {
     taps: Vec<Instant>,
     /// Samples the project file does not have yet.
     unsaved: Vec<Arc<StoredSample>>,
+    /// Where the sound of a bench sample is while it is not kept in the project: a file for
+    /// each sound, named by its hash.
+    bench_folder: PathBuf,
+    /// The sounds that have a file there. The files are deleted when the program closes.
+    bench_files: HashSet<String>,
+    /// The sounds of those that were given to the next save, when their sample was kept.
+    bench_in_project: HashSet<String>,
+    /// The bench samples that the user has said the project is saved without.
+    bench_asked: HashSet<Id>,
     snapshots: Vec<Snapshot>,
     /// What the history takes up, while the history screen is open.
     sizes: Option<Sizes>,
@@ -2026,6 +2041,11 @@ fn start_engine(
 }
 
 impl App {
+    /// Puts the temporary files of the bench into another folder than that of the system.
+    pub fn keep_bench_files_in(&mut self, folder: PathBuf) {
+        self.bench_folder = folder;
+    }
+
     /// `kinds` are the modules a project can use. `config` is the folder for settings.
     pub fn new(
         kinds: Vec<&'static ModuleTable>,
@@ -2086,6 +2106,10 @@ impl App {
             clock_turns: 0,
             taps: Vec::new(),
             unsaved: Vec::new(),
+            bench_folder: std::env::temp_dir().join("noot-bench"),
+            bench_files: HashSet::new(),
+            bench_in_project: HashSet::new(),
+            bench_asked: HashSet::new(),
             snapshots: Vec::new(),
             sizes: None,
             step_sizes: Vec::new(),
@@ -2733,12 +2757,14 @@ impl App {
                 self.dialog = None;
                 self.save(path);
             }
+            SaveBench { path, keep } => self.save_bench(path, keep),
             Quit => {
                 // A copy from an earlier session that was offered and not recovered ("Not now")
                 // stays, and is offered again: only this session's own copy is cleared.
                 if self.autosaved > 0 {
                     let _ = std::fs::remove_file(self.side_file());
                 }
+                self.clear_bench_files();
                 self.quit = true;
             }
             CloseDialog => self.dialog = None,
@@ -3300,6 +3326,7 @@ impl App {
             }
         }
         self.keep_sample_view_in_step();
+        self.keep_bench_in_step();
         if self.view.history.selected.is_some_and(|id| self.snapshot(id).is_none()) {
             self.view.history.selected = None;
         }

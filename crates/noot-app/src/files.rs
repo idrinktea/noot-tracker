@@ -292,7 +292,12 @@ impl App {
     }
 
     /// Makes `doc` the project, with nothing to undo.
-    pub(crate) fn load(&mut self, doc: Document, file: Option<PathBuf>) {
+    pub(crate) fn load(&mut self, mut doc: Document, file: Option<PathBuf>) {
+        // A bench sample that is not kept in the project is there while its temporary file is:
+        // until the program closes, and after a crash.
+        doc.bench.retain(|one| one.keep || self.bench_file(&one.sample.hash).exists());
+        self.bench_in_project.clear();
+        self.bench_asked.clear();
         self.session += 1;
         (self.doc, self.file, self.history) = (doc, file, History::default());
         (self.changes, self.saved, self.autosaved) = (0, 0, 0);
@@ -427,8 +432,23 @@ impl App {
         let session = self.session;
         let project = self.file.clone();
         let voices = self.voices();
+        // The sounds of the bench samples that are not kept in the project are in temporary files.
+        let loose = self.doc.bench.iter().filter(|one| !one.keep);
+        let on_bench: Vec<(String, PathBuf)> = loose
+            .flat_map(|one| [&one.sample.hash, &one.sample.original])
+            .map(|hash| (hash.clone(), self.bench_file(hash)))
+            .filter(|(_, file)| file.exists())
+            .collect();
+        self.bench_files.extend(on_bench.iter().map(|(hash, _)| hash.clone()));
         self.job(move || {
             let (mut loaded, mut kept, mut problems) = (Vec::new(), Vec::new(), Vec::new());
+            for (hash, file) in on_bench {
+                let sound =
+                    std::fs::read(&file).map_err(|e| e.to_string()).and_then(|bytes| noot_storage::decode(&bytes));
+                if let Ok(sound) = sound {
+                    loaded.push((hash, Arc::new(sound)));
+                }
+            }
             for file in files {
                 let in_project = Some(&file) == project.as_ref();
                 match noot_storage::samples(&file) {
@@ -597,6 +617,9 @@ impl App {
     }
 
     pub(crate) fn save(&mut self, path: PathBuf) {
+        if self.ask_about_bench(&path) {
+            return;
+        }
         self.status = format!("Saving {}", path.display());
         self.write_file(path, false);
     }
