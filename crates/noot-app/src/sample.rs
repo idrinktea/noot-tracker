@@ -300,6 +300,11 @@ impl App {
         Some((wanted, self.samples.get(&wanted.hash)?))
     }
 
+    /// The sound of the sample of a place.
+    pub fn sound_at(&self, place: Place) -> Option<&Arc<Sample>> {
+        self.samples.get(&self.sample_at(place)?.hash)
+    }
+
     /// What a place says of its sample, if it has one.
     pub fn sample_at(&self, place: Place) -> Option<&SampleRef> {
         match place {

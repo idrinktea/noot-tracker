@@ -4,19 +4,16 @@ mod common;
 
 use common::{CTRL, Display};
 use egui::{Event, Modifiers, Pos2, pos2, vec2};
-use noot_app::Action;
+use noot_app::{Action, Place};
 
-/// As many frames as the wave of the sample editor is pixels wide on the test screen: each
-/// frame is then one pixel across.
+/// How many frames the sample of these tests has. The wave of the sample editor is 1416
+/// pixels wide on the test screen, between the list of samples and the list of slices.
 const FRAMES: usize = 1896;
 
-/// A sample player called Kit, selected, with `ramp.wav` in its first slot: 1896 frames at
-/// 48 kHz, each a thousandth of a full level higher than the one before.
-fn with_a_sample() -> (Display, u64) {
-    let mut display = Display::new();
-    let kit = display.add("noot.sampler", [200.0, 200.0]);
-    display.run(Action::RenameModule { id: kit, name: "Kit".into() });
-    let path = display.folder.join("ramp.wav");
+/// Writes a wav file into the folder of the session: 1896 frames at 48 kHz, each a
+/// thousandth of a quarter of full level higher than the one before.
+fn ramp_file(display: &Display, name: &str) -> std::path::PathBuf {
+    let path = display.folder.join(name);
     let spec = hound::WavSpec {
         channels: 1,
         sample_rate: 48_000,
@@ -26,6 +23,16 @@ fn with_a_sample() -> (Display, u64) {
     let mut wav = hound::WavWriter::create(&path, spec).unwrap();
     (0..FRAMES).for_each(|i| wav.write_sample(i as f32 / 4000.0).unwrap());
     wav.finalize().unwrap();
+    path
+}
+
+/// A sample player called Kit, selected, with `ramp.wav` in its first slot: 1896 frames at
+/// 48 kHz, each a thousandth of a full level higher than the one before.
+fn with_a_sample() -> (Display, u64) {
+    let mut display = Display::new();
+    let kit = display.add("noot.sampler", [200.0, 200.0]);
+    display.run(Action::RenameModule { id: kit, name: "Kit".into() });
+    let path = ramp_file(&display, "ramp.wav");
     display.run(Action::LoadSample { module: kit, slot: 0, path });
     display.app.wait();
     display.settle();
@@ -42,7 +49,7 @@ fn in_the_editor() -> Display {
 
 /// Where a frame of the sample is on the screen while all of the sample is in view.
 fn at(frame: usize) -> Pos2 {
-    pos2(12.0 + frame as f32, 600.0)
+    pos2(262.0 + frame as f32 * 1416.0 / FRAMES as f32, 600.0)
 }
 
 fn selection(display: &Display) -> (usize, usize) {
@@ -68,6 +75,80 @@ fn a_sample_is_opened_from_its_slot_in_the_panel_of_its_module_in_the_tab_sample
     assert!(display.shows("Module editor") && !display.shows("Sample editor"));
     display.click_on("Sample");
     assert!(display.shows("ramp.wav - slot 1 of Kit"), "the tab keeps the sample that it showed");
+}
+
+#[test]
+fn the_list_shows_the_bench_and_the_modules_and_a_click_opens_a_sample() {
+    let mut display = in_the_editor();
+    assert!(display.shows("BENCH") && display.shows("IN MODULES") && display.shows("15 of 16 free"));
+    assert!(display.shows("Load a file here: a song, or a loop to cut up."), "the bench is empty");
+    display.click_on("Load a file");
+    assert!(display.shows("Load a sample to the bench"), "the file list opens for the bench");
+    display.run(Action::ClosePicker);
+
+    let path = ramp_file(&display, "song.wav");
+    display.run(Action::LoadToBench(path));
+    display.app.wait();
+    display.settle();
+    assert!(
+        display.shows("song.wav - on the bench") && !display.shows("Load a file here: a song, or a loop to cut up.")
+    );
+
+    // The sample of the module, and back to the one on the bench.
+    display.click_on("ramp.wav");
+    assert!(display.shows("ramp.wav - slot 1 of Kit") && !display.shows("Take off the bench"));
+    display.click_on("song.wav");
+    assert!(display.shows("song.wav - on the bench"));
+
+    display.click_on("Keep in the project");
+    assert!(display.app.doc().bench[0].keep && display.shows("kept  0.04 s"), "the list says that it is kept");
+    display.click_on("Take off the bench");
+    assert!(display.app.doc().bench.is_empty());
+    assert!(display.shows("Click a sample in the list, or load a file to the bench."), "the editor shows nothing");
+}
+
+#[test]
+fn a_click_in_the_list_of_slices_picks_a_slice_as_a_click_on_the_wave_does() {
+    let mut display = in_the_editor();
+    display.run(Action::SliceEvenly(4));
+    assert!(display.shows("SLICES") && display.shows("Send all to slots"));
+    // Each row has where its slice starts. The ruler has the same numbers, further left.
+    let row = |display: &Display, start: &str| *display.all(start).last().unwrap();
+    display.click(row(&display, "0.020"));
+    assert_eq!(display.app.view.sample.as_ref().unwrap().slices, [2], "the third slice starts at 0.020 s");
+    assert!(display.shows("1 picked") && display.shows("Send 1 slice to slots"));
+    display.click_with(CTRL, row(&display, "0.000"));
+    assert!(display.shows("2 picked"));
+
+    display.click_on("Send 2 slices to slots");
+    assert!(display.shows("Send to slots") && display.shows("The picked slices: 2"));
+}
+
+#[test]
+fn the_selection_is_dragged_to_a_module_of_the_list_and_goes_to_its_first_free_slot() {
+    let mut display = in_the_editor();
+    display.drag(at(480), at(960));
+    assert_eq!(selection(&display), (480, 960));
+
+    // From inside the selection to the row of the module: the selection stays, and a copy of it
+    // is the sample of slot 2.
+    let kit = display.find("15 of 16 free");
+    display.drag(at(700), kit);
+    assert_eq!(selection(&display), (480, 960), "the drag did not select");
+    assert_eq!(display.app.status, "The selection is in slot 2 of Kit");
+    assert!(display.shows("ramp - selection") && display.shows("14 of 16 free"));
+
+    // On the row of a slot it takes the place of the sample of that slot.
+    display.drag(at(100), at(300));
+    display.drag(at(200), display.find("ramp - selection"));
+    let kit = display.app.view.sample.as_ref().unwrap().place.module().unwrap();
+    let second = display.app.sound_at(Place::Slot { module: kit, slot: 1 }).unwrap();
+    assert_eq!(second.frames(), 200, "slot 2 has the new selection, and no third slot was filled");
+    assert!(display.shows("14 of 16 free"));
+
+    // A drag that starts outside the selection selects, as before.
+    display.drag(at(1200), at(1400));
+    assert_eq!(selection(&display), (1200, 1400));
 }
 
 #[test]
@@ -241,7 +322,7 @@ fn a_slice_marker_is_added_where_the_wave_was_clicked_and_its_flag_is_dragged_an
     // The flag has the number of the slice that starts at the marker, and is beside its line.
     let on_flag = flag(&display, "2");
     assert!((0.0..20.0).contains(&(on_flag.x - at(600).x)), "the flag is at {on_flag:?}");
-    display.drag(on_flag, on_flag + vec2(300.0, 0.0));
+    display.drag(on_flag, on_flag + vec2(at(900).x - at(600).x, 0.0));
     let moved = slices(&display)[0] as f32;
     assert!((moved - 900.0).abs() < 20.0, "the marker is where the flag was let go: {moved}");
     assert_eq!(display.app.undo_label(), Some("Move slice marker"));
@@ -394,7 +475,9 @@ fn the_send_dialog_says_what_is_replaced_and_what_does_not_fit() {
 
     // A click on a slot makes it the first slot. The first slot has the sample itself.
     display.click_on("Only free slots");
-    display.click_on("ramp.wav");
+    // The name is in the list of samples at the left too: the slot of the dialog is further right.
+    let in_the_dialog = *display.all("ramp.wav").last().unwrap();
+    display.click(in_the_dialog);
     let replaces =
         "4 slices go to the slots 1 to 4 of Kit. It replaces 1 sample: ramp.wav in slot 1. One undo takes it back.";
     assert!(display.shows(replaces) && display.shows("replaced"));

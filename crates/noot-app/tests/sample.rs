@@ -1070,6 +1070,33 @@ fn a_send_says_what_is_missing_when_there_is_nothing_to_send() {
 }
 
 #[test]
+fn the_selection_is_dropped_on_a_module_or_on_one_of_its_slots_without_the_dialog() {
+    let (mut studio, player) = editing(&ramp(1000));
+    let frames = |studio: &Studio, module: Id, slot: usize| {
+        studio.app.sound_at(Place::Slot { module, slot }).map(|sound| sound.frames())
+    };
+    studio.run(Action::SelectInSample { from: 100, to: 400 });
+    // On a module: the first free slot.
+    studio.run(Action::DropSelection { module: player, slot: None });
+    assert_eq!(studio.app.status, "The selection is in slot 2 of Sample player");
+    assert_eq!(frames(&studio, player, 1), Some(300));
+    assert_eq!(studio.app.undo_label(), Some("Send the selection to Sample player"));
+
+    // On a slot: the sample of the slot is replaced.
+    studio.run(Action::SelectInSample { from: 0, to: 50 });
+    studio.run(Action::DropSelection { module: player, slot: Some(1) });
+    assert_eq!(frames(&studio, player, 1), Some(50));
+    assert!(studio.app.view.send.is_none(), "the dialog was not opened");
+
+    // A granular synth has one slot. When it is full, the module itself takes nothing more.
+    let grains = studio.add("noot.granular");
+    studio.run(Action::DropSelection { module: grains, slot: None });
+    assert_eq!(frames(&studio, grains, 0), Some(50));
+    studio.run(Action::DropSelection { module: grains, slot: None });
+    assert_eq!(studio.app.status, "No slot of Granular synth is free");
+}
+
+#[test]
 fn the_modules_that_a_send_can_go_to_are_those_that_load_a_sample() {
     let (mut studio, player) = editing(&ramp(100));
     let (slicer, _synth, _file) = (studio.add("noot.slicer"), studio.add("noot.synth"), studio.add("noot.file"));

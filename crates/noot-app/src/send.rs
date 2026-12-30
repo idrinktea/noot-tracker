@@ -138,6 +138,20 @@ impl App {
         self.view.send = Some(sending);
     }
 
+    /// Sends the selection to a module, as a drag of it to the list of samples does: into
+    /// the slot that is named, or into the first free slot.
+    pub(crate) fn drop_selection(&mut self, module: Id, slot: Option<usize>) {
+        let to = SendTo::Module(module);
+        let Some(first) = slot.or_else(|| self.sample_slots_of(&to).iter().position(Option::is_none)) else {
+            self.status = format!("No slot of {} is free", self.module_name(module));
+            return;
+        };
+        self.view.send =
+            Some(Sending { what: Sent::Selection, to, first, only_free: false, one_slot: false, fade: true });
+        self.send_now();
+        self.view.send = None;
+    }
+
     /// What the send of the dialog will do.
     pub fn send_plan(&self) -> Option<SendPlan> {
         let (view, sending) = (self.view.sample.as_ref()?, self.view.send.as_ref()?);

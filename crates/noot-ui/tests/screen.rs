@@ -58,8 +58,12 @@ fn in_a_narrow_window_the_tabs_are_whole_and_the_rest_of_the_top_bar_gives_way()
     assert!(!display.shows("Dark"), "the look is chosen on the Settings tab where the tabs need its place");
     assert!(display.shows("New") && !display.shows("Browser"), "the file buttons give way from the right");
 
+    // With the seven tabs the whole bar needs a little more than 1280 points.
     display.run(Action::SetScale(100));
     display.size = vec2(1280.0, 720.0);
+    display.settle();
+    assert!(display.shows("Browser") && !display.shows("Dark"), "every file button, and no choice of the look");
+    display.size = vec2(1366.0, 768.0);
     display.settle();
     assert!(display.shows("Dark") && display.shows("Browser"), "a window with the room has the whole bar");
 }

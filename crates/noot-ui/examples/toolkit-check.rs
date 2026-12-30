@@ -1006,6 +1006,13 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
             ]
             .concat(),
         ),
+        // A sample on the bench of S6.94, with the samples of the modules in the list.
+        (
+            "sample-bench",
+            small(),
+            Tab::Sample,
+            [a_sample_in_the_editor(small().modules[1].id), on_the_bench()].concat(),
+        ),
         // The dialog "Send to slots" of S6.94, for two picked slices.
         (
             "sample-send",
@@ -1415,6 +1422,15 @@ fn a_history(module: u64) -> Vec<Action> {
 
 /// Loads a stereo drum hit into the first slot of a sample player and opens it in the sample
 /// editor, with a selection, a loop and slice markers.
+/// A longer sound on the bench of the sample editor, cut at its hits.
+fn on_the_bench() -> Vec<Action> {
+    let folder = std::env::temp_dir().join(format!("noot-toolkit-check-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("Night drive.wav");
+    drum_hit(&path, 55.0);
+    vec![Action::LoadToBench(path), Action::SliceEvenly(8), Action::SelectSlice { slice: 3, how: noot_app::Pick::Only }]
+}
+
 fn a_sample_in_the_editor(module: u64) -> Vec<Action> {
     let folder = std::env::temp_dir().join(format!("noot-toolkit-check-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();

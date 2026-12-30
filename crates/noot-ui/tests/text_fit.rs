@@ -289,18 +289,23 @@ fn in_a_narrow_window_the_chord_progression_editor_shows_each_button_whole() {
 }
 
 #[test]
-fn in_a_narrow_window_the_hint_of_the_sample_editor_is_whole() {
+fn in_a_narrow_window_the_tools_of_the_sample_editor_go_into_more_rows_and_are_whole() {
     let mut display = Display::new();
     let kit = display.add("noot.sampler", [300.0, 200.0]);
     let path = display.quiet_then_loud("hit.wav");
     display.run(Action::LoadSample { module: kit, slot: 0, path });
     display.app.wait();
     display.run(Action::EditSample { module: kit, slot: 0 });
-    display.size = vec2(1366.0, 768.0);
+    display.run(Action::SliceEvenly(4));
     display.settle();
-    assert!(display.count("Clear slices") == 1, "the sample editor is shown");
-    let hint: Vec<String> = display.misfits().into_iter().filter(|line| line.contains("A click on a slice")).collect();
-    assert_eq!(hint, Vec::<String>::new());
+    // In a wide window the edits are one row: the first and the last are at the same height.
+    assert!((display.find("Trim").y - display.find("Reset").y).abs() < 2.0);
+
+    display.size = vec2(1100.0, 720.0);
+    display.settle();
+    assert!(display.find("Reset").y > display.find("Trim").y + 20.0, "the row is too long now, and goes on below");
+    assert!(display.count("Clear slices") == 1 && display.count("Fit") == 1, "every tool is there");
+    assert_eq!(display.misfits(), Vec::<String>::new());
 }
 
 #[test]

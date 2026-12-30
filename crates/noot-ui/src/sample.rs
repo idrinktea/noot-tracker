@@ -1,15 +1,21 @@
 //! The sample editor: the wave of one sample, its selection and loop, and the edits.
 
-use crate::theme::{self, BODY, CAPS, MONO, SMALL, Theme, mix, text};
-use egui::{Align2, Id, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
+use crate::theme::{self, BODY, CAPS, MONO, SMALL, STRONG, Theme, mix, text};
+use egui::{Align2, Id, LayerId, Order, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 use noot_app::{Action, App, Audition, Pick, Place, Purpose, SAMPLE_BITS, SAMPLE_RATES, SampleEdit, SampleView};
 use noot_core::Sample;
+use noot_doc::SampleRef;
 
 const BAR: f32 = 38.0;
 const OVERVIEW: f32 = 34.0;
 const RULER: f32 = 22.0;
 const INFO: f32 = 30.0;
 const PAD: f32 = 12.0;
+/// How wide the list of samples at the left is, and the list of slices at the right.
+const LIST: f32 = 250.0;
+const SLICES: f32 = 230.0;
+/// How tall a row of those lists is.
+const ROW: f32 = 24.0;
 /// How far one click of a zoom button goes: to half as many frames, or twice as many.
 const ZOOM: f32 = 2.0;
 /// How many slices of the same length a sample can be cut into.
@@ -50,28 +56,80 @@ pub fn tools(ui: &Ui, app: &mut App, theme: &Theme, tools: Rect) {
     if theme::button(ui, Id::unique("copy of sample"), copy, "Save a copy", false, theme).clicked() {
         app.run(Action::Browse(Purpose::SampleCopy));
     }
+    let mut end = copy.right();
+    // A sample on the bench is saved with the project only when the user says so.
+    if let Place::Bench(id) = view.place {
+        let kept = app.doc().bench.iter().any(|one| one.id == id && one.keep);
+        let keep = Rect::from_min_size(copy.right_top() + vec2(8.0, 0.0), vec2(144.0, 24.0));
+        if theme::button(ui, Id::unique("keep on bench"), keep, "Keep in the project", kept, theme).clicked() {
+            app.run(Action::KeepOnBench { id, keep: !kept });
+        }
+        let off = Rect::from_min_size(keep.right_top() + vec2(8.0, 0.0), vec2(140.0, 24.0));
+        if theme::button(ui, Id::unique("take off bench"), off, "Take off the bench", false, theme).clicked() {
+            app.run(Action::TakeOffBench(id));
+        }
+        end = off.right();
+    }
     let note = "The file it was loaded from is never changed. Every edit can be undone.";
-    text(ui.painter(), tools.right_center() - vec2(12.0, 0.0), Align2::RIGHT_CENTER, note, BODY, theme.ink[2]);
+    let room = tools.right() - 12.0 - end - 16.0;
+    if theme::width(ui.painter(), note, BODY) <= room {
+        text(ui.painter(), tools.right_center() - vec2(12.0, 0.0), Align2::RIGHT_CENTER, note, BODY, theme.ink[2]);
+    }
 }
 
-/// A row of buttons from `x` on, each running its action. Returns where the row ends.
-fn buttons(ui: &Ui, app: &mut App, theme: &Theme, mut x: f32, y: f32, row: &[(&str, bool, Action)]) -> f32 {
+/// Where the next tool of the rows above the wave goes. A tool that does not fit in its
+/// row starts the next one, so that the tools are whole in a window of any width.
+struct Flow {
+    at: Pos2,
+    left: f32,
+    right: f32,
+}
+
+impl Flow {
+    /// The place of a tool this wide. The next tool goes after it.
+    fn place(&mut self, wide: f32) -> Pos2 {
+        if self.at.x + wide > self.right && self.at.x > self.left {
+            self.next_row();
+        }
+        let at = self.at;
+        self.at.x += wide;
+        at
+    }
+
+    fn next_row(&mut self) {
+        if self.at.x > self.left {
+            self.at = pos2(self.left, self.at.y + BAR);
+        }
+    }
+}
+
+/// A group of buttons, each running its action.
+fn buttons(ui: &Ui, app: &mut App, theme: &Theme, flow: &mut Flow, row: &[(&str, bool, Action)]) {
     for (label, lit, action) in row {
         let wide = theme::width(ui.painter(), label, BODY) + 22.0;
-        let button = Rect::from_min_size(pos2(x, y), vec2(wide, 24.0));
+        let button = Rect::from_min_size(flow.place(wide + 4.0), vec2(wide, 24.0));
         let pressed = theme::button(ui, Id::unique(("sample", *label)), button, label, *lit, theme);
         if crate::tip(app, pressed, action).clicked() {
             app.run(action.clone());
         }
-        x = button.right() + 4.0;
     }
-    x + 10.0
+    flow.at.x += 10.0;
 }
 
-/// A label and a stepper after it. Returns the step that was clicked, and where it ends.
-fn stepper(ui: &Ui, theme: &Theme, x: f32, y: f32, label: &str, value: &str) -> (i32, f32) {
-    let x = text(ui.painter(), pos2(x, y + 12.0), Align2::LEFT_CENTER, label, BODY, theme.ink[1]).right() + 8.0;
-    (theme::stepper(ui, Id::unique(("sample", label)), pos2(x, y), value, theme), x + theme::STEPPER + 16.0)
+/// A label and a stepper after it. Returns the step that was clicked.
+fn stepper(ui: &Ui, theme: &Theme, flow: &mut Flow, label: &str, value: &str) -> i32 {
+    let named = theme::width(ui.painter(), label, BODY) + 8.0;
+    let at = flow.place(named + theme::STEPPER + 16.0);
+    text(ui.painter(), pos2(at.x, at.y + 12.0), Align2::LEFT_CENTER, label, BODY, theme.ink[1]);
+    theme::stepper(ui, Id::unique(("sample", label)), pos2(at.x + named, at.y), value, theme)
+}
+
+/// How long a sound is, as the lists say it: "0.68 s", or "3:42" from ten seconds on.
+fn length_text(sound: &Sample) -> String {
+    match sound.frames() as f64 / sound.rate.max(1.0) {
+        seconds if seconds < 10.0 => format!("{seconds:.2} s"),
+        seconds => noot_app::clock(seconds),
+    }
 }
 
 /// The next entry of a list above or below a value.
@@ -89,145 +147,83 @@ fn seconds(frames: usize, rate: f64) -> String {
 pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
     let body = ui.max_rect();
     ui.painter().rect_filled(body, 0.0, theme.m[1]);
+    let side = body.with_max_x(body.left() + LIST);
+    let targets = list(ui, app, theme, side);
     let Some((view, (slot, sound))) =
         app.view.sample.clone().zip(app.sample_in_editor().map(|(slot, sound)| (slot.clone(), sound.clone())))
     else {
+        let hint = "Click a sample in the list, or load a file to the bench.";
+        let middle = body.with_min_x(side.right()).center();
+        text(ui.painter(), middle, Align2::CENTER_CENTER, hint, BODY, theme.ink[2]);
         return;
     };
     let Some(peaks) = app.peaks(&slot.hash) else { return };
+    let right = body.with_min_x(body.right() - SLICES);
+    slice_list(ui, app, theme, right, &view, &slot, &sound);
+    // The tools and the wave are between the two lists.
+    let body = Rect::from_min_max(side.right_top(), right.left_bottom());
     let frames = sound.frames();
 
     // The edits.
-    let y = body.top() + 7.0;
+    let mut flow = Flow { at: body.left_top() + vec2(PAD, 7.0), left: body.left() + PAD, right: body.right() - PAD };
+    let flow = &mut flow;
     let edit = |edit: SampleEdit| Action::Sample(edit);
-    let x = buttons(
-        ui,
-        app,
-        theme,
-        body.left() + PAD,
-        y,
-        &[
-            ("Trim", false, edit(SampleEdit::Trim)),
-            ("Cut", false, edit(SampleEdit::Cut)),
-            ("Copy", false, edit(SampleEdit::Copy)),
-            ("Paste", false, edit(SampleEdit::Paste)),
-        ],
-    );
-    let x = buttons(
-        ui,
-        app,
-        theme,
-        x,
-        y,
-        &[("Fade in", false, edit(SampleEdit::FadeIn)), ("Fade out", false, edit(SampleEdit::FadeOut))],
-    );
+    let row = [
+        ("Trim", false, edit(SampleEdit::Trim)),
+        ("Cut", false, edit(SampleEdit::Cut)),
+        ("Copy", false, edit(SampleEdit::Copy)),
+        ("Paste", false, edit(SampleEdit::Paste)),
+    ];
+    buttons(ui, app, theme, flow, &row);
+    let row = [("Fade in", false, edit(SampleEdit::FadeIn)), ("Fade out", false, edit(SampleEdit::FadeOut))];
+    buttons(ui, app, theme, flow, &row);
+    flow.at.x -= 8.0;
     let fade = view.fade as u32;
     let length = if fade == 0 { "all".to_string() } else { fade.to_string() };
-    let (step, x) = stepper(ui, theme, x - 8.0, y, "Fade, ms", &length);
+    let step = stepper(ui, theme, flow, "Fade, ms", &length);
     if let Some(ms) = next_of(&FADES, fade, step).filter(|_| step != 0) {
         app.run(Action::SetSampleFade(ms as f32));
     }
-    let x = buttons(
-        ui,
-        app,
-        theme,
-        x,
-        y,
-        &[
-            ("Silence", false, edit(SampleEdit::Silence)),
-            ("Reverse", false, edit(SampleEdit::Reverse)),
-            ("Normalise", false, edit(SampleEdit::Normalise)),
-        ],
-    );
-    let (step, x) = stepper(ui, theme, x, y, "Gain", "1 dB");
+    let row = [
+        ("Silence", false, edit(SampleEdit::Silence)),
+        ("Reverse", false, edit(SampleEdit::Reverse)),
+        ("Normalise", false, edit(SampleEdit::Normalise)),
+    ];
+    buttons(ui, app, theme, flow, &row);
+    let step = stepper(ui, theme, flow, "Gain", "1 dB");
     if step != 0 {
         app.run(edit(SampleEdit::Gain(step as f32)));
     }
-    let (step, x) = stepper(ui, theme, x, y, "Rate", &format!("{}", sound.rate / 1000.0));
+    let step = stepper(ui, theme, flow, "Rate", &format!("{}", sound.rate / 1000.0));
     if let Some(rate) = next_of(&SAMPLE_RATES, sound.rate as u32, step).filter(|_| step != 0) {
         app.run(edit(SampleEdit::Rate(rate)));
     }
-    let (step, x) = stepper(ui, theme, x, y, "Bits", &sound.bits.to_string());
+    let step = stepper(ui, theme, flow, "Bits", &sound.bits.to_string());
     if let Some(bits) = next_of(&SAMPLE_BITS, sound.bits, step).filter(|_| step != 0) {
         app.run(edit(SampleEdit::Bits(bits)));
     }
-    buttons(ui, app, theme, x, y, &[("Reset", false, Action::ResetSample)]);
+    buttons(ui, app, theme, flow, &[("Reset", false, Action::ResetSample)]);
 
     // Selecting, the loop, and how much is in view.
-    let y = body.top() + BAR + 7.0;
-    let x = buttons(ui, app, theme, body.left() + PAD, y, &[("Snap", view.snap, Action::SetSampleSnap(!view.snap))]);
+    flow.next_row();
     let hint = "to zero crossings";
-    let x = text(ui.painter(), pos2(x - 6.0, y + 12.0), Align2::LEFT_CENTER, hint, BODY, theme.ink[2]).right() + 18.0;
-    let x = buttons(
-        ui,
-        app,
-        theme,
-        x,
-        y,
-        &[("Set loop", false, Action::SetSampleLoop(true)), ("Clear loop", false, Action::SetSampleLoop(false))],
-    );
-    let (step, x) = stepper(ui, theme, x, y, "Crossfade, ms", &format!("{}", view.crossfade));
+    let snap = theme::width(ui.painter(), "Snap", BODY) + 26.0 + theme::width(ui.painter(), hint, BODY) + 18.0;
+    // The switch and what it snaps to stay in one row.
+    let before = flow.place(snap);
+    flow.at = before;
+    buttons(ui, app, theme, flow, &[("Snap", view.snap, Action::SetSampleSnap(!view.snap))]);
+    let at = flow.at + vec2(-6.0, 12.0);
+    flow.at.x = text(ui.painter(), at, Align2::LEFT_CENTER, hint, BODY, theme.ink[2]).right() + 18.0;
+    let row = [("Set loop", false, Action::SetSampleLoop(true)), ("Clear loop", false, Action::SetSampleLoop(false))];
+    buttons(ui, app, theme, flow, &row);
+    let step = stepper(ui, theme, flow, "Crossfade, ms", &format!("{}", view.crossfade));
     if step != 0 {
         // 1 ms, then 5, 10, 15 and so on.
         let ms = if view.crossfade < 5.0 && step > 0 { 5.0 } else { view.crossfade + 5.0 * step as f32 };
         app.run(Action::SetSampleCrossfade(ms));
     }
-    buttons(ui, app, theme, x - 8.0, y, &[("Crossfade loop", false, edit(SampleEdit::Crossfade))]);
-    let zoom_y = y;
-
-    // The slices, for a module that plays them as notes.
-    let y = body.top() + 2.0 * BAR + 7.0;
-    let x = buttons(
-        ui,
-        app,
-        theme,
-        body.left() + PAD,
-        y,
-        &[("Add slice", false, Action::AddSlice), ("Find slices", false, Action::FindSlices)],
-    );
-    // How many hits are found: the markers move as the slider is dragged.
-    let at = pos2(x - 6.0, y + 12.0);
-    let x = text(ui.painter(), at, Align2::LEFT_CENTER, "Sensitivity", BODY, theme.ink[1]).right() + 8.0;
-    let slider = Rect::from_min_size(pos2(x, y + 7.0), vec2(SLIDER, 10.0));
-    theme::bar(ui.painter(), slider, view.sensitivity, theme.accent, theme);
-    let held = ui.interact(slider.expand2(vec2(0.0, 7.0)), Id::unique("slice sensitivity"), Sense::click_and_drag());
-    if held.clicked() || held.dragged() || held.drag_stopped() {
-        let along = held.interact_pointer_pos().map(|at| (at.x - slider.left()) / slider.width());
-        let sensitivity = along.unwrap_or(view.sensitivity);
-        app.run(Action::SetSliceSensitivity { sensitivity, done: !held.dragged() });
-    }
-    held.on_hover_text("How many hits Find slices finds: from only the loudest to every small one.");
-    let x = slider.right() + 16.0;
-    let slices = slot.slices.len() as u32 + 1;
-    let (step, x) = stepper(ui, theme, x, y, "Slice evenly", &slices.to_string());
-    // The next number of slices up or down from how many there are now.
-    let evenly = match step {
-        0 => None,
-        1.. => EVEN_SLICES.into_iter().find(|n| *n > slices),
-        _ => EVEN_SLICES.into_iter().rfind(|n| *n < slices),
-    };
-    if let Some(evenly) = evenly {
-        app.run(Action::SliceEvenly(evenly));
-    }
-    let row = [("Clear slices", false, Action::ClearSlices), ("Send", false, Action::ShowSend(true))];
-    let x = buttons(ui, app, theme, x - 8.0, y, &row);
-    let hint = "A click on a slice selects it, Shift a run of them, Ctrl one more. \
-                Fades, reverse, normalise and gain then work on each by itself.";
-    // In two lines where one is too short for it.
-    let room = Rect::from_min_max(pos2(x, y), pos2(body.right() - PAD, y + 24.0));
-    let kind = if theme::width(ui.painter(), hint, BODY) > room.width() { SMALL } else { BODY };
-    theme::text_within(
-        ui.painter(),
-        room.left_center(),
-        Align2::LEFT_CENTER,
-        hint,
-        kind,
-        theme.ink[2],
-        room.width(),
-        2,
-    );
-    let y = zoom_y;
-
+    flow.at.x -= 8.0;
+    buttons(ui, app, theme, flow, &[("Crossfade loop", false, edit(SampleEdit::Crossfade))]);
     let (from, to) = view.shown;
     let zoomed = |by: f32| {
         // Around the selection when there is one in view, and else around the middle.
@@ -239,19 +235,47 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
         let from = middle.saturating_sub(half).min(frames.saturating_sub(2 * half));
         Action::ShowInSample { from, to: from + 2 * half }
     };
-    let zoom = [("-", zoomed(ZOOM)), ("Fit", Action::ShowInSample { from: 0, to: frames }), ("+", zoomed(1.0 / ZOOM))];
-    let mut x = body.right() - PAD - 116.0;
-    for (label, action) in zoom {
-        let wide = if label == "Fit" { 44.0 } else { 26.0 };
-        let button = Rect::from_min_size(pos2(x, y), vec2(wide, 24.0));
-        if theme::button(ui, Id::unique(("sample zoom", label)), button, label, false, theme).clicked() {
-            app.run(action);
-        }
-        x = button.right() + 4.0;
-    }
+    let zoom = [
+        ("-", false, zoomed(ZOOM)),
+        ("Fit", false, Action::ShowInSample { from: 0, to: frames }),
+        ("+", false, zoomed(1.0 / ZOOM)),
+    ];
+    buttons(ui, app, theme, flow, &zoom);
 
-    let area =
-        Rect::from_min_max(pos2(body.left() + PAD, body.top() + 3.0 * BAR), body.right_bottom() - vec2(PAD, INFO));
+    // The slices, for a module that plays them as notes.
+    flow.next_row();
+    let row = [("Add slice", false, Action::AddSlice), ("Find slices", false, Action::FindSlices)];
+    buttons(ui, app, theme, flow, &row);
+    // How many hits are found: the markers move as the slider is dragged.
+    let named = theme::width(ui.painter(), "Sensitivity", BODY) + 8.0;
+    let at = flow.place(named + SLIDER + 22.0);
+    text(ui.painter(), at + vec2(-6.0, 12.0), Align2::LEFT_CENTER, "Sensitivity", BODY, theme.ink[1]);
+    let slider = Rect::from_min_size(at + vec2(named - 6.0, 7.0), vec2(SLIDER, 10.0));
+    theme::bar(ui.painter(), slider, view.sensitivity, theme.accent, theme);
+    let held = ui.interact(slider.expand2(vec2(0.0, 7.0)), Id::unique("slice sensitivity"), Sense::click_and_drag());
+    if held.clicked() || held.dragged() || held.drag_stopped() {
+        let along = held.interact_pointer_pos().map(|at| (at.x - slider.left()) / slider.width());
+        let sensitivity = along.unwrap_or(view.sensitivity);
+        app.run(Action::SetSliceSensitivity { sensitivity, done: !held.dragged() });
+    }
+    held.on_hover_text("How many hits Find slices finds: from only the loudest to every small one.");
+    let slices = slot.slices.len() as u32 + 1;
+    let step = stepper(ui, theme, flow, "Slice evenly", &slices.to_string());
+    // The next number of slices up or down from how many there are now.
+    let evenly = match step {
+        0 => None,
+        1.. => EVEN_SLICES.into_iter().find(|n| *n > slices),
+        _ => EVEN_SLICES.into_iter().rfind(|n| *n < slices),
+    };
+    if let Some(evenly) = evenly {
+        app.run(Action::SliceEvenly(evenly));
+    }
+    flow.at.x -= 8.0;
+    let row = [("Clear slices", false, Action::ClearSlices), ("Send", false, Action::ShowSend(true))];
+    buttons(ui, app, theme, flow, &row);
+    let tools_end = flow.at.y - 7.0 + BAR;
+
+    let area = Rect::from_min_max(pos2(body.left() + PAD, tools_end), body.right_bottom() - vec2(PAD, INFO));
     let overview = area.with_max_y(area.top() + OVERVIEW);
     let ruler =
         Rect::from_min_max(overview.left_bottom() + vec2(0.0, 4.0), pos2(area.right(), overview.bottom() + RULER));
@@ -385,12 +409,18 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
     let drawn = ui.interact(waves, id, Sense::click_and_drag());
     if let Some(at) = drawn.interact_pointer_pos() {
         let frame = lane.frame(at.x);
+        let carry = Id::unique("sample carried");
         if drawn.drag_started() || drawn.clicked() {
             // A drag is only known to be one a few pixels on from where the button went down.
             let pressed = ui.input(|i| i.pointer.press_origin()).map_or(frame, |origin| lane.frame(origin.x));
             let began = if drawn.clicked() { frame } else { pressed };
             ui.data_mut(|data| data.insert_temp(id, began));
+            // A drag that starts inside the selection can carry it to the list of samples.
+            let (a, b) = view.selection;
+            let carried = (drawn.drag_started() && (a..b).contains(&pressed)).then_some((a, b));
+            ui.data_mut(|data| data.insert_temp(carry, carried));
         }
+        let carried = ui.data(|data| data.get_temp::<Option<(usize, usize)>>(carry)).flatten();
         let began = ui.data(|data| data.get_temp::<usize>(id)).unwrap_or(frame);
         let keys = ui.input(|i| i.modifiers);
         let how = match (keys.shift, keys.command || keys.ctrl) {
@@ -398,8 +428,30 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
             (false, true) => Pick::Toggle,
             (false, false) => Pick::Only,
         };
-        // With Shift or Ctrl a click only picks slices, and the place for a paste stays.
-        if drawn.dragged() || (drawn.clicked() && how == Pick::Only) {
+        if let Some((from, to)) = carried.filter(|_| at.x < body.left() && (drawn.dragged() || drawn.drag_stopped())) {
+            // Over the list the selection is as it was, and a row of the list takes it.
+            app.run(Action::SelectInSample { from, to });
+            let target = targets.iter().find(|(row, ..)| row.contains(at)).copied();
+            let over = ui.ctx().layer_painter(LayerId::new(Order::Tooltip, Id::unique("sample carried")));
+            let says = match target {
+                Some((row, module, slot)) => {
+                    over.rect_stroke(row, 4.0, Stroke::new(1.5, theme.accent), StrokeKind::Inside);
+                    let name = app.doc().module(module).map_or("", |m| m.name.as_str());
+                    match slot {
+                        Some(slot) => format!("The selection replaces slot {} of {name}", slot + 1),
+                        None => format!("The selection goes to the first free slot of {name}"),
+                    }
+                }
+                None => "Let the selection go on a module or on a slot".to_string(),
+            };
+            let label = text(&over, at + vec2(14.0, 18.0), Align2::LEFT_TOP, &says, BODY, theme.ink[0]);
+            over.rect_filled(label.expand2(vec2(6.0, 4.0)), 4.0, theme.m[4]);
+            text(&over, at + vec2(14.0, 18.0), Align2::LEFT_TOP, &says, BODY, theme.ink[0]);
+            if let (Some((_, module, slot)), true) = (target, drawn.drag_stopped()) {
+                app.run(Action::DropSelection { module, slot });
+            }
+        } else if drawn.dragged() || (drawn.clicked() && how == Pick::Only) {
+            // With Shift or Ctrl a click only picks slices, and the place for a paste stays.
             app.run(Action::SelectInSample { from: began, to: frame });
         }
         if drawn.clicked() && !slot.slices.is_empty() {
@@ -446,10 +498,221 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
         [one] => facts.push(format!("Slice {} selected", one + 1)),
         _ => facts.push(format!("{} slices selected", view.slices.len())),
     }
+    // As many of the facts as there is room for between the lists.
     let mut x = body.left() + PAD;
     for fact in facts {
+        if x + theme::width(ui.painter(), &fact, MONO) > body.right() - PAD {
+            break;
+        }
         let at = pos2(x, body.bottom() - INFO / 2.0);
         x = text(ui.painter(), at, Align2::LEFT_CENTER, &fact, MONO, theme.ink[1]).right() + 22.0;
+    }
+}
+
+/// A row of the list of samples that takes the selection when it is dragged there: the row
+/// of a module for its first free slot, or the row of a slot.
+type Target = (Rect, noot_doc::Id, Option<usize>);
+
+/// The list at the left: the bench, and every module that loads a sample with the slots
+/// that have one. A click shows a sample in the editor. Returns the rows that the selection
+/// can be dragged to.
+fn list(ui: &mut Ui, app: &mut App, theme: &Theme, rect: Rect) -> Vec<Target> {
+    enum Row {
+        Heading(&'static str, &'static str),
+        Module(noot_doc::Id, String, String),
+        /// Where it is, the number of its slot, its name, and how long it is.
+        Sample(Place, String, String, String),
+        Hint(&'static str),
+    }
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 0.0, theme.m[2]);
+    painter.vline(rect.right() - 0.5, rect.y_range(), Stroke::new(1.0, theme.m[4]));
+    text(&painter, rect.left_top() + vec2(PAD, 19.0), Align2::LEFT_CENTER, "SAMPLES", CAPS, theme.ink[1]);
+    let load = Rect::from_min_size(pos2(rect.right() - PAD - 92.0, rect.top() + 7.0), vec2(92.0, 24.0));
+    if theme::button(ui, Id::unique("load to bench"), load, "Load a file", false, theme).clicked() {
+        app.run(Action::Browse(Purpose::Bench));
+    }
+
+    let length = |place: Place| app.sound_at(place).map_or(String::new(), |sound| length_text(sound));
+    let mut rows = vec![Row::Heading("BENCH", "in no slot")];
+    for one in &app.doc().bench {
+        // A sample that is kept is saved with the project.
+        let note =
+            if one.keep { format!("kept  {}", length(Place::Bench(one.id))) } else { length(Place::Bench(one.id)) };
+        rows.push(Row::Sample(Place::Bench(one.id), String::new(), one.sample.name.clone(), note));
+    }
+    if app.doc().bench.is_empty() {
+        rows.push(Row::Hint("Load a file here: a song, or a loop to cut up."));
+    }
+    rows.push(Row::Heading("IN MODULES", ""));
+    let modules = app.sample_modules();
+    for id in &modules {
+        let Some(module) = app.doc().module(*id) else { continue };
+        let free = module.samples.iter().filter(|slot| slot.is_none()).count();
+        rows.push(Row::Module(*id, module.name.clone(), format!("{free} of {} free", module.samples.len())));
+        for (slot, sample) in module.samples.iter().enumerate() {
+            let place = Place::Slot { module: *id, slot };
+            if let Some(sample) = sample {
+                rows.push(Row::Sample(place, (slot + 1).to_string(), sample.name.clone(), length(place)));
+            }
+        }
+    }
+    if modules.is_empty() {
+        rows.push(Row::Hint("No module of the project loads a sample."));
+    }
+
+    let shown = app.view.sample.as_ref().map(|view| view.place);
+    let mut chosen = None;
+    let mut targets = Vec::new();
+    let inside = Rect::from_min_max(rect.left_top() + vec2(6.0, BAR), rect.right_bottom() - vec2(7.0, 6.0));
+    ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| {
+        ScrollArea::vertical().id_salt("samples").auto_shrink(false).show_rows(ui, ROW, rows.len(), |ui, range| {
+            for row in &rows[range] {
+                let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                let painter = ui.painter();
+                let (left, right) = (rect.left_center() + vec2(6.0, 0.0), rect.right_center() - vec2(6.0, 0.0));
+                match row {
+                    Row::Heading(name, note) => {
+                        text(painter, left, Align2::LEFT_CENTER, name, CAPS, theme.ink[2]);
+                        text(painter, right, Align2::RIGHT_CENTER, note, SMALL, theme.ink[2]);
+                    }
+                    Row::Module(id, name, free) => {
+                        targets.push((rect, *id, None));
+                        let end = text(painter, right, Align2::RIGHT_CENTER, free, SMALL, theme.ink[2]).left() - 8.0;
+                        theme::text_within(
+                            painter,
+                            left,
+                            Align2::LEFT_CENTER,
+                            name,
+                            STRONG,
+                            theme.ink[0],
+                            end - left.x,
+                            1,
+                        );
+                    }
+                    Row::Sample(place, number, name, length) => {
+                        if let Place::Slot { module, slot } = *place {
+                            targets.push((rect, module, Some(slot)));
+                        }
+                        if Some(*place) == shown {
+                            painter.rect_filled(rect, 4.0, theme.accent2);
+                        } else if response.hovered() {
+                            painter.rect_filled(rect, 4.0, theme.hi);
+                        }
+                        let end = text(painter, right, Align2::RIGHT_CENTER, length, MONO, theme.ink[2]).left() - 8.0;
+                        text(painter, left + vec2(18.0, 0.0), Align2::RIGHT_CENTER, number, MONO, theme.ink[2]);
+                        let at = left + vec2(26.0, 0.0);
+                        theme::text_within(painter, at, Align2::LEFT_CENTER, name, BODY, theme.ink[0], end - at.x, 1);
+                        if response.clicked() {
+                            chosen = Some(match *place {
+                                Place::Slot { module, slot } => Action::EditSample { module, slot },
+                                bench => Action::ShowSample(bench),
+                            });
+                        }
+                    }
+                    Row::Hint(words) => {
+                        let wide = rect.width() - 12.0;
+                        theme::text_within(painter, left, Align2::LEFT_CENTER, words, SMALL, theme.ink[2], wide, 2);
+                    }
+                }
+            }
+        });
+    });
+    if let Some(action) = chosen {
+        app.run(action);
+    }
+    targets
+}
+
+/// The list at the right: each slice with where it starts and how long it is. A click
+/// picks a slice, as a click on the wave does.
+fn slice_list(
+    ui: &mut Ui,
+    app: &mut App,
+    theme: &Theme,
+    rect: Rect,
+    view: &SampleView,
+    slot: &SampleRef,
+    sound: &Sample,
+) {
+    /// How much of the foot of the list the button and the hint take.
+    const FOOT: f32 = 116.0;
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 0.0, theme.m[2]);
+    painter.vline(rect.left() + 0.5, rect.y_range(), Stroke::new(1.0, theme.m[4]));
+    let (left, right) = (rect.left() + PAD, rect.right() - PAD);
+    let count = slot.slices.len() + 1;
+    let y = rect.top() + 19.0;
+    let x = text(&painter, pos2(left, y), Align2::LEFT_CENTER, "SLICES", CAPS, theme.ink[1]).right() + 8.0;
+    text(&painter, pos2(x, y), Align2::LEFT_CENTER, &count.to_string(), MONO, theme.ink[2]);
+    if !view.slices.is_empty() {
+        let picked = format!("{} picked", view.slices.len());
+        text(&painter, pos2(right, y), Align2::RIGHT_CENTER, &picked, SMALL, theme.ink[2]);
+    }
+    // In a beat slicer each slice has the note that plays it.
+    let first_note = app.first_slice_note();
+    let y = rect.top() + BAR + 8.0;
+    if first_note.is_some() {
+        text(&painter, pos2(left + 30.0, y), Align2::LEFT_CENTER, "NOTE", SMALL, theme.ink[2]);
+    }
+    text(&painter, pos2(right - 64.0, y), Align2::RIGHT_CENTER, "START, S", SMALL, theme.ink[2]);
+    text(&painter, pos2(right, y), Align2::RIGHT_CENTER, "LENGTH, S", SMALL, theme.ink[2]);
+
+    let send = Rect::from_min_size(pos2(left, rect.bottom() - FOOT + 8.0), vec2(rect.width() - 2.0 * PAD, 26.0));
+    let label = match (view.selection.0 < view.selection.1, view.slices.len()) {
+        (true, _) => "Send the selection to slots".to_string(),
+        (false, 0) => "Send all to slots".to_string(),
+        (false, 1) => "Send 1 slice to slots".to_string(),
+        (false, n) => format!("Send {n} slices to slots"),
+    };
+    if theme::button(ui, Id::unique("send to slots"), send, &label, false, theme).clicked() {
+        app.run(Action::ShowSend(true));
+    }
+    let hint = "A click picks a slice, Shift a run of them, Ctrl one more. The fades, Silence, Reverse, Normalise \
+                and Gain then work on each picked slice by itself.";
+    let at = send.left_bottom() + vec2(0.0, 8.0);
+    theme::text_within(&painter, at, Align2::LEFT_TOP, hint, SMALL, theme.ink[2], send.width(), 5);
+
+    let seconds = |frames: usize| format!("{:.3}", frames as f64 / sound.rate);
+    let keys = ui.input(|i| i.modifiers);
+    let how = match (keys.shift, keys.command || keys.ctrl) {
+        (true, _) => Pick::Through,
+        (false, true) => Pick::Toggle,
+        (false, false) => Pick::Only,
+    };
+    let mut picked = None;
+    let inside = Rect::from_min_max(pos2(rect.left() + 7.0, y + 10.0), pos2(rect.right() - 6.0, rect.bottom() - FOOT));
+    ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| {
+        ScrollArea::vertical().id_salt("slices").auto_shrink(false).show_rows(ui, ROW, count, |ui, range| {
+            for slice in range {
+                let start = if slice == 0 { 0 } else { slot.slices[slice - 1] as usize };
+                let end = slot.slices.get(slice).map_or(sound.frames(), |at| *at as usize);
+                let (row, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                let painter = ui.painter();
+                let chosen = view.slices.contains(&slice);
+                if chosen {
+                    painter.rect_filled(row.shrink2(vec2(0.0, 1.0)), 4.0, mix(theme.sel, 0.3, theme.m[2]));
+                } else if response.hovered() {
+                    painter.rect_filled(row.shrink2(vec2(0.0, 1.0)), 4.0, theme.hi);
+                }
+                let badge = Rect::from_center_size(row.left_center() + vec2(16.0, 0.0), vec2(22.0, 15.0));
+                painter.rect_filled(badge, 2.0, if chosen { theme.sel } else { theme.accent });
+                text(painter, badge.center(), Align2::CENTER_CENTER, &(slice + 1).to_string(), CAPS, theme.well);
+                if let Some(first) = first_note {
+                    let note = noot_app::note_name(first + slice as i32);
+                    text(painter, row.left_center() + vec2(35.0, 0.0), Align2::LEFT_CENTER, &note, MONO, theme.ink[1]);
+                }
+                let ends = row.right_center() - vec2(6.0, 0.0);
+                text(painter, ends - vec2(64.0, 0.0), Align2::RIGHT_CENTER, &seconds(start), MONO, theme.ink[0]);
+                text(painter, ends, Align2::RIGHT_CENTER, &seconds(end - start), MONO, theme.ink[1]);
+                if response.clicked() {
+                    picked = Some(Action::SelectSlice { slice, how });
+                }
+            }
+        });
+    });
+    if let Some(action) = picked {
+        app.run(action);
     }
 }
 

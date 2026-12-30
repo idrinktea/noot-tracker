@@ -1093,6 +1093,12 @@ pub enum Action {
     /// Does what that dialog says: copies of the selection or of slices go into the slots
     /// of a module.
     SendNow,
+    /// Sends the selection of the sample editor to a module without the dialog: into the
+    /// slot that is named, or into the first free slot.
+    DropSelection {
+        module: Id,
+        slot: Option<usize>,
+    },
     /// Picks a slice of the sample in the editor: 0 is the one the sample starts with.
     SelectSlice {
         slice: usize,
@@ -3073,6 +3079,7 @@ impl App {
             ShowSend(show) => self.show_send(show),
             SetSend(sending) => self.set_send(sending),
             SendNow => self.send_now(),
+            DropSelection { module, slot } => self.drop_selection(module, slot),
             SelectSlice { slice, how } => self.select_slice(slice, how),
             SetSampleFade(ms) => {
                 if let Some(view) = &mut self.view.sample {
