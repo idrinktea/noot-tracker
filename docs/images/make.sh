@@ -7,9 +7,9 @@ out=$(mktemp -d)
 cargo build -q --release -p noot-ui --example toolkit-check
 tool=${CARGO_TARGET_DIR:-target}/release/examples/toolkit-check
 
-# shot <case of the tool> <name of the picture> [light|dark] [height]
+# shot <case of the tool> <name of the picture> [light|dark] [height] [width]
 shot() {
-    HOME=/home/you "$tool" shots "$out" "$1" 1280 "${4:-720}" > /dev/null
+    HOME=/home/you "$tool" shots "$out" "$1" "${5:-1280}" "${4:-720}" > /dev/null
     cp "$out/$1-${3:-light}.png" "docs/images/$2.png"
 }
 
@@ -25,6 +25,8 @@ shot full-view-wavetable wavetable
 shot full-view-drone drone light 1160
 shot full-view-effects-loop effects-loop
 shot full-view-feedbacker feedbacker
+# Six boxes with a picture each need a wider floor.
+shot visualizers visualizers light 900 1600
 shot pattern-full pattern
 shot pattern-full dark dark
 shot pattern-letters pattern-columns
@@ -37,6 +39,10 @@ shot chord-editor chords
 shot launcher launcher
 shot browser browser
 shot sample-slices sample-editor
+# The tools of a sample with a tempo and with stems need a wider window.
+shot sample-tempo sample-tempo light 810 1440
+shot sample-stems sample-stems light 810 1440
+shot sample-stems-dialog sample-stems-dialog light 810 1440
 shot full-view-vocal-by-note vocal
 shot pattern-vocal pattern-vocal
 shot voice-notes voice-notes

@@ -761,6 +761,12 @@ Glitch details:
 - **Sound card output.** Each sound card has its own output sink that can be added. A sound card with several outputs can be used for a separate headphone mix.
 - **Output to file** (.wav, .flac, .ogg) - for recording live sessions. Can be started and stopped while playing.
 - **Visualisers** - level meter, waveform (scope), spectrum, loudness meter (how loud the final mix is, for matching streaming services), clip warning, stereo/phase view.
+- **Visualizers as modules** (asked for on 2026-12-30: "Create a new class of modules (with tab in "add module") - visualizers [...] These modules will essentially be pass-through effects with a window displaying the visualizer instead of the usual knobs - you should be able to scale the size of these by dragging.")
+  - A visualizer draws the sound that goes through it, and passes the sound on as it came in.
+  - Six of them. Four are tools: oscilloscope, spectrum, spectrogram, stereo scope. Two are pictures to look at: sunburst and ridges.
+  - The box of a visualizer has its picture in the place of knobs. The bottom right corner of the box is dragged to make it larger or smaller. The project keeps the size.
+  - The list "Add module" has a page "Visualizers".
+  - The level meter and the loudness meter of the line above are in the mixer view, and are no modules.
 - **Sample recorder** - records what comes into it straight into a sample slot of another module.
   - It has one switch, off and on, and a sample slot that it is told to record into: any slot of the sample player, the clip player, the beat slicer, the granular synth, the wavetable synth or AutoNoot. The long file player, the SoundFont player and UtaNoot do not take recordings: what they play is a file. The looper does not either: it fills its slots itself.
   - When the switch goes on it starts to record its input. When the switch goes off, the sample in the slot is replaced by what was recorded, in one step that can be undone. Each recording replaces the last.
@@ -2105,6 +2111,20 @@ These seven are in the queue behind the five tasks above. The work on them start
    - Decided: a new one is mild: 6 cents of wow, 2 of flutter, a high cut at 10 kHz, a hiss at -56 dB, a dropout every 5 seconds of 1 to 2 dB. "stereo" starts at 10 %: with more, the wow moves a sound from side to side, because the sides are then a fraction of a millisecond apart.
    - Not built: a model of the magnet of a tape (the known one is far more work for the processor than the whole rest; a program that has it is under the GPL, and no code was taken from it), the artefacts of a lossy file (they need blocks of sound, so the module would be late), a tape that stops, print-through, the wear of a record that grows with the level.
    - Limit: it was measured in tests and was not listened to. The figures for the crackle and the dropouts are estimates: no source gave them.
+7. **Visualizers** (section 7, "Sinks", "Visualizers as modules"). The research looked at what the visualizers of other programs show, and which of them a player uses while a song is made.
+   - Built: six modules. Four tools: "Oscilloscope", "Spectrum", "Spectrogram" and "Stereo scope". Two pictures to look at: "Sunburst" (rays round a ring that beats with the low end) and "Ridges" (lines one behind the other, like a row of hills).
+   - Decided: the program draws the pictures, and a module only passes its sound on. A module says that its sound is drawn, and the engine keeps the newest 65,536 frames that left it.
+   - Decided: the picture is on the box in the place of knobs, at every zoom of the floor. It is in the panel once more, over the settings.
+   - Decided: the bottom right corner of the box is dragged. A box is no smaller than the box of another module (164 by 103) and no larger than 1600 by 1200. One drag is one step to undo.
+   - Decided: the settings of a picture are settings of the module. So a project keeps them, and a modulator, a letter or a controller can move them. They change the picture only, never the sound.
+   - Decided: the picture shows the sound after the volume and the pan of the visualizer, as its meter does.
+   - Decided: the name "Spectrum", and not "analyzer" or "analyser". The page of the list is "Visualizers", as the request spells it. It is before "Plugins".
+   - Decided: the spectrum adds up the power of the two sides, and not the two sides. So a sound whose sides work against each other still shows.
+   - Decided: the spectrum has a tilt of 4.5 dB for each octave at first, as the meters of other programs have, so that music is about level across the picture. At 0 it shows the true levels.
+   - Decided: one list of colour sets for the spectrogram, the sunburst and the ridges: fire, ice, rainbow, grey.
+   - Decided: small print on a picture is drawn larger when the floor is zoomed out, so that a minus sign is not lost.
+   - Not built: a level meter, a loudness meter and a tuner as modules (the mixer view has the meters of the main output). A picture in a window of its own, or one that fills the screen. Pictures that follow the bars and beats of the song.
+   - Limit: the pictures were looked at in pictures of the program with a made test sound, and not with music. What a picture costs the processor was not measured.
 
 **Asked for on 2026-12-30, after the review of the mockups: build the sample editor**
 
@@ -2126,7 +2146,7 @@ How the answers are read:
 - Answer 4. The program can fetch a model file, and only so: the user presses a button, the program shows from where, how large the file is and under which licence, and the user agrees. The address must start with "https". Nothing is fetched at the start of the program or in the background.
 - Answer 5. The dialog "Stems" offers the Spleeter model first. If the program finds Demucs on the computer, the dialog offers it too. The program runs Demucs as a command and reads its files back. It never fetches the model of Demucs itself: Demucs does that, as it does when the user runs it by hand.
 - The mockups H01 to H05 are approved, so the editor is built to them.
-- The visualizers (task 7 of the list above) wait until the sample editor is done: the newer request goes first.
+- The visualizers (task 7 of the list above) wait until the sample editor is done: the newer request goes first. They were built after step 6.
 
 Decided without asking while step 1 was built (2026-12-30):
 

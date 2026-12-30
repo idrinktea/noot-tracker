@@ -17,6 +17,7 @@ The project name is NootTracker. The program calls itself noot. It is written in
 - The program has no model in it. It fetches the Spleeter model (78.7 MB) only when the user asks for it, after it said what it fetches, from where and under which licence.
 - A sample can have a tempo: typed, tapped, set from a selection of some bars, or found by "Detect" with the hits and the beats. The editor has a grid of beats and bars, a snap to hits, beats, bars or markers, and "Slice by grid".
 - A vocoder, a drum machine of recorded drums, a stereo spread, a waveshaper, a notch filter and a lo-fi effect.
+- Six visualizers, on a page of their own in "Add module": an oscilloscope, a spectrum, a spectrogram, a stereo scope, and two pictures to look at. The box of each shows a picture of the sound that goes through it, and its corner is dragged to make it larger.
 - The reverb types "dungeon" and "cavern", and low notes that ring on at their own pitch in the reverb.
 - A steelpan in the tuned percussion, and a speed setting in the beat slicer.
 - A filter in the list of modules, a "Random" button in the panel of a module, and a presets menu that scrolls.
@@ -110,6 +111,7 @@ Unpack the file and start the program that is in it. Nothing is installed. Besid
   - the lines of words of a VocalNoot with how each will be sung, its mouth as a dot that is dragged, and its overtones
 - Settings that belong together are under one name in the panel of a module: the knobs of one drum, of one band, of one operator, and the knobs of an envelope under its shape. The volume of a module is its last knob.
 - An input of a module that does another job than the first has its name beside it on the box: "KEY", "CARRIER".
+- The box of a visualizer has a picture of its sound in the place of knobs. Its bottom right corner is dragged to make it larger or smaller, and the project keeps the size.
 - Presets that come with a module, chosen in its full view.
 - Versions of a module. A module can be kept as it was beside a newer version of itself, so that an old song plays as before. The lists offer the newest version. A project keeps the version of each module, the box of an older version says so, and "Versions" at the bottom of the full view changes the version.
 - A help page for each module.
@@ -136,6 +138,7 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 | Utility | Stereo width. Mixer. Splitter. Routing matrix (eight sounds to four places, in a grid, with eight slots that keep a grid each and a knob that selects the one that plays) |
 | Modulators | LFO (sine, triangle, saw, square, pulse, random). ADSR envelope (started by notes, with an inverse switch for ducking, and a fixed release that gives every note the same length). Step sequencer. Drawn curve. Envelope follower (peaks, RMS or the strongest tone). Level gate. Note to value. MIDI CC. Maths |
 | Outputs | Sound card out. Sample recorder (records what comes into it into a sample slot of another module, by a switch that a pattern can flick) |
+| Visualizers | Oscilloscope (with a trigger that holds a steady tone still). Spectrum (it reads the frequency, the note and the level under the pointer). Spectrogram. Stereo scope (with a bar for how alike the two sides are, and a bar for which side is louder). Sunburst and ridges (two pictures to look at). Each passes its sound on as it came in |
 
 ### Pattern editor
 
@@ -645,6 +648,12 @@ Each package in the plan lists its limits. The ones most likely to be met:
 - Two glitches with the same length of piece make the same choices at the same place in the song.
 - The ducking of the delay and the carrier of the ring modulator use their second input when their switch says so, not by themselves when something is linked to it.
 - The drum machine was measured in tests and was not listened to. The sounds of four of its kits are from the previews of Freesound, which are packed (Ogg Vorbis), and are packed once more in the program. `crates/noot-modules/kits/README.md` says how to make the kit files again from the files as they were uploaded. A note that a kit has no drum for is silent: "analog 1981" has no rimshot and no cowbell, "rhythm box 1978" no clap and no cowbell, "modern analog" no cowbell, and "acoustic" no rimshot and no clap. The decay of a piece is shown as 4.00 s when it is at the top of its range, where the piece rings as it was recorded.
+- The visualizers were looked at in pictures of the program with a made test sound, and not with music.
+  - A picture shows the sound as the program made it. The ear hears that sound later, by the delay of the sound card.
+  - The spectrogram has 256 columns and 128 rows at any size of its box.
+  - What a picture costs the processor was not measured. Each spectrum is worked out again for every frame of the screen.
+  - While sound goes through a visualizer, its picture takes a new setting in with the next sound. With no sound card running, a changed setting shows only when sound runs again.
+  - No visualizer is a level meter, a loudness meter or a tuner. The mixer view has the level and the loudness of the main output.
 - The lo-fi effect was measured in tests and was not listened to: how its noises, its dropouts and its presets sound to the ear is not known. Its tape is a soft curve between two filters, and not a model of the magnet. Its noises stop half a second after the sound that comes in, so a tail of a reverb before it ends in silence with no hiss. With "mix" between the ends, the wow sweeps against the clean sound.
 - The notch filter was measured in tests and was not listened to. It has up to 8 notches. A notch whose frequency is above 0.45 of the sample rate is left out.
 - The waveshaper was measured in tests and was not listened to. It does not draw its curve. With the sharpest bend and a lot of drive, a high tone leaves false tones at about 1 % of its level: a quarter of what the distortion leaves.

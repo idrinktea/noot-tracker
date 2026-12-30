@@ -42,6 +42,7 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Utility | A module that leads sound and does not change its character: stereo width, mixer, splitter, routing matrix. |
 | Modulator | A module that moves settings of other modules and makes no sound: an LFO, an ADSR envelope, a step sequencer. |
 | Output | A module that sound leaves the project through: the sound card output, the sample recorder. |
+| Visualizer | A module that draws the sound that goes through it, and passes the sound on as it came in. Its box has a picture in the place of knobs, and its corner is dragged to make it larger. |
 | Main out | The sound card output of the project. Sound must reach it to be heard. |
 | Port | A small circle on the edge of a box where a link starts or ends. Inputs are on the left, outputs on the right. |
 | Note port | The small green port of a module, lower on the side of its box. A note link starts there. |
@@ -71,6 +72,11 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Dropout | A moment in which a tape loses the sound: the sound dips and goes dull. |
 | Waveshaper | An effect that bends the wave of a sound along a curve, which adds overtones. |
 | Stereo spread | An effect that makes a sound wider: it adds a difference between the left and the right that the sound did not have. |
+| Oscilloscope | The visualizer that draws the wave of a sound over a short time. |
+| Trigger | The setting of an oscilloscope that starts each picture where the wave goes through one level, so that a steady tone stands still. |
+| Spectrum | The visualizer that draws how loud each frequency of a sound is, from low at the left to high at the right. |
+| Spectrogram | The visualizer that draws the frequencies of a sound over time: the newest at the right, and a loud frequency bright. |
+| Stereo scope | The visualizer that draws a dot for each moment of a sound, where it is between left and right. |
 | Vocoder | An effect that makes one sound speak with the voice of another. It has two inputs: the voice and the carrier. |
 | Carrier | The sound that an effect shapes with another sound. In the vocoder it is the sound that is made to speak. In the ring modulator it is the wave that the sound is multiplied by. |
 | Voice (of the vocoder) | The sound that speaks: the first input of the vocoder. Other vocoders call it the modulator. |
@@ -266,6 +272,7 @@ These words are in the source code and in the documents of the folder `design`.
 | Kind | The name that the code knows a module by: `noot.matrix`, `noot.piano.v2`. |
 | Descriptor | What a module says of itself: its name, its ports, its settings and its sample slots. |
 | Part | A piece of the panel of a module that draws several settings as one thing: the shape of an envelope, a grid, a group. |
+| Picture (of a module) | The part of a visualizer that draws its sound (`part::PICTURE`). The engine keeps the newest sound that left such a module, and the program draws the picture from it. |
 | Upgrade | The step that changes a project file from one save format to the next. |
 | Corpus | One project file of every save format, kept for the tests. |
 

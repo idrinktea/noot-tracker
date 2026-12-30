@@ -100,7 +100,7 @@ The floor holds the modules as boxes. Sound runs through the links from left to 
 ### Adding and linking
 
 - **Tab**, or "+ Add module", opens the list of modules. Click a module to add it. Esc shuts the list.
-  - The list has five pages: Favourites, Inputs, Effects, Modulators and Plugins. It opens at the favourites each time.
+  - The list has six pages: Favourites, Inputs, Effects, Modulators, Visualizers and Plugins. It opens at the favourites each time.
   - **Tab** shows the next page, and after the last page comes the first. **Shift+Tab** shows the page before. The buttons at the top of the list show a page with one click.
   - The Effects page also has the utility modules and the outputs.
   - **The star** beside a module makes it a favourite. One more click on the star takes it away again. The first page lists the favourites under the name of the page that each is on. They are the same favourites as in the browser.
@@ -214,6 +214,7 @@ The [reference](REFERENCE.md#modules) lists every module with all its settings. 
 | Utility | Stereo width, mixer, splitter, routing matrix |
 | Modulators | LFO, ADSR envelope, step sequencer, drawn curve, follower, level gate, note to value, MIDI CC, maths |
 | Outputs | Sound card out, sample recorder |
+| Visualizers | Oscilloscope, spectrum, spectrogram, stereo scope, sunburst, ridges |
 
 Some things that are not plain from the knobs:
 
@@ -314,6 +315,7 @@ Some things that are not plain from the knobs:
 - **EDM Bass.** A bass synth for dance music: the wobbles of dubstep, bass drops, and the bounce basses of hard dance records. It plays one note at a time, two octaves under its key, so the keys in the middle are bass notes. Its sound is two saws, two squares ("detune" moves them apart) and an FM tone: a sine that a second sine bends, by "fm", at "fm ratio" times the note. They go through a filter and a drive. The sub is a clean sine that goes round both. "wobble" opens the filter from its cutoff, and "wobble rate" is how many beats one turn takes: 1/2 beat is a turn for each eighth note. The wobble starts again with each note. Drag the dot in the pad: across is the rate, and up and down is how far the wobble goes. To change the rate from note to note, give the rate a column in the pattern or an automation track. "filter" at "vowel" is a mouth: a low cutoff is oo and a high one is ee, so the wobble talks. "wobble fm" lets the wobble bend the FM tone too, which is a growl. "bend from" starts a note over its pitch: a short "bend time" is the punch of a kick, and a long one is a bass drop. "fm env" bends the FM tone more at the start of a note: this is the knock of a donk. "punch" makes the first moment of a note louder than the rest of it. "drive place" puts the drive after the filter or before it. Start from a preset: Wobble, FM wobble, Growl, Talking, Warp, Sub drop, 808, Donk, Hardbass, Organ bass, Reverse bass, Hard kick. Play the donk, the hardbass and the reverse bass on the offbeat, between the kicks.
 - **Looper.** Section 9.
 - **Sample recorder.** Section 9.
+- **Visualizers.** See below.
 
 ### The Drone: a slow sound that is steered on a map
 
@@ -461,6 +463,34 @@ Things to know:
 - **It is 24 frames late** (half a millisecond at 48 kHz), because its tube stage works at four times the sample rate. The program lines every other sound up with it. You do not have to set anything.
 - **Its cost** is about 5 % of one core of the processor while a sound goes through it, and a third of that in silence.
 - It comes with nine presets: "Warm stack", "Singing", "Octave bloom", "Scream", "Squeal", "Hollow body", "Edge of feedback", "Chord glow" and "For ever".
+
+### Visualizers: a picture of the sound
+
+A visualizer draws the sound that goes through it. It passes the sound on as it came in, so it can go anywhere in a chain of modules. Its box on the floor has the picture in the place of knobs.
+
+![The six visualizers: the sound goes through each row from left to right](images/visualizers.png)
+
+- **To see a sound,** link a module to the visualizer. Link the visualizer on to the next module, as an effect is linked. A visualizer at the end of a chain needs no link from its output: it draws the sound all the same.
+- **To make the picture larger or smaller,** drag the bottom right corner of the box. The size is kept in the project, and Undo takes a change back.
+- **The settings** are in the panel, under the picture: click the box, or press F for the full view. A modulator, a letter and a controller move them as they move any knob.
+- The picture shows the sound after the volume and the pan of the visualizer. M on its box mutes the sound that goes through it, as on an effect.
+- The picture is drawn at any zoom of the floor.
+
+Four of them are tools:
+
+- **Oscilloscope.** The wave of the sound, a line for each side or one for both. "time" is how much time the picture shows. With "trigger" at "rising" or "falling", the picture starts where the wave goes up or down through "trigger level", so that a steady tone stands still. "zoom" makes a quiet wave taller. The word "CLIPS" comes up when the wave is at full level.
+- **Spectrum.** How loud each frequency is, from 20 Hz at the left to 20 kHz at the right. Point at the picture to read a frequency, its note and its level. "tilt" lifts the highs in the picture, so that music is about level across it: at 0 the picture shows the true levels. "peaks" keeps a line at the highest level that each frequency had. "detail" at "high" tells low notes apart, and follows fast changes less well.
+- **Spectrogram.** The frequencies over time: the newest sound at the right, low frequencies at the bottom, and a loud frequency bright. It shows a sweep, the tail of a reverb, or a hum. "time" is how much time the picture shows.
+- **Stereo scope.** A dot for each moment of the sound: where it is between left and right. A mono sound is one upright line, and a wide sound is a cloud. A line that lies flat is a sound that goes silent when the two sides are added to one. The upper bar says how alike the two sides are: +1 is the same on both, and under 0 the sides work against each other. The lower bar says which side is louder.
+
+"freeze" on each of the four holds the picture as it is.
+
+Two are pictures to look at:
+
+- **Sunburst.** Rays round a ring, one for each band of frequencies, as long as the band is loud. The ring gets larger with each low hit ("pulse") and turns slowly ("rate").
+- **Ridges.** Lines one behind the other, like a row of hills. The newest is in front. "show" chooses what a line is: the spectrum of its moment, or the wave.
+
+The spectrogram, the sunburst and the ridges have four sets of colours: fire, ice, rainbow and grey.
 
 ---
 

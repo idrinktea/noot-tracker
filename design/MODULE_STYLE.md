@@ -84,6 +84,7 @@ Tests: `a_setting_is_in_one_group_at_the_most_and_the_volume_of_a_module_is_in_n
 2. The first input is "in" and the first output is "out". Inputs that do the same job are numbered: "in 1", "in 2". The floor draws them in a row from the top.
 3. An input that does another job has a name that says the job, and the name does not start with "in": "key", "carrier". The floor writes that name beside the port. The help text of the module says what to link to it, and calls it by that name.
 4. A module that needs more than this (the effects loop with its way out and its way back) gets marks of its own on the box: letters and arrows. A name that shows only when the mouse is over a port is not enough.
+5. A visualizer has a picture on its box and no knobs. `Part::picture` is the first of its `PARTS`, then one group with its settings, and its list in `SMALL_VIEWS` is empty. It has one input "in" and one output "out", and copies the one to the other. Its settings change the picture only, never the sound. It has no volume knob and no presets. The program draws the picture: the numbers of the settings are in `noot_module_api::picture`, and the drawing is in `crates/noot-ui/src/visual.rs`.
 
 Test: `an_input_with_a_job_of_its_own_has_its_name_on_the_floor_and_a_numbered_input_has_none`.
 
