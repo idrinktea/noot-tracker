@@ -22,6 +22,7 @@ use noot_modules::{LongFile, Wavetable, file, wavetable};
 use noot_modules::{Matrix, matrix};
 use noot_modules::{MetalDrums, metal};
 use noot_modules::{Mixer, Multiband, Sf2, Slicer, Splitter, mixer, multiband, sf2, slicer, splitter};
+use noot_modules::{Notch, notch};
 use noot_modules::{Rave, rave};
 use noot_modules::{Spread, spread};
 use noot_modules::{Vocoder, vocoder};
@@ -12027,4 +12028,86 @@ fn a_new_waveshaper_gives_a_sound_back_about_as_loud_as_it_came_in() {
     let (left, _) = Play { input: &input, ..Play::new(table::<Waveshaper>()) }.run(table::<Waveshaper>(), 24_000);
     let louder = 20.0 * (loudness(&left[12_000..]) / loudness(&input)).log10();
     assert!(louder.abs() < 3.0, "{louder} dB");
+}
+
+// ---- Notch filter: a narrow band taken out of a sound
+
+/// How loud a notch filter leaves a full-level tone of `hz` on each side, in dB. 0 is as it came in.
+fn through_the_notch(play: &Play, hz: f32) -> (f32, f32) {
+    let input = tone_for(0.5, hz, 1.0);
+    let (left, right) = Play { input: &input, params: play.params.clone(), ..Play::new(table::<Notch>()) }
+        .run(table::<Notch>(), 24_000);
+    (20.0 * peak(&left[12_000..]).log10(), 20.0 * peak(&right[12_000..]).log10())
+}
+
+/// A notch at 1000 Hz, as a new notch filter has it.
+fn notch_at_1000() -> Play<'static> {
+    Play::new(table::<Notch>())
+}
+
+#[test]
+fn a_notch_takes_its_frequency_out_of_a_sound_and_leaves_the_rest() {
+    let (at_the_notch, _) = through_the_notch(&notch_at_1000(), 1000.0);
+    assert!(at_the_notch < -50.0, "{at_the_notch} dB");
+    for hz in [100.0, 250.0, 4000.0, 10_000.0] {
+        let (far_from_it, _) = through_the_notch(&notch_at_1000(), hz);
+        assert!(far_from_it.abs() < 0.5, "a tone of {hz} Hz: {far_from_it} dB");
+    }
+    let moved = notch_at_1000().set(notch::FREQUENCY, 250.0);
+    assert!(through_the_notch(&moved, 250.0).0 < -50.0 && through_the_notch(&moved, 1000.0).0.abs() < 0.5);
+}
+
+#[test]
+fn the_width_of_a_notch_is_how_far_to_each_side_of_its_frequency_it_reaches() {
+    // A notch of one octave is 3 dB down half an octave above its frequency, at 1414 Hz.
+    let half_an_octave_up = |width: f32| through_the_notch(&notch_at_1000().set(notch::WIDTH, width), 1414.2).0;
+    assert!((half_an_octave_up(1.0) + 3.0).abs() < 0.3, "{} dB", half_an_octave_up(1.0));
+    assert!(half_an_octave_up(0.1).abs() < 0.1, "a narrow notch does not reach it: {} dB", half_an_octave_up(0.1));
+    assert!(half_an_octave_up(4.0) < -12.0, "a wide one takes most of it: {} dB", half_an_octave_up(4.0));
+}
+
+#[test]
+fn the_cut_of_a_notch_is_how_many_db_it_takes_off_at_its_frequency() {
+    for cut in [0.0, 6.0, 12.0, 30.0] {
+        let (left, _) = through_the_notch(&notch_at_1000().set(notch::CUT, cut), 1000.0);
+        assert!((left + cut).abs() < 0.2, "a cut of {cut} dB took off {} dB", -left);
+    }
+}
+
+#[test]
+fn more_notches_are_at_the_overtones_of_the_first() {
+    let four = notch_at_1000().set(notch::NOTCHES, 4.0).set(notch::WIDTH, 0.1);
+    for hz in [1000.0, 2000.0, 3000.0, 4000.0] {
+        assert!(through_the_notch(&four, hz).0 < -40.0, "{hz} Hz: {} dB", through_the_notch(&four, hz).0);
+    }
+    for hz in [1500.0, 2500.0, 5000.0] {
+        assert!(through_the_notch(&four, hz).0.abs() < 1.0, "{hz} Hz: {} dB", through_the_notch(&four, hz).0);
+    }
+    let one = notch_at_1000().set(notch::WIDTH, 0.1);
+    assert!(through_the_notch(&one, 2000.0).0.abs() < 0.1, "with one notch the octave is left alone");
+}
+
+#[test]
+fn the_spread_of_a_notch_puts_the_notch_of_the_right_side_higher_than_that_of_the_left() {
+    let an_octave_apart = notch_at_1000().set(notch::SPREAD, 12.0);
+    let (left, right) = through_the_notch(&an_octave_apart, 1000.0);
+    assert!(left < -50.0 && right.abs() < 1.5, "at 1000 Hz: left {left} dB, right {right} dB");
+    let (left, right) = through_the_notch(&an_octave_apart, 2000.0);
+    assert!(right < -50.0 && left.abs() < 1.5, "at 2000 Hz: left {left} dB, right {right} dB");
+}
+
+#[test]
+fn a_notch_filter_with_no_mix_passes_the_sound_untouched() {
+    let input = tone(1000.0, 0.5);
+    let play = Play { input: &input, ..notch_at_1000() }.set(notch::MIX, 0.0);
+    assert_eq!(play.run(table::<Notch>(), 9600).0, input);
+}
+
+#[test]
+fn a_notch_that_is_moved_slides_to_its_new_frequency_with_no_click() {
+    let input = tone_for(1.0, 440.0, 0.5);
+    let play = Play { input: &input, ..notch_at_1000() }.turn(24_000, notch::FREQUENCY, 4000.0);
+    let (left, _) = play.run(table::<Notch>(), 48_000);
+    let (before, after) = (biggest_step(&left[12_000..24_000]), biggest_step(&left[24_000..]));
+    assert!(after < 1.05 * before, "no bigger a step from one frame to the next: {after} against {before}");
 }

@@ -50,6 +50,7 @@ pub mod midi_out;
 pub mod mixer;
 pub mod multiband;
 pub mod noise;
+pub mod notch;
 pub mod note_value;
 pub mod organ;
 pub mod out;
@@ -130,6 +131,7 @@ pub use midi_out::MidiOut;
 pub use mixer::Mixer;
 pub use multiband::Multiband;
 pub use noise::Noise;
+pub use notch::Notch;
 pub use note_value::NoteValue;
 pub use organ::Organ;
 pub use out::Out;
@@ -210,6 +212,7 @@ pub static MODULES: &[&ModuleTable] = &[
     table::<Waveshaper>(),
     table::<Feedbacker>(),
     table::<Eq>(),
+    table::<Notch>(),
     table::<Compressor>(),
     table::<Multiband>(),
     table::<Limiter>(),

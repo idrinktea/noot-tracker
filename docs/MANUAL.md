@@ -205,7 +205,7 @@ The [reference](REFERENCE.md#modules) lists every module with all its settings. 
 | Other Input | Sound card in, looper, MIDI out |
 | Voice Manipulation | VocalNoot, AutoNoot, UtaNoot (section 8) |
 | Dynamics | Compressor, multi-band compressor, limiter, gate |
-| EQ and filter | Filter, equaliser |
+| EQ and filter | Filter, equaliser, notch filter |
 | Delay and reverb | Delay, reverb |
 | Drive | Distortion, fuzz, overdrive, waveshaper, feedbacker, bit crusher |
 | Modulation effects | Chorus, flanger, phaser, ring modulator, vocoder, pitch shifter, stereo spread |
@@ -273,6 +273,11 @@ Some things that are not plain from the knobs:
   - **Cavern.** Twice as big as the biggest hall. Its echoes wander from one side to the other and back, in 5 seconds. "movement" makes them wander faster, down to 1.5 seconds.
   - In a dungeon and in a cavern, the character is how much the sub-bass swells after the sound: a little in a dungeon, over 0.6 seconds, and a lot in a cavern, over 1.5 seconds. What swells is the part of the sound below 80 Hz. A sound with no low end gets no swell.
   - The low end of every type goes round long echoes of its own, so that a bass note rings on at its own pitch. "low cut" keeps the low end out of the space.
+- **Notch filter.** Takes a narrow band out of a sound and leaves the rest as it was.
+  - "frequency" is where the notch is. "width" is how wide it is, in octaves. "cut" is how many dB it takes off at its frequency.
+  - To take out a hum: set "frequency" to 50 Hz or 60 Hz, "width" right down, and "notches" to 4 or more. The other notches are at twice the frequency, three times, and so on, where the overtones of a hum are.
+  - To take out a tone that rings: turn "width" down, sweep "frequency" until the tone is gone, then turn "cut" down as far as the tone stays away.
+  - As an effect: link a modulator to "frequency". The hole then moves through the sound. With "notches" up it is a comb that moves, as a phaser gives. "spread" puts the notches of the right side higher or lower than those of the left, which makes the sound wide.
 - **Waveshaper.** Bends the wave of a sound along a curve, which adds overtones. "drive" pushes the sound into the curve, and "volume" brings the level back.
   - "type" is the curve, and "shape" is the thing that belongs to the type.
   - **soft** leans towards a ceiling. The shape is how sharp the bend is: round at 0, a flat cut at 100 %.

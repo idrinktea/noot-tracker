@@ -658,6 +658,7 @@ The sample editor is not a separate workspace. It opens from inside any module t
 - **Ring modulator** - multiplies the sound by a second wave (the carrier), for bell-like and metallic tones, or a tremolo when the carrier is slow. The carrier is a wave inside the module (sine, triangle or square, set in Hz or as a note), or whatever is linked to its **carrier** input. Has a mix control.
 - **Vocoder** - makes one sound speak with the voice of another. It has two inputs, **voice** and **carrier**, each with its name on the box, and one output. It cuts both sounds into bands (4 to 40) and lets each band of the carrier through as loud as the voice is in that band. It has a formant shift, a freeze, a gate, a hiss for the s and the t of the voice, and a wave inside that is the carrier while nothing is linked to the carrier input. Design: `design/VOCODER.md`.
 - Filter (low/high/band pass) with resonance
+- **Notch filter** (asked for on 2026-12-30) - takes a narrow band out of a sound. Frequency, width in octaves, cut in dB, up to 8 notches at the overtones of the first, a spread between the two sides, and mix.
 - Chorus / flanger / phaser
 - **Stereo spread** - makes a sound wider, also a sound that is the same on both sides (asked for on 2026-12-30: item 1 of the second block of that day). "spread" adds a difference between the sides that is made from the sound: a smeared copy ("diffuse"), a late copy ("delay"), a late copy at a higher pitch ("detune"), or a late right side ("Haas"). "width" is for the difference that the sound has already. "mono below" keeps the bass in the middle, and "side high gain" lifts the highs of the difference.
 - Gate (the full version, with more controls than the simple gate found on every link, section 6)
@@ -2080,6 +2081,14 @@ These seven are in the queue behind the five tasks above. The work on them start
    - Decided: silence stays silence. What the curve gives for silence is taken off, also with bias, and a steady push to one side is filtered out.
    - Decided: the settings are named as those of the distortion, but for "high cut", which is the name that the style guide has for it.
    - Not built: a picture of the curve in the panel. The parts that a panel is made of have none that draws a curve. Not built: a curve that the user draws, steps (the bit crusher has them), a level that sets itself.
+   - Limit: it was measured in tests and was not listened to.
+5. **A notch filter** (section 7, "Notch filter"). A module of its own, and not a fourth type of the filter: the filter has "cutoff" and "resonance", and a notch needs a width and a depth.
+   - Decided: the width is in octaves between the two points that are 3 dB down, from 0.02 (a hum) to 4. The research gave "Q", which is the same thing upside down and is harder to read.
+   - Decided: "cut" from 0 to 60 dB. At 0 the module does nothing. At 60 the frequency is all but gone.
+   - Decided: "notches", 1 to 8, at the overtones of the first, each as wide in Hz as the first. This is for a hum, and with a modulator on "frequency" it is a comb that moves. The research gave up to 16: 8 are enough for a hum of 50 Hz up to 400 Hz, and 16 would cost twice the work.
+   - Decided: "spread" in semitones puts the notches of the right side above or below those of the left. At 0 both sides are the same.
+   - Decided: the frequency glides to a new value in about 20 ms, so that a turn of the knob or a modulator makes no click.
+   - Not built: a mode that follows the notes of a pattern, a sweep of its own (a modulator does that), a setting that turns the notch upside down into a peak.
    - Limit: it was measured in tests and was not listened to.
 
 ---

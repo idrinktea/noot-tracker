@@ -1039,6 +1039,21 @@ Inputs: in. Outputs: out.
 | presence freq | 1.00 kHz to 16.00 kHz | The middle of the presence bell. |
 | presence width | 0.2 octaves to 4.0 octaves | How wide the presence bell is, in octaves. |
 
+#### Notch filter
+
+Takes a narrow band out of the sound and leaves the rest as it was. Use it to take out a hum or a tone that rings, or link a modulator to its frequency: the hole then moves through the sound.
+
+Inputs: in. Outputs: out.
+
+| Setting | Values | What it does |
+|---|---|---|
+| frequency | 20 Hz to 20.00 kHz | The frequency that is taken out. |
+| width | 0.0 octaves to 4.0 octaves | How wide the notch is: at half this far to each side of the frequency, the sound is 3 dB down. |
+| cut | +0.0 dB to +60.0 dB | How much the notch takes off at its frequency. At 0 it takes off nothing. |
+| notches | 1 to 8 | How many notches there are. The second is at twice the frequency, the third at three times, and so on: the overtones of a hum. Each is as wide in Hz as the first. |
+| spread | -24 semitones to +24 semitones | How far the notches of the right side are above those of the left, or below them. |
+| mix | 0 % to 100 % | The balance of the sound as it came in and the sound with the notches: 1 is only the notches. |
+
 ### Delay and reverb
 
 #### Delay
