@@ -2,7 +2,7 @@
 //! the projects themselves, with a search, favourites, tags, and a way to hear a sample first.
 
 use crate::files::{Done, PROJECT};
-use crate::{Action, App, Format, LFO, ONCE_CALLED, Peaks, Selected, format_of};
+use crate::{Action, App, LFO, ONCE_CALLED, Peaks, Selected};
 use noot_core::Sample;
 use noot_doc::Id;
 use serde::{Deserialize, Serialize};
@@ -246,7 +246,7 @@ fn found(
     let item = |path: PathBuf| {
         let folder = path.parent().map(name_of).unwrap_or_default();
         let ending = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-        if format_of(&path) == Some(Format::Wav) {
+        if crate::files::is_sound_file(&path) {
             Some(Item::new(ItemKind::Sample, name_of(&path), path, String::new(), folder))
         } else if ending == crate::SOUND_FONT {
             Some(Item::new(ItemKind::SoundFont, name_of(&path), path, String::new(), folder))
@@ -419,7 +419,7 @@ impl App {
         }
         self.browser.wanted = Some(path.clone());
         self.job(move || {
-            let sound = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| noot_storage::decode(&bytes));
+            let sound = crate::files::wav_bytes(&path).and_then(|bytes| noot_storage::decode(&bytes));
             Done::Heard { path, sound }
         });
     }

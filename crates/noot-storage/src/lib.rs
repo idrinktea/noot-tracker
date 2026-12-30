@@ -1037,6 +1037,58 @@ pub fn decode(bytes: &[u8]) -> Result<Sample, String> {
     })
 }
 
+/// The endings of the sound files that `import` reads.
+pub const IMPORTS: [&str; 3] = ["flac", "ogg", "mp3"];
+
+/// Reads the sound out of a FLAC, an Ogg Vorbis or an MP3 file. `ending` is the ending of
+/// the name of the file, in small letters. Ogg Vorbis and MP3 keep no bits: their sound is
+/// taken to be in 16.
+pub fn import(bytes: &[u8], ending: &str) -> Result<Sample, String> {
+    // A file holds a frame at a time. A `Sample` holds a channel at a time.
+    let by_channel = |together: &[f32], channels: usize| -> Vec<f32> {
+        (0..channels).flat_map(|c| together.iter().skip(c).step_by(channels).copied()).collect()
+    };
+    let sample = |channels: usize, rate: u32, bits: u32, data: Vec<f32>| {
+        Ok(Sample { channels: channels as u32, rate: rate as f64, bits, data, state: Vec::new() })
+    };
+    match ending {
+        "flac" => {
+            let mut flac = claxon::FlacReader::new(bytes).map_err(|e| format!("not a FLAC file it can read ({e})"))?;
+            let info = flac.streaminfo();
+            let full = (1i64 << (info.bits_per_sample - 1)) as f32;
+            let whole: Result<Vec<f32>, _> = flac.samples().map(|s| s.map(|s| s as f32 / full)).collect();
+            let together = whole.map_err(|e| e.to_string())?;
+            let bits = match info.bits_per_sample {
+                0..=8 => 8,
+                9..=16 => 16,
+                17..=24 => 24,
+                _ => 32,
+            };
+            sample(info.channels as usize, info.sample_rate, bits, by_channel(&together, info.channels as usize))
+        }
+        "ogg" => {
+            let not_read = |e: vorbis_rs::VorbisError| format!("not an Ogg Vorbis file it can read ({e})");
+            let mut ogg = vorbis_rs::VorbisDecoder::<&[u8]>::new(bytes).map_err(not_read)?;
+            let (rate, channels) = (ogg.sampling_frequency().get(), ogg.channels().get() as usize);
+            let mut sides = vec![Vec::new(); channels];
+            while let Some(block) = ogg.decode_audio_block().map_err(not_read)? {
+                sides.iter_mut().zip(block.samples()).for_each(|(side, more)| side.extend_from_slice(more));
+            }
+            sample(channels, rate, 16, sides.concat())
+        }
+        "mp3" => {
+            let mp3 = nanomp3::decode_all::<f32>(bytes);
+            let Some(channels) =
+                mp3.channels.map(|channels| channels.num() as usize).filter(|_| !mp3.samples.is_empty())
+            else {
+                return Err("not an MP3 file it can read".into());
+            };
+            sample(channels, mp3.sample_rate, 16, by_channel(&mp3.samples, channels))
+        }
+        _ => Err(format!("a .{ending} file is not a sound file it can read")),
+    }
+}
+
 /// The sound as a wav file, in the bits of the sample. `decode` gives the same sound back,
 /// exactly, when the sound came from a file of that many bits or fewer.
 pub fn encode(sample: &Sample) -> Vec<u8> {

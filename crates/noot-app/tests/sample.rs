@@ -813,6 +813,28 @@ fn the_file_list_loads_a_sample_to_the_bench() {
 }
 
 #[test]
+fn an_mp3_file_is_loaded_as_a_sample_and_kept_as_a_wav_file_of_the_same_sound() {
+    let mut studio = Studio::new();
+    // Half a second of two tones at 44.1 kHz, as the tests of the storage have it.
+    let path = studio.folder.join("tone.mp3");
+    std::fs::write(&path, include_bytes!("../../noot-storage/tests/data/tone.mp3")).unwrap();
+    studio.run(Action::Browse(Purpose::Bench));
+    studio.run(Action::PickerGo(studio.folder.clone()));
+    let listed =
+        |studio: &Studio| studio.app.picker.as_ref().unwrap().entries.iter().any(|entry| entry.name == "tone.mp3");
+    assert!(listed(&studio), "the file list shows it");
+    studio.run(Action::PickerChoose(path));
+    studio.app.wait();
+
+    assert_eq!(bench(&studio), ["tone.mp3"]);
+    let (_, sound) = studio.app.sample_in_editor().unwrap();
+    assert_eq!((sound.channels, sound.rate, sound.bits, sound.frames()), (2, 44_100.0, 16, 22_050));
+    studio.run(Action::Browse(Purpose::SampleCopy));
+    studio.run(Action::PickerGo(studio.folder.clone()));
+    assert!(!listed(&studio), "a copy is saved as a wav file, so only those are shown then");
+}
+
+#[test]
 fn a_sample_on_the_bench_is_edited_as_one_in_a_slot() {
     let mut studio = on_the_bench(&ramp(100));
     select(&mut studio, 20, 60);

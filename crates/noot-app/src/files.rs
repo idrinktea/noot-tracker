@@ -233,10 +233,28 @@ pub(crate) enum Done {
     },
 }
 
+/// True for a file that is loaded as a sample, by the ending of its name: a wav, FLAC,
+/// Ogg Vorbis or MP3 file.
+pub fn is_sound_file(path: &Path) -> bool {
+    let ending = path.extension().map(|ending| ending.to_string_lossy().to_lowercase()).unwrap_or_default();
+    ending == "wav" || noot_storage::IMPORTS.contains(&ending.as_str())
+}
+
+/// Reads a sound file as the bytes of a wav file. A file of another kind is turned into a
+/// wav file of the same sound: that is what the project keeps.
+pub(crate) fn wav_bytes(path: &Path) -> Result<Vec<u8>, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let ending = path.extension().map(|ending| ending.to_string_lossy().to_lowercase()).unwrap_or_default();
+    match noot_storage::IMPORTS.contains(&ending.as_str()) {
+        true => Ok(noot_storage::encode(&noot_storage::import(&bytes, &ending)?)),
+        false => Ok(bytes),
+    }
+}
+
 /// Reads a sample out of a file: what the project stores, the sound, and what a place says
 /// of it.
 fn read_sample(path: &Path, name: &str) -> Result<(StoredSample, Arc<Sample>, SampleRef), String> {
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let bytes = wav_bytes(path)?;
     let sound = Arc::new(noot_storage::decode(&bytes)?);
     let hash = noot_storage::hash(&bytes);
     let sample = SampleRef { hash: hash.clone(), name: name.into(), ..Default::default() };
@@ -792,9 +810,8 @@ impl App {
                         Purpose::Sample { .. } if for_a_bank => {
                             e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("zip"))
                         }
-                        Purpose::Sample { .. } | Purpose::SampleCopy | Purpose::Bench => {
-                            crate::format_of(&e.path()) == Some(crate::Format::Wav)
-                        }
+                        Purpose::Sample { .. } | Purpose::Bench => is_sound_file(&e.path()),
+                        Purpose::SampleCopy => crate::format_of(&e.path()) == Some(crate::Format::Wav),
                         Purpose::Render => crate::format_of(&e.path()).is_some(),
                         Purpose::Preset { .. } => e.path().extension().is_some_and(|x| x == crate::PRESET),
                         Purpose::ImportMidi | Purpose::ExportMidi => {
