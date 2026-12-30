@@ -207,6 +207,16 @@ impl Display {
         self.settle();
     }
 
+    /// Lets this sound come in from the sound card, on both sides, while the song plays on.
+    pub fn hear(&mut self, sound_in: &[f32]) {
+        for part in sound_in.chunks(1024) {
+            self.app.tick();
+            let both: Vec<f32> = part.iter().flat_map(|x| [*x; 2]).collect();
+            self.audio.with(&both);
+        }
+        self.settle();
+    }
+
     /// How big the whole program is drawn: 1.25 for 125 %.
     pub fn zoom(&self) -> f32 {
         self.ctx.zoom_factor()
@@ -243,6 +253,11 @@ impl Display {
     pub fn starting(&self, start: &str) -> (String, Pos2) {
         let found = self.drawn.iter().find(|(drawn, _)| drawn.starts_with(start));
         found.cloned().unwrap_or_else(|| panic!("nothing on the screen starts with \"{start}\""))
+    }
+
+    /// Every text on the screen that has this in it.
+    pub fn containing(&self, part: &str) -> Vec<String> {
+        self.drawn.iter().filter(|(drawn, _)| drawn.contains(part)).map(|(drawn, _)| drawn.clone()).collect()
     }
 
     /// The copy of `text` that is on the same line as `label` and nearest to its right:
@@ -394,6 +409,19 @@ impl Display {
         let [x, y] = self.app.doc().module(module).unwrap().pos;
         pos2(x, y)
     }
+}
+
+/// Writes a shell script that can be run at once. A shell writes it, so that the test never
+/// has the file open to write. With the file open here, a test that starts a program at the
+/// same moment takes the open file along for a moment, and the script is then "busy".
+#[cfg(unix)]
+pub fn script(path: &Path, text: &str) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let write = "cat > \"$0\" && chmod 755 \"$0\"";
+    let mut shell = Command::new("sh").args(["-c", write]).arg(path).stdin(Stdio::piped()).spawn().unwrap();
+    shell.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    assert!(shell.wait().unwrap().success());
 }
 
 /// Adds a module with its settings as its descriptor starts them, and a knob for the first

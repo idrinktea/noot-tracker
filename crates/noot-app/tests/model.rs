@@ -303,15 +303,13 @@ fn files_that_are_not_the_model_are_not_taken() {
 /// address ends in.
 #[cfg(unix)]
 fn fetcher(studio: &mut Studio, lines: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let (program, told) = (studio.folder.join("curl"), studio.folder.join("told"));
     let script = format!(
         "#!/bin/sh\necho \"$@\" >> '{}'\nwhile [ $# -gt 1 ]; do [ \"$1\" = --output ] && out=\"$2\"; shift; done\n\
          name=\"${{1##*/}}\"\n{lines}\n",
         told.display()
     );
-    std::fs::write(&program, script).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    common::script(&program, &script);
     studio.app.model_source.fetchers = vec![program];
     studio.app.model_source.address = "https://models.example/spleeter".into();
     told
@@ -440,15 +438,13 @@ fn with_no_program_to_fetch_with_the_user_is_told_another_way() {
 /// to take apart.
 #[cfg(unix)]
 fn demucs(studio: &mut Studio, lines: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let (program, told) = (studio.folder.join("demucs"), studio.folder.join("told-demucs"));
     let script = format!(
         "#!/bin/sh\necho \"$@\" >> '{}'\nwhile [ $# -gt 1 ]; do [ \"$1\" = -o ] && out=\"$2\"; shift; done\n\
          given=\"$1\"\n{lines}\n",
         told.display()
     );
-    std::fs::write(&program, script).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    common::script(&program, &script);
     studio.app.demucs_program = program;
     told
 }

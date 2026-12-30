@@ -871,12 +871,10 @@ fn the_dialog_stems_asks_before_it_fetches_the_model_and_says_what_and_from_wher
 #[cfg(unix)]
 #[test]
 fn a_fetch_of_the_model_shows_how_far_it_is_and_can_be_stopped() {
-    use std::os::unix::fs::PermissionsExt;
     let mut display = a_drum_loop();
     // A stand-in for curl that never ends.
     let program = display.folder.join("curl");
-    std::fs::write(&program, "#!/bin/sh\nexec sleep 30\n").unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    common::script(&program, "#!/bin/sh\nexec sleep 30\n");
     display.app.model_source.fetchers = vec![program];
 
     display.click_on("Stems");

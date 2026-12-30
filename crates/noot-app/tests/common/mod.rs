@@ -152,6 +152,19 @@ impl Studio {
     }
 }
 
+/// Writes a shell script that can be run at once. A shell writes it, so that the test never
+/// has the file open to write. With the file open here, a test that starts a program at the
+/// same moment takes the open file along for a moment, and the script is then "busy".
+#[cfg(unix)]
+pub fn script(path: &Path, text: &str) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let write = "cat > \"$0\" && chmod 755 \"$0\"";
+    let mut shell = Command::new("sh").args(["-c", write]).arg(path).stdin(Stdio::piped()).spawn().unwrap();
+    shell.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    assert!(shell.wait().unwrap().success());
+}
+
 pub fn peak(sound: &[f32]) -> f32 {
     sound.iter().fold(0.0, |peak, s| peak.max(s.abs()))
 }
