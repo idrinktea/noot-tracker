@@ -895,6 +895,8 @@ pub enum Action {
         id: Id,
         colour: u32,
     },
+    /// Sets the settings of a module by chance, to come upon new sounds.
+    Randomise(Id),
     SetParam {
         module: Id,
         param: usize,
@@ -2883,6 +2885,7 @@ impl App {
                 let label = format!("Recolour {}", self.module_name(id));
                 self.edit(&label, |e| e.change_module(id, |m| m.colour = colour));
             }
+            Randomise(id) => self.randomise(id),
             SetParam { module, param, value, done } => self.set_param(module, param, value, done),
             SetParams { module, sets, done } => self.set_params(module, sets, done),
             HoldInBeats { module, param, on } => self.hold_in_beats(module, param, on),
@@ -3390,6 +3393,38 @@ impl App {
             self.status =
                 format!("Slot {} of {name} plays: the change is kept, and is heard when no slot plays", slot + 1);
         }
+    }
+
+    /// Every setting goes anywhere in its range, but for those that say how loud the module
+    /// is or whether it plays at all, and those held in beats.
+    fn randomise(&mut self, module: Id) {
+        const KEPT: [&str; 5] = ["bypass", "vol", "gain", "level", "master"];
+        let Some(m) = self.doc.module(module) else { return };
+        let Some(params) = self.descriptor(&m.kind).map(|d| d.params.as_slice()) else { return };
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        let mut seed = now.subsec_nanos().wrapping_add(self.changes as u32).wrapping_mul(2_654_435_761) | 1;
+        let mut chance = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / 0x00ff_ffff as f32
+        };
+        let mut sets = Vec::new();
+        for (place, p) in params.iter().enumerate() {
+            let name = p.name.as_str().to_lowercase();
+            let kept = name.split_whitespace().any(|word| KEPT.iter().any(|start| word.starts_with(start)));
+            if kept || m.beats.contains_key(&place) {
+                continue;
+            }
+            let value = from_knob(p, chance());
+            sets.push((place, if p.labels.as_slice().is_empty() { value } else { value.round() }));
+        }
+        let label = format!("Randomise {}", m.name);
+        self.edit(&label, |e| {
+            e.change_module(module, |m| {
+                for (place, value) in sets {
+                    *value_of(m, params, place) = value;
+                }
+            })
+        });
     }
 
     fn set_params(&mut self, module: Id, sets: [(usize, f32); 2], done: bool) {

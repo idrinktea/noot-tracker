@@ -1835,6 +1835,13 @@ fn module_panel(
             }
         }
 
+        if app.descriptor(&module.kind).is_some_and(|d| !d.params.as_slice().is_empty()) {
+            let button = Rect::from_min_size(at(panel.width() - 16.0 - 80.0 - 8.0 - 68.0, 67.0), vec2(68.0, 26.0));
+            if theme::button(ui, Id::unique("panel random"), button, "Random", false, theme).clicked() {
+                app.run(Action::Randomise(id));
+            }
+        }
+
         // The presets for this kind of module: those that come with it, and those that were saved.
         let presets = app.presets_for(&module.kind);
         if !presets.is_empty() {

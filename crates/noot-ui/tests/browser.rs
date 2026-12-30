@@ -276,3 +276,33 @@ fn more_presets_than_the_menu_of_a_module_holds_are_reached_by_scrolling_it() {
     display.click(last);
     assert_eq!(display.app.undo_label(), Some("Load preset kit 59 into Kit"));
 }
+
+#[test]
+fn the_random_button_of_a_module_changes_its_settings_but_not_how_loud_it_is() {
+    let mut display = Display::new();
+    let synth = display.add("noot.sampler", [200.0, 200.0]);
+    let before = display.app.doc().module(synth).unwrap().params.clone();
+    let d = display.app.descriptor("noot.sampler").unwrap();
+    let loudness: Vec<usize> = d
+        .params
+        .as_slice()
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| ["vol", "gain", "level"].iter().any(|word| p.name.as_str().contains(word)))
+        .map(|(place, _)| place)
+        .collect();
+    assert!(!loudness.is_empty(), "the sampler has a setting for how loud it is");
+
+    display.click_on("Random");
+    let after = display.app.doc().module(synth).unwrap().params.clone();
+    assert_ne!(after, before);
+    for (place, p) in d.params.as_slice().iter().enumerate() {
+        assert!((p.min..=p.max).contains(&after[place]), "{} is in its range", p.name.as_str());
+    }
+    for place in loudness {
+        assert_eq!(after[place], before[place]);
+    }
+
+    display.run(Action::Undo);
+    assert_eq!(display.app.doc().module(synth).unwrap().params, before, "one step of the history takes it back");
+}

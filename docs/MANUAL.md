@@ -179,6 +179,8 @@ Ctrl+Shift+G takes a group apart.
 
 "Presets" in the panel of a module lists the presets that come with it and your own. "Save preset" keeps the settings as they are now. Presets are in the browser too.
 
+"Random" in the panel sets the settings by chance, to come upon new sounds. Settings for volume, gain and level, those held in beats, and bypass stay as they are. Undo takes it back. A random sound can be loud.
+
 ### Versions of a module
 
 A module can have more than one version. When a module changes in a way that changes how a song sounds, the module as it was is kept as an older version, and a song that was made with it plays as before.
