@@ -842,8 +842,8 @@ The tab "Sample" is the sample editor. "Edit" beside a slot in the panel of a mo
 - Select a number of bars, set "The selection is" to that number, and press "Set the tempo". The tempo is worked out from the length of the selection, and a bar line goes to its start. This way cannot be wrong by half or double.
 - "Bar 1 here" puts the first beat of bar 1 where the selection starts. The program does not find where bar 1 is: a bar is counted from the place that you give.
 - "Beats in a bar" is that of the song at first.
-- "Grid" is "Steady" or "Follows the beats". A steady grid has one tempo: it is right for music that a machine played. A grid that follows the beats has a line at each beat that was found: it is right for a band, whose tempo moves. Detect chooses "Steady" when four beats in five are in one steady row.
-- In a grid that follows the beats, each beat has a grip at the foot of the ruler. Drag the grip to move the beat.
+- "Grid" is "Steady" or "Follows the beats". A steady grid has one tempo: it is right for music that a machine played. A grid that follows the beats has a line at each beat that was found: it is right for a band, whose tempo moves. Detect chooses "Steady" when four beats in five are in one steady row. Before the first beat that was found, and after the last, the lines go on at the tempo.
+- In a grid that follows the beats, each beat that was found has a grip at the foot of the ruler. Drag the grip to move the beat.
 - "Song to this tempo" sets the tempo of the song to that of the sample.
 - Each hit that was found has a short tick at the top edge of the wave. A stronger hit has a longer tick.
 - The head of the list at the right says the tempo, how many beats and bars the sample has, where bar 1 is, and how many hits were found.

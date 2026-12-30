@@ -2229,6 +2229,8 @@ Decided without asking after step 6 (2026-12-30), for three things that the step
 - A piece that is sent keeps the tempo of its sample, when it has two beats or more in it. Its bar 1 is at the first bar line in it.
 - A send tells a clip player how many beats each clip lasts. It tells a beat slicer too, when every piece that was sent lasts as long: a beat slicer has one setting "beats" for all its slots. The status line says what "beats" is now.
 - "Detect" looks for the beats in the selection, when there is one, and in the stem that is ticked alone, when there is one. The hits stay those of the whole sample. The first beat of a selection is the first beat of bar 1.
+- A grid that follows its beats goes on at its tempo before the first beat that was found and after the last.
+- The keys S, M and T for the lane under the pointer are not built. In the sample editor they are note keys, which play the module of the sample.
 
 ---
 

@@ -315,7 +315,7 @@ Step 2 is built, but for the undo of a long sample. It differs from the sections
 - **What was found (H03).** The tempo, "steady" or "follows the beats", the beats, the bars, where bar 1 is and the number of hits are at the head of the list of slices. The key to the lines of the mockup is not built.
 - **Split (3.5).** The buttons of step 1 stay: "Find slices", "Slice evenly". "Slice by grid" is new, with a stepper: 1 or 2 beats, or 1, 2, 4, 8 or 16 bars. It works on the selection, counted from its start, or on the whole sample. "Find slices" and "Slice evenly" still work on the whole sample, and "Find slices" has its own, older way to find hits.
 - **Names (3.6).** A piece that starts on a beat is named by its bar.
-- **Not built in step 2:** the lighter undo of a long sample. Lines of a grid that follows the beats before its first beat and after its last. The keys "B" and "S" of the mockup. ("Detect" on the selection only, and the tempo of a sample that "Send" makes, were built later: see "After step 6".)
+- **Not built in step 2:** the lighter undo of a long sample. The keys "B" and "S" of the mockup. ("Detect" on the selection only, the tempo of a sample that "Send" makes, and the lines of a grid that follows the beats before its first beat and after its last, were built later: see "After step 6".)
 - **Not tried:** "Detect" on recorded music. The tests make their sounds: drum hits at twelve tempos, a drum loop with a bass drum that is a tone, a mix with a bass line, and a tempo that gets faster.
 
 ### Step 3 as it was built (2026-12-30)
@@ -331,7 +331,7 @@ Step 3 is built. It differs from the sections above in these points:
 - **The work (3.9).** One piece of work at a time, on another thread, with how far it is, about how long it will still take, and "Stop". Its result is dropped when the sound of the sample changed in the meantime.
 - **Send (3.6).** Each piece is taken from each ticked lane, lane after lane. The name of a piece of a stem says the stem.
 - **Storage (3.10).** A stem is kept as the sample is: in a temporary file, or in the project when the sample is kept. The question at a save counts the stems. No new save format.
-- **Not built in step 3:** the keys S, M and T. The label that says where the stems came from. The list "Send from the lanes". The time that the work will take, before it starts. A new name or a new place for a lane. "Find slices" on a stem. ("Detect" on a stem was built later: see "After step 6".)
+- **Not built in step 3:** the keys S, M and T: in the sample editor they are note keys, which play the module of the sample. The label that says where the stems came from. The list "Send from the lanes". The time that the work will take, before it starts. A new name or a new place for a lane. "Find slices" on a stem. ("Detect" on a stem was built later: see "After step 6".)
 - **Not tried:** "Hits and tones" and "Centre and sides" on recorded music. Nothing was listened to.
 
 ### Steps 4 to 6 as they were built (2026-12-30)
@@ -374,11 +374,12 @@ Steps 1 to 3 give the whole way of working that was asked for: load a song, see 
 
 ### After step 6 (2026-12-30)
 
-Three things that steps 2 and 3 left out were built after step 6.
+Four things that steps 2 and 3 left out were built after step 6.
 
 - **The tempo goes with a piece that is sent (3.6).** A piece that has two beats or more of the grid in it gets a grid of its own. Its tempo and its beats in a bar are those of the sample. Its bar 1 is at the first bar line in it, or at its first beat when it has no bar line. A piece of a grid that follows its beats keeps the beats that are in it. Pieces that are joined in one slot keep the tempo when each starts where the one before it ends.
 - **How many beats a piece lasts.** A clip player has a setting for each slot, and a send sets it. A beat slicer has one setting for all its slots. A send sets it when every piece that was sent lasts as long, and the status line says so. The number is counted from the grid, to a hundredth of a beat. Without it, a beat slicer works the beats out from the length alone, which is wrong for a loop of three bars, and for a fast tempo.
 - **"Detect" on a part (3.7).** With a selection, the tempo and the beats are those of the selection. With one stem ticked alone, they are those of that stem. The hits are still those of the whole sample, so that the snap has all of them. The status line says where the beats are from.
+- **Lines outside the beats that were found.** A grid that follows its beats goes on at its tempo before the first beat that was found and after the last. So the snap, "Slice by grid" and the names of pieces work in an intro with no drums, and outside a selection that "Detect" looked at. Only a beat that was found has a grip on the ruler.
 
 ## 10. Questions, and the answers of the user (2026-12-30)
 

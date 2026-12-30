@@ -599,12 +599,12 @@ Each package in the plan lists its limits. The ones most likely to be met:
 - A stem file must be as long as the sample, to a tenth of a second: add the stem files before the sample is trimmed or cut. A stem file that starts a little early or late is not moved into place.
 - Each stem is a whole sound of the size of the sample, in memory and on the disk. An edit of the length of a long sample writes every lane again: a cut in four minutes of stereo sound with two stems took 1.6 seconds, and the program waits in that time.
 - Stems of the selection take the place of the stems that the sample had. A lane cannot be renamed or moved. "Find slices" looks at the sample itself, and not at a stem. "Detect" looks at a stem only when that stem is ticked alone.
-- The keys of the mockup for the lane under the pointer (S, M and T) are not built: the switches are clicked.
+- The keys of the mockup for the lane under the pointer (S, M and T) are not built: the switches are clicked. In the sample editor, S, M and T are note keys that play the module of the sample.
 - "Detect" was tried on sounds that the tests make: drum hits, a drum loop with a bass line, a tempo that gets faster. It was not tried on recorded music. For music with no drums, set the tempo from a selection of some bars.
 - A tempo that "Detect" finds can be half or double the true one: a beat faster than about 170 beats a minute is found at half. "/2" and "x2" correct it. "Detect" does not find where bar 1 is: "Bar 1 here" says it.
 - "Detect" mixes a stereo sample to one channel first. A sound that is on the two sides in opposite phase is not seen.
 - "Detect" on a selection puts bar 1 at the first beat of the selection. "Find slices" has its own way to find hits, which is older: its markers can be a little off the ticks of the hits.
-- A grid that follows its beats has no lines before its first beat and after its last.
+- Before the first beat that was found, and after the last, a grid that follows its beats goes on at its tempo. Those beat lines have no grip on the ruler.
 - A piece that is sent keeps the tempo of its sample only when it has two beats or more in it. A beat slicer has one setting "beats" for all its slots: a send sets it only when every piece that was sent lasts as long, and then it holds for the samples that the slicer had before too. Pieces that are joined in one slot keep the tempo only when each starts where the one before it ends.
 - A sample that "Send" makes has no tempo of its own. A beat slicer does not take "beats" from the grid of the sample: set it by hand for a loop that is not 1, 2, 4, 8 or 16 beats long.
 - The sample editor has many tools. At 1440 points wide they take eight rows, and the wave is low. In a window 1920 points wide they take four.
