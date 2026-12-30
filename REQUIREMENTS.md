@@ -2040,7 +2040,7 @@ One question was asked at the start, how to record the work in git. The answer: 
    - Decided: one snap at a time: off, zero crossing, hits, beats, bars, slice markers.
    - **The stem separator, as asked ("Tell me if you don't think the stem separator feature would be acheivable in a useful way").** A separator as good as those of the large programs, inside this program, is not achievable: the trained models have no licence that lets the program carry or fetch them, and they are 80 to 300 MB. What is achievable: stems as lanes, stems from files that another program made, and two built-in splits that are named for what they do ("hits and tones", "centre and sides"). A model file that the user loads (Spleeter, four stems, older and with no highs above 11 kHz) can be promised only after a test of half a day.
    - The existing projects that were looked at: the code of Demucs, Spleeter and Open-Unmix is free (MIT). The limit is the licence of their trained models. For the tempo, the method of librosa (ISC) is written again in the program on the crate `rustfft`.
-   - The seven questions of the design are in section 20.
+   - The seven questions of the design were answered the same day: see "after the review of the mockups" below.
 
 **Asked for on 2026-12-30, later that day: seven more tasks, for after the mockups of the sample editor**
 
@@ -2106,16 +2106,30 @@ These seven are in the queue behind the five tasks above. The work on them start
    - Not built: a model of the magnet of a tape (the known one is far more work for the processor than the whole rest; a program that has it is under the GPL, and no code was taken from it), the artefacts of a lossy file (they need blocks of sound, so the module would be late), a tape that stops, print-through, the wear of a record that grows with the level.
    - Limit: it was measured in tests and was not listened to. The figures for the crackle and the dropouts are estimates: no source gave them.
 
+**Asked for on 2026-12-30, after the review of the mockups: build the sample editor**
+
+"Mockups are approved, and I've reviewed the design for the sample editor and added answers. Can you begin the work on that, continue as far as possible pausing for limit resets."
+
+The answers were written into section 10 of `design/SAMPLE_EDITOR.md`. In the words of the user:
+
+1. The tab "Sample" replaces the present editor, or both stay? "replace"
+2. Is a song on the bench saved inside the project? "Save in temporary files, with the option to make permanent in the project when saving."
+3. Is the test of a model file wanted? "yes, please test"
+4. Is the program ever to download a model itself? "Yes, but issue a warning and require https, never automatically download without user's consent."
+5. Is "a command" wanted, which runs a separator that the user has installed? "Both - default to spleeter with user-driven download, but detect if demucs is installed, and offer both if found."
+6. MP3 files need a new crate. Is that wanted, if its licence passes? "Yes"
+7. Is the order of work right, and is step 1 to start? "Yes"
+
+How the answers are read:
+
+- Answer 2. A sample on the bench is kept as files in a temporary folder, outside the project. It has a switch "keep in the project". When a project is saved and the bench has samples that are not kept, the program asks whether to keep them. A sample that is not kept is gone when the program closes.
+- Answer 4. The program can fetch a model file, and only so: the user presses a button, the program shows from where, how large the file is and under which licence, and the user agrees. The address must start with "https". Nothing is fetched at the start of the program or in the background.
+- Answer 5. The dialog "Stems" offers the Spleeter model first. If the program finds Demucs on the computer, the dialog offers it too. The program runs Demucs as a command and reads its files back. It never fetches the model of Demucs itself: Demucs does that, as it does when the user runs it by hand.
+- The mockups H01 to H05 are approved, so the editor is built to them.
+- The visualizers (task 7 of the list above) wait until the sample editor is done: the newer request goes first.
+
 ---
 
 ## 20. Open questions
 
-**The editor "Sample" (2026-12-30).** The design is `design/SAMPLE_EDITOR.md`. Its section 10 has these questions, with the reasons:
-
-1. Is the tab "Sample" to replace the present editor in the module editor, as designed? Or are both to stay?
-2. Is a song on the bench to be saved inside the project (about 25 MB for 4 minutes, and as much for each stem)? The other way is to save only where the file is.
-3. Is the test of a model file wanted (half a day)? If it is good, the program reads a Spleeter file that the user gets. It never has a model inside.
-4. Is the program ever to download a model itself? The advice is no.
-5. Is "a command" wanted: the program runs a separator that the user has installed and reads the files back?
-6. MP3 files need a new crate. Is that wanted, if its licence passes?
-7. Is the order of work right (the tab and "Send", then tempo and bars, then lanes and stems from files, then the test), and is the first step to start?
+**The editor "Sample" (2026-12-30).** The seven questions of `design/SAMPLE_EDITOR.md` were answered on 2026-12-30. The answers are in section 19, under "Asked for on 2026-12-30, after the review of the mockups".

@@ -1,6 +1,6 @@
 # The editor "Sample", with stems
 
-Research and design. Nothing of this is built. The mockups are H01 to H05 in [mockups/index.html](mockups/index.html).
+Research and design. The mockups are H01 to H05 in [mockups/index.html](mockups/index.html). The user approved them on 2026-12-30 and answered the questions of section 10. The editor is built in the steps of section 9: the plan (`design/IMPLEMENTATION_PLAN.md`) says how far it is.
 
 Asked for on 2026-12-30:
 
@@ -45,7 +45,7 @@ My advice is section 9: build in four steps, and decide on the model after the t
 - Under the bench, the list has every module of the project that loads a sample, with its slots. A free slot is shown as free.
 - A click on a row opens that sample in the editor.
 - The list is also a target. A drag of the selection from the wave to a slot sends it there.
-- The bench is saved with the project (see 3.10).
+- A sample on the bench is kept in temporary files, and in the project only if the user says so (see 3.10).
 
 ### 3.3 The wave
 
@@ -141,19 +141,30 @@ Where the stems come from. The dialog "Stems" has these ways:
 | **Stem files** | The stems that another program made from the song (Ultimate Vocal Remover, Demucs, a web service, the stems that a label gives out). Each file is a lane. | The files. They must be as long as the sample |
 | **Hits and tones** | Two lanes: the hits (drums, plucks) and the tones (chords, bass, voice). It takes the drums out of a loop with a pad under it. It is not a separation into instruments | Nothing. Built in |
 | **Centre and sides** | Two lanes of a stereo mix: what is in the middle (often the voice, the kick and the bass together) and what is at the sides | Nothing. Built in |
-| **A model file** | Four lanes: drums, bass, voice, the rest | A model file that the user loads once. Only after the test of section 9, step 4 |
-| **A command** (a question, see 10) | What the tool gives | A separator that is installed on the computer. The program runs it and reads the files back |
+| **A model file** | Four lanes: drums, bass, voice, the rest | The Spleeter model. The user loads the file, or the program fetches it when the user agrees (see below). Only after the test of section 9, step 4 |
+| **Demucs** | Four lanes, cleaner than those of the model file | Demucs, installed on the computer by the user. The dialog offers it only when the program finds it. The program runs it and reads the files back |
 
 - The two built-in ways are named for what they do. They are not called stem separation.
 - A separation works on the selection, or on the whole sample. The selection is the usual case: 16 bars take seconds, a whole song can take minutes.
 - It runs in the background, with how far it is, how long it will take, and "Stop". The editor can be used while it runs.
 - The dialog says plainly that stems bleed: a little of the other instruments is heard in each.
 
+Fetching the model file (answer 4 of section 10):
+
+- The program fetches a model file only after the user presses "Get the model" and agrees to what the dialog then shows: the address, the size of the file, who serves it, and the licence that its makers state.
+- The address must start with "https". The program refuses any other.
+- Nothing is fetched when the program starts, in the background, or as a step of something else.
+- The file goes to the folder of the program's own data, not into a project. "Stop" ends a fetch, and a file that is not whole is deleted.
+- The user can also choose a file that is on the computer already.
+
 ### 3.10 Files, size, undo
 
-- **File types.** WAV as now. FLAC and Ogg Vorbis with the crates that the program has (`claxon`, `vorbis_rs`). MP3 needs a new crate, and its licence must pass the licence check: a question (section 10).
+- **File types.** WAV as now. FLAC and Ogg Vorbis with the crates that the program has (`claxon`, `vorbis_rs`). MP3 with a new crate, if its licence passes the licence check (answer 6).
 - **Size in memory.** A song of 4 minutes in stereo is 92 MB in memory at 48 kHz. Each stem is as much again: 460 MB with four stems. The sound of a bench sample is in memory only while the sample is open in the editor.
-- **Size on the disk.** The project keeps a bench sample and its stems as FLAC, which loses nothing: about 25 MB for a song of 4 minutes, and as much for each stem. The list shows the size. "Take off the bench" deletes it from the project.
+- **Where a bench sample is kept (answer 2).** In temporary files: a folder of the program in the temporary folder of the system. The project does not hold it, so a project stays small.
+- **"Keep in the project".** Each bench sample has this switch. It is off at first. When a project is saved and the bench has samples that are not kept, the program asks: keep them in the project, or save without them. A sample that is kept is saved with the project as FLAC, which loses nothing: about 25 MB for a song of 4 minutes, and as much for each stem. The list shows the size.
+- A bench sample that is not kept is gone when the program closes. The question at the save says so.
+- "Take off the bench" deletes a sample from the bench, and from the project at the next save.
 - **Undo.** Each edit of a sample makes a new version, as now. For a long sample that is too much memory. So an edit of a sample longer than one minute keeps only what it changed: the frames that a cut took out, the selection that a reverse turned round.
 - Markers, the tempo, bar 1 and the lanes are data beside the sound. A change of them copies no sound.
 - A send copies sound once, into the slots.
@@ -274,19 +285,29 @@ None of these gives what a musician calls a stem. Two of them are useful tools f
 | 2 | Tempo, hits, beats and bars: detect, the grid, snap, split by beats and bars, "bar 1 here", the undo of a long sample | Medium | The beat tracker on music with no drums |
 | 3 | Lanes, stems from files, "hits and tones", "centre and sides" | Medium | None |
 | 4 | A test of half a day: does `rten` or `tract` run the Spleeter model, how fast, and how does it sound. Then a decision | Small | This is the unknown |
-| 5 | If the test is good: "a model file" in the dialog | Large | Depends on step 4 |
+| 5 | If the test is good: "a model file" in the dialog, and the fetch of the model with the consent of the user | Large | Depends on step 4. The fetch needs network code, which the program has none of today: a new crate, whose licence must pass |
+| 6 | "Demucs" in the dialog, when the program finds it on the computer | Medium | How Demucs is installed differs from computer to computer |
+| - | MP3 files, in step 1 if a crate passes the licence check | Small | The licence |
 
 Steps 1 to 3 give the whole way of working that was asked for: load a song, see its tempo and its bars, cut it by bars, send the cuts to slots, with stems from files. Step 5 puts the separation inside.
 
-## 10. Questions
+## 10. Questions, and the answers of the user (2026-12-30)
 
 1. Is the tab "Sample" to replace the present editor in the module editor, as designed? Or are both to stay?
+    ANSWER: replace
 2. Is a song on the bench to be saved inside the project (about 25 MB for 4 minutes, and as much for each stem)? The other way is to save only where the file is.
+    ANSWER: Save in temporary files, with the option to make permanent in the project when saving.
 3. Stems, the model file: is the test of step 4 wanted? If it is good, the program reads a Spleeter file that the user gets. It never has a model inside.
+    ANSWER: yes, please test
 4. Is the program ever to download a model itself? My advice is no: the program has no network code today, and the files are on accounts of third persons.
+    ANSWER: Yes, but issue a warning and require https, never automatically download without user's consent.
 5. Is "a command" wanted: the program runs a separator that the user has installed (Demucs, for the best sound) and reads the files back? It is a few days of work and carries no model.
+    ANSWER: Both - default to spleeter with user-driven download, but detect if demucs is installed, and offer both if found.
+    (How this is read: the program runs Demucs as the user would. It does not fetch the model of Demucs. Demucs fetches its own model the first time it runs.)
 6. MP3 files need a new crate. Is that wanted, if its licence passes?
+    ANSWER: Yes
 7. Is the order of section 9 right, and is step 1 to start?
+    ANSWER: Yes
 
 ## 11. Sources
 
