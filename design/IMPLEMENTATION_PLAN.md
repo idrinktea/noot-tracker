@@ -1555,6 +1555,7 @@ How the new packages are meant to be built:
   - d. A grid that follows its beats goes on at its tempo outside the beats that were found (`Grid::lines`). Only a found beat has a grip on the ruler.
   - Tests: 8 more in `sample` of the app (129), 1 more in `sample` of the screen (41).
   - Not built, with the reason: the keys S, M and T for a lane. They are note keys in the sample editor.
+- `./check.sh` passes after S6.99 (2026-12-30): 7182 tests over both profiles, none failed, and the licence check.
   - Limits: nothing was tried on recorded music. A beat slicer that had samples before a send gets the new "beats" for them too.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
