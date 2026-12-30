@@ -22,8 +22,10 @@ pub const SPRING: usize = 4;
 pub const CLOUD: usize = 5;
 pub const SHIMMER: usize = 6;
 pub const BLOOM: usize = 7;
+pub const DUNGEON: usize = 8;
+pub const CAVERN: usize = 9;
 
-const TYPES: [Str; 8] = [
+const TYPES: [Str; 10] = [
     Str::new("room"),
     Str::new("chamber"),
     Str::new("hall"),
@@ -32,6 +34,8 @@ const TYPES: [Str; 8] = [
     Str::new("cloud"),
     Str::new("shimmer"),
     Str::new("bloom"),
+    Str::new("dungeon"),
+    Str::new("cavern"),
 ];
 
 /// What makes one type of space what it is.
@@ -51,10 +55,35 @@ struct Kind {
     moves: f32,
     /// Its first reflections: how long after the sound each one comes, in ms, and how loud.
     first: &'static [(f32, f32)],
+    /// The level of its echoes falls this many times slower than the decay time says. The
+    /// rest of the fall is the work of a low pass in each echo, which takes more off the top
+    /// each time round. At 1 the level falls as the decay time says.
+    slow: f32,
+    /// Its sub-bass comes in again and again over this long, in ms, and with the character
+    /// right up this many times over: the low end swells after the sound.
+    swell_ms: f32,
+    swells: f32,
+    /// How far each echo wanders to the other side and back: 1 is all the way.
+    swirl: f32,
 }
 
+/// What most types have of the things that only a dungeon and a cavern do.
+const PLAIN: Kind = Kind {
+    scale: 1.0,
+    damps: 1.0,
+    warm: 0.0,
+    dense: 0.0,
+    smear: 1.0,
+    moves: 0.0,
+    first: NO_FIRST,
+    slow: 1.0,
+    swell_ms: 0.0,
+    swells: 0.0,
+    swirl: 0.0,
+};
+
 const NO_FIRST: &[(f32, f32)] = &[];
-const KINDS: [Kind; 8] = [
+const KINDS: [Kind; 10] = [
     // Room: short, with strong first reflections.
     Kind {
         scale: 0.45,
@@ -64,6 +93,7 @@ const KINDS: [Kind; 8] = [
         smear: 1.0,
         moves: 0.0,
         first: &[(3.1, 0.9), (7.3, 0.8), (11.9, 0.7), (17.3, 0.55), (23.9, 0.45), (31.1, 0.35)],
+        ..PLAIN
     },
     // Chamber: dense and warm, quick to build.
     Kind {
@@ -74,6 +104,7 @@ const KINDS: [Kind; 8] = [
         smear: 1.0,
         moves: 0.0,
         first: &[(5.3, 0.5), (9.7, 0.45), (15.1, 0.4), (22.3, 0.3), (29.9, 0.25)],
+        ..PLAIN
     },
     // Hall: large, with first reflections that are far apart. With none of them, this is
     // the reverb as it was before it had types.
@@ -85,6 +116,7 @@ const KINDS: [Kind; 8] = [
         smear: 1.0,
         moves: 0.0,
         first: &[(13.1, 0.4), (27.7, 0.35), (41.3, 0.3), (59.9, 0.25), (78.1, 0.2)],
+        ..PLAIN
     },
     // Plate: dense at once and bright. What it has for first reflections is one tight knot.
     Kind {
@@ -95,18 +127,35 @@ const KINDS: [Kind; 8] = [
         smear: 0.6,
         moves: 0.0,
         first: &[(1.1, 0.4), (2.3, 0.4), (3.7, 0.3), (5.3, 0.3)],
+        ..PLAIN
     },
     // Spring: narrow in tone, and it drips.
-    Kind { scale: 1.1, damps: 1.0, warm: 0.1, dense: 0.0, smear: 1.0, moves: 0.0, first: NO_FIRST },
+    Kind { scale: 1.1, warm: 0.1, ..PLAIN },
     // Cloud: huge, slow and smeared, and it moves.
-    Kind { scale: 2.0, damps: 1.0, warm: 0.1, dense: 0.4, smear: 5.0, moves: 0.6, first: NO_FIRST },
+    Kind { scale: 2.0, warm: 0.1, dense: 0.4, smear: 5.0, moves: 0.6, ..PLAIN },
     // Shimmer: the sound is fed back an octave higher, again and again, so the tail climbs.
-    Kind { scale: 1.3, damps: 1.0, warm: 0.0, dense: 0.5, smear: 1.0, moves: 0.1, first: NO_FIRST },
+    Kind { scale: 1.3, dense: 0.5, moves: 0.1, ..PLAIN },
     // Bloom: the tail swells up after the note.
-    Kind { scale: 1.5, damps: 1.0, warm: 0.0, dense: 0.6, smear: 2.0, moves: 0.1, first: NO_FIRST },
+    Kind { scale: 1.5, dense: 0.6, smear: 2.0, moves: 0.1, ..PLAIN },
+    // Dungeon: stone and still air. The level of the tail hardly falls: its top goes, lower
+    // and lower, until a rumble is left. The sub-bass swells a little after the sound.
+    Kind { scale: 1.3, dense: 0.4, smear: 1.5, slow: 4.0, swell_ms: 600.0, swells: 2.0, ..PLAIN },
+    // Cavern: twice as big as the biggest hall, and bright. Its echoes wander from side to
+    // side, and the sub-bass swells a lot, and slowly.
+    Kind {
+        scale: 4.0,
+        damps: 0.5,
+        dense: 0.65,
+        smear: 4.0,
+        moves: 0.3,
+        swell_ms: 1500.0,
+        swells: 6.0,
+        swirl: 1.0,
+        ..PLAIN
+    },
 ];
 /// The longest the echoes of any type are, against those of the hall, at the largest size.
-const LONGEST_SCALE: f32 = 4.0;
+const LONGEST_SCALE: f32 = 8.0;
 
 /// The lengths of the echoes that make the hall, in frames at 44.1 kHz. This is the tuning
 /// of Freeverb, by Jezar at Dreampoint, which is in the public domain.
@@ -159,6 +208,14 @@ const LOWS_LONGEST: f32 = 2.0;
 /// long echoes do not go through those, so they are turned up by as much. With this, a low
 /// sound comes out of the space as loud as a sound from the middle does.
 const LOWS_LEVEL: f32 = 5.4;
+/// What swells in a dungeon and in a cavern is the sound below this frequency.
+const SUB_BASS_HZ: f32 = 80.0;
+/// With no damping set, the top of a dungeon is 60 dB down after the decay time from this
+/// frequency up. With the damping right up it is so from four octaves lower.
+const DUNGEON_TOP_HZ: f32 = 4000.0;
+/// The echoes of a cavern go once to the other side and back in this many seconds with no
+/// movement set, and with the movement right up in this many.
+const SWIRL_SECONDS: (f32, f32) = (5.0, 1.5);
 /// The resonance at which the filter that takes the low end out has no bump.
 const FLAT: f32 = 0.308;
 /// A shimmer feeds the sound back into the space an octave higher after this long, in ms,
@@ -178,8 +235,9 @@ struct Echo {
     back: f32,
     /// How much of it comes back each time round.
     again: f32,
-    /// The echo with its top taken off.
+    /// The echo with its top taken off, and how much of the top is taken off each time round.
     dull: f32,
+    damp: f32,
     /// Where it is in the slow turn that moves its length, and how fast that goes round.
     turn: f32,
     speed: f32,
@@ -226,7 +284,6 @@ impl Drip {
 /// What a space is set to for one chunk, worked out from the settings.
 #[derive(Clone, Copy, Default)]
 struct Now {
-    damp: f32,
     dense: f32,
     /// How far the length of each echo moves, in frames.
     moves: f32,
@@ -237,8 +294,13 @@ struct Now {
     /// How loud the first reflections are.
     first: f32,
     character: f32,
-    /// How long a bloom takes to swell, in frames.
+    /// How long a bloom takes to swell, or the sub-bass of a dungeon or a cavern, in frames.
     swell: f32,
+    /// How many times over the sub-bass comes in again.
+    swells: f32,
+    /// How far each echo wanders to the other side, and how far the wandering gets in a frame.
+    swirl: f32,
+    turns: f32,
     /// How much of what a shimmer moves up an octave is fed back.
     fed: f32,
     /// The two ends of the narrow tone of a spring, and the top of what a shimmer feeds back.
@@ -256,6 +318,10 @@ struct Space {
     /// one that parts the two, and one more for each part to make the cut steep.
     long: [Echo; 8],
     split: [Filter; 3],
+    /// The filters that keep only the sub-bass of what swells.
+    sub: [Filter; 2],
+    /// Where the echoes of a cavern are on their way to the other side and back.
+    round: f32,
     spreads: [Echo; 4],
     drip: Drip,
     shifter: Shifter,
@@ -271,6 +337,13 @@ struct Space {
     fresh: bool,
 }
 
+/// How much of the top a low pass in an echo must take off each time round, so that what
+/// is at `hz` comes back `kept` times as loud from it.
+fn closes(kept: f32, hz: f32, rate: f32) -> f32 {
+    let (kept, turn) = (kept * kept, (TAU * hz / rate).cos());
+    ((1.0 - kept * turn) - (kept * (1.0 - turn) * (2.0 - kept * (1.0 + turn))).sqrt()) / (1.0 - kept)
+}
+
 /// How much louder a steady sound comes out of an echo of this length than it went in, as power.
 fn rings(length: f32, decay: f32) -> f32 {
     1.0 / (1.0 - 10f32.powf(-6.0 * length / decay))
@@ -284,6 +357,7 @@ impl Space {
             echo.dull = 0.0;
         }
         self.split = Default::default();
+        self.sub = Default::default();
         self.drip.kept.fill(0.0);
         self.shifter.clear();
         self.climb.clear();
@@ -294,13 +368,23 @@ impl Space {
     fn set(&mut self, set: &[f32], rate: f32) {
         let kind = &KINDS[self.kind];
         let longer = kind.scale * 2f32.powf(2.0 * set[SIZE] - 1.0);
-        let decay = set[DECAY] * 0.001 * rate;
+        // The time over which the top is 60 dB down, and the time over which the level is.
+        let top_decay = set[DECAY] * 0.001 * rate;
+        let decay = top_decay * kind.slow;
         let hall = ECHOES[4] * rate / 44_100.0;
+        let damp = ((set[DAMP] * kind.damps + kind.warm) * 0.7).min(0.9);
         for (side, spread) in self.sides.iter_mut().zip([0.0, SPREAD]) {
             for (echo, length) in side.echoes.iter_mut().zip(ECHOES) {
                 echo.length = ((length + spread) * rate / 44_100.0 * longer) as usize as f32;
                 // Quieter each time round by as much as takes it down 60 dB in the decay time.
                 echo.again = 10f32.powf(-3.0 * echo.length / decay);
+                echo.damp = if kind.slow > 1.0 {
+                    // The low pass takes off what the level leaves on.
+                    let left_on = 10f32.powf(-3.0 * echo.length * (1.0 / top_decay - 1.0 / decay));
+                    closes(left_on, DUNGEON_TOP_HZ * 0.0625f32.powf(set[DAMP]), rate)
+                } else {
+                    damp
+                };
             }
         }
         for (spread, ms) in self.spreads.iter_mut().zip(SPREADS_MS) {
@@ -313,20 +397,27 @@ impl Space {
         }
         // The shorter the echoes of the space, the higher the pitches they start to be few at.
         self.split.iter_mut().for_each(|filter| filter.set(LOWS_BELOW_HZ / longer, FLAT, rate));
+        self.sub.iter_mut().for_each(|filter| filter.set(SUB_BASS_HZ, FLAT, rate));
         let low_length = LOWS_MS.iter().sum::<f32>() / 8.0 * low_longer * 0.001 * rate;
         let keep = |hz: f32| 1.0 - (-TAU * hz / rate).exp();
+        // A space whose level falls slowly holds more sound, so it is louder: by 6 dB in a
+        // dungeon. It is turned down by two thirds of that. Then a sound from the middle comes
+        // out of a dungeon as loud as out of a hall, and hiss 4 dB quieter than it went in.
+        let held = kind.slow.powf(-1.0 / 3.0);
         let character = set[CHARACTER];
         self.now = Now {
-            damp: ((set[DAMP] * kind.damps + kind.warm) * 0.7).min(0.9),
             // A cloud is as smeared as its character says.
             dense: if self.kind == CLOUD { 0.3 + 0.5 * character } else { kind.dense },
             moves: (set[MOVEMENT] + kind.moves) * MOVES_MS * 0.001 * rate,
-            level: (rings(hall, decay) / rings(hall * longer, decay)).sqrt(),
-            low_level: LOWS_LEVEL * (rings(hall, decay) / rings(low_length, decay)).sqrt(),
+            level: held * (rings(hall, decay) / rings(hall * longer, decay)).sqrt(),
+            low_level: held * LOWS_LEVEL * (rings(hall, decay) / rings(low_length, decay)).sqrt(),
             first: character * FIRST / (2.0 * INTO),
             character,
-            // From 50 ms to 2 seconds.
-            swell: 0.05 * 40f32.powf(character) * rate,
+            // A bloom: from 50 ms to 2 seconds.
+            swell: if kind.swells > 0.0 { kind.swell_ms * 0.001 } else { 0.05 * 40f32.powf(character) } * rate,
+            swells: kind.swells * character,
+            swirl: kind.swirl,
+            turns: 1.0 / ((SWIRL_SECONDS.0 + (SWIRL_SECONDS.1 - SWIRL_SECONDS.0) * set[MOVEMENT]) * rate),
             // Each time round is quieter by as much as the space is over that time, at the least.
             fed: character * 10f32.powf(-3.0 * (CLIMB_MS + 25.0) * 0.001 * rate / decay).min(FED_BACK),
             low: keep(if self.kind == SPRING { 150.0 } else { 5.0 }),
@@ -344,13 +435,12 @@ impl Space {
     /// far back in it the space starts to answer.
     fn next(&mut self, before: &DelayLine, wait: f32, rate: f32) -> [f32; 2] {
         let (kind, now) = (&KINDS[self.kind], self.now);
-        let mut goes_in = if self.kind == BLOOM {
-            // The sound comes in again and again, louder each time, over the time of the swell.
+        // The sound comes in again and again, louder each time, over the time of the swell.
+        let swelled = || {
             let steps = SWELLS.iter().map(|step| before.read(wait + 1.0 + now.swell * step.abs()) * step);
             steps.sum::<f32>() / SWELLS.iter().map(|step| step * step).sum::<f32>().sqrt()
-        } else {
-            before.read(wait + 1.0)
         };
+        let mut goes_in = if self.kind == BLOOM { swelled() } else { before.read(wait + 1.0) };
         if self.kind == SPRING {
             self.lows += (goes_in - self.lows) * now.low;
             self.lower += (goes_in - self.lows - self.lower) * now.low;
@@ -375,10 +465,17 @@ impl Space {
             self.climb.write(self.shifter.next(self.highs, 2.0));
         }
         let [below, _, above] = self.split[0].next(goes_in);
-        let (low, high) = (self.split[1].next(below)[LOW], self.split[2].next(above)[HIGH]);
+        let (mut low, high) = (self.split[1].next(below)[LOW], self.split[2].next(above)[HIGH]);
+        if now.swells > 0.0 {
+            // In a dungeon and in a cavern, only the sub-bass swells.
+            let sub = self.sub[0].next(swelled())[LOW];
+            low += self.sub[1].next(sub)[LOW] * now.swells;
+        }
+        self.round = (self.round + now.turns).fract();
+        let round = self.round;
         let mut wet = [0.0; 2];
-        for (side, wet) in self.sides.iter_mut().zip(&mut wet) {
-            for echo in &mut side.echoes {
+        for (here, side) in self.sides.iter_mut().enumerate() {
+            for (k, echo) in side.echoes.iter_mut().enumerate() {
                 echo.back += (echo.length - echo.back) * now.slide;
                 let mut at = echo.back;
                 if now.moves > 0.0 {
@@ -387,10 +484,17 @@ impl Space {
                     at += now.moves * (1.0 + 4.0 * across * (1.0 - across.abs()));
                 }
                 let back = echo.line.read(at);
-                echo.dull = back + (echo.dull - back) * now.damp;
+                echo.dull = back + (echo.dull - back) * echo.damp;
                 echo.line.write(high + echo.dull * echo.again);
-                *wet += back;
+                // In a cavern each echo wanders to the other side and back, each at a place
+                // of its own on the way. The echoes of the two sides start at opposite ends.
+                let across = 2.0 * (round + k as f32 / 8.0 + here as f32 / 2.0).fract() - 1.0;
+                let over = now.swirl * (0.5 + 2.0 * across * (1.0 - across.abs()));
+                wet[here] += back * (1.0 - over);
+                wet[1 - here] += back * over;
             }
+        }
+        for (side, wet) in self.sides.iter_mut().zip(&mut wet) {
             for smear in &mut side.smears {
                 let back = smear.line.tap(smear.length as usize);
                 smear.line.write(*wet + back * 0.5);
@@ -425,7 +529,7 @@ impl Space {
     }
 }
 
-/// A space: the sound rings on after it has stopped. It has eight types of space.
+/// A space: the sound rings on after it has stopped. It has ten types of space.
 pub struct Reverb {
     rate: f32,
     before: DelayLine,
@@ -460,23 +564,33 @@ impl Module for Reverb {
             Param::new("character", "", 0.0, 1.0, 0.5),
         ]);
     const HELP: Help = Help::new(
-        "Puts the sound in a space. The type says what kind of space: a room, a chamber, a hall, a metal plate, \
-         a spring, or one of three that are not real places. A cloud is a huge slow wash, a shimmer climbs an \
-         octave as it rings, and a bloom swells up after the note.",
+        "Puts the sound in a space. The type says what kind of space: a room, a chamber, a hall, a metal plate \
+         or a spring. Three are not real places: a cloud is a huge slow wash, a shimmer climbs an octave as it \
+         rings, and a bloom swells up after the note. A dungeon is dark: its top dies away and its low end rings \
+         on. A cavern is far bigger than a hall, and its echoes wander from side to side.",
         &[
-            Str::new("How long the space rings."),
-            Str::new("How quickly the high end dies away in the space."),
+            Str::new(
+                "How long the space rings. In a dungeon, how long the top takes to die away: the low end rings \
+                 four times as long.",
+            ),
+            Str::new(
+                "How quickly the high end dies away in the space. In a dungeon, how far down the top has died \
+                 away after the decay time.",
+            ),
             Str::new("How long after the sound the space starts to answer."),
             Str::new("How wide the space is from left to right: 0 is mono."),
             Str::new("The balance of the sound and the space: 0 is only the sound, 1 only the space."),
             Str::new("The kind of space. Changing it fades from one to the other."),
             Str::new("How big the space is, for its type: in the middle it is as big as such a space usually is."),
             Str::new("Keeps the low end of the sound out of the space. At the bottom, nothing is kept out."),
-            Str::new("How much the space moves: its echoes get a little longer and shorter all the time."),
+            Str::new(
+                "How much the space moves: its echoes get a little longer and shorter all the time. In a cavern, \
+                 also how fast its echoes wander from side to side.",
+            ),
             Str::new(
                 "The thing that belongs to the type. Spring: how much it drips. Shimmer: how much is fed back an \
-                 octave higher. Bloom: how long it takes to swell. Cloud: how smeared it is. The others: how \
-                 strong the first reflections are.",
+                 octave higher. Bloom: how long it takes to swell. Cloud: how smeared it is. Dungeon and cavern: \
+                 how much the sub-bass swells after the sound. The others: how strong the first reflections are.",
             ),
         ],
     );
@@ -533,7 +647,7 @@ impl Module for Reverb {
     fn process(&mut self, p: &mut Process) {
         let set = p.params;
         let wait = set[PRE_DELAY] * self.rate / 1000.0;
-        let kind = (set[TYPE].round() as usize).min(BLOOM);
+        let kind = (set[TYPE].round() as usize).min(CAVERN);
         if !self.started {
             // Nothing has been played yet, so there is nothing to glide or to fade from.
             (self.wait, self.mix, self.started) = (wait, set[MIX], true);

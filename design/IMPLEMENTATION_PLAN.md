@@ -1461,6 +1461,17 @@ How the new packages are meant to be built:
   - Measured with 42 notes a quarter tone apart from 32.7 Hz, for each type, before and after. The figures are in REQUIREMENTS.md.
   - Tests: four new ones under "The low end of the reverb". All four fail on the reverb as it was. One old test counts how dense a space starts: it now counts sound above a tenth of the loudest, because the low end of a click comes back as a slow swing between the echoes.
   - `./check.sh` passes after S6.89 (2026-12-30): 6720 tests over both profiles, none failed, and the licence check.
+- S6.90, done (2026-12-30). Two more types of reverb, as asked: "Implement 2 new reverb effects - dungeon and cavern".
+  - `Kind` has four more things, and `PLAIN` holds what the eight older types have of them: `slow`, `swell_ms`, `swells`, `swirl`.
+
+    | Type | Echoes against the hall | What makes it | Character |
+    |---|---|---|---|
+    | Dungeon | 1.3 | The level falls 4 times slower (`slow`). `closes` works out, for each echo, the low pass that takes the rest off at the top frequency, so that the top is 60 dB down after the decay time | The sub-bass swell: over 600 ms, up to 2 times over |
+    | Cavern | 4 | Smeared on the way in by echoes four times as long. Half the damping. Each echo is shared between the two sides by a slow turn (`round`), the echoes of the two sides half a turn apart | The sub-bass swell: over 1500 ms, up to 6 times over |
+
+  - The swell: the steps of the bloom (`SWELLS`) read the sound again, two filters keep what is below `SUB_BASS_HZ`, and it goes into the long echoes of the low end (S6.89) on top of what is there.
+  - `LONGEST_SCALE` is 8, for the cavern at its biggest. The damping of an echo is now kept in the echo (`Echo::damp`), because each echo of a dungeon has its own.
+  - Tests: five new ones under "Dungeon and cavern". The list of types in the tests has ten.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.
   - Each band is two state variable filters, tuned a little under and a little over its middle (a Butterworth band pass). Every second band of the carrier is turned over, so that neighbours add up where they meet. The follower of a band is a one-pole with a time up and a time down, and never faster than two turns of the wave of the band.

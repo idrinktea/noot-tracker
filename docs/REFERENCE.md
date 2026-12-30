@@ -1071,22 +1071,22 @@ Inputs: in, key. Outputs: out.
 
 #### Reverb
 
-Puts the sound in a space. The type says what kind of space: a room, a chamber, a hall, a metal plate, a spring, or one of three that are not real places. A cloud is a huge slow wash, a shimmer climbs an octave as it rings, and a bloom swells up after the note.
+Puts the sound in a space. The type says what kind of space: a room, a chamber, a hall, a metal plate or a spring. Three are not real places: a cloud is a huge slow wash, a shimmer climbs an octave as it rings, and a bloom swells up after the note. A dungeon is dark: its top dies away and its low end rings on. A cavern is far bigger than a hall, and its echoes wander from side to side.
 
 Inputs: in. Outputs: out.
 
 | Setting | Values | What it does |
 |---|---|---|
-| decay | 100 ms to 20.00 s | How long the space rings. |
-| damping | 0 % to 100 % | How quickly the high end dies away in the space. |
+| decay | 100 ms to 20.00 s | How long the space rings. In a dungeon, how long the top takes to die away: the low end rings four times as long. |
+| damping | 0 % to 100 % | How quickly the high end dies away in the space. In a dungeon, how far down the top has died away after the decay time. |
 | pre-delay | 0.0 ms to 250 ms | How long after the sound the space starts to answer. |
 | width | 0 % to 100 % | How wide the space is from left to right: 0 is mono. |
 | mix | 0 % to 100 % | The balance of the sound and the space: 0 is only the sound, 1 only the space. |
-| type | room, chamber, hall, plate, spring, cloud, shimmer, bloom | The kind of space. Changing it fades from one to the other. |
+| type | room, chamber, hall, plate, spring, cloud, shimmer, bloom, dungeon, cavern | The kind of space. Changing it fades from one to the other. |
 | size | 0 % to 100 % | How big the space is, for its type: in the middle it is as big as such a space usually is. |
 | low cut | 20 Hz to 1.00 kHz | Keeps the low end of the sound out of the space. At the bottom, nothing is kept out. |
-| movement | 0 % to 100 % | How much the space moves: its echoes get a little longer and shorter all the time. |
-| character | 0 % to 100 % | The thing that belongs to the type. Spring: how much it drips. Shimmer: how much is fed back an octave higher. Bloom: how long it takes to swell. Cloud: how smeared it is. The others: how strong the first reflections are. |
+| movement | 0 % to 100 % | How much the space moves: its echoes get a little longer and shorter all the time. In a cavern, also how fast its echoes wander from side to side. |
+| character | 0 % to 100 % | The thing that belongs to the type. Spring: how much it drips. Shimmer: how much is fed back an octave higher. Bloom: how long it takes to swell. Cloud: how smeared it is. Dungeon and cavern: how much the sub-bass swells after the sound. The others: how strong the first reflections are. |
 
 ### Drive
 

@@ -3565,7 +3565,7 @@ fn switching_a_character_of_the_delay_on_or_off_while_sound_plays_does_not_click
 
 // ---- The types of the reverb
 
-const TYPES: [(usize, &str); 8] = [
+const TYPES: [(usize, &str); 10] = [
     (reverb::ROOM, "room"),
     (reverb::CHAMBER, "chamber"),
     (reverb::HALL, "hall"),
@@ -3574,6 +3574,8 @@ const TYPES: [(usize, &str); 8] = [
     (reverb::CLOUD, "cloud"),
     (reverb::SHIMMER, "shimmer"),
     (reverb::BLOOM, "bloom"),
+    (reverb::DUNGEON, "dungeon"),
+    (reverb::CAVERN, "cavern"),
 ];
 
 /// Only the space of one type, with nothing that belongs to the type turned up.
@@ -3593,7 +3595,7 @@ fn answers_at(play: Play) -> usize {
 }
 
 #[test]
-fn the_reverb_has_eight_types_and_a_new_one_is_a_hall() {
+fn the_reverb_has_ten_types_and_a_new_one_is_a_hall() {
     let about = &table::<Reverb>().descriptor.params.as_slice()[reverb::TYPE];
     let names: Vec<&str> = about.labels.as_slice().iter().map(|label| label.as_str()).collect();
     assert_eq!(names, TYPES.map(|(_, name)| name));
@@ -3952,6 +3954,115 @@ fn the_steps_of_a_bloom_give_the_sound_no_pitch_of_their_own() {
     let and_a_half: f32 = (10..100).map(|times| power_at(times as f32 + 0.5)).sum();
     let louder = 10.0 * (whole / and_a_half).log10();
     assert!(louder.abs() < 6.0, "the ones that fit a whole number of times are {louder} dB louder");
+}
+
+// ---- Dungeon and cavern
+
+/// How loud the tail of a quarter of a second of hiss is between two frequencies, in dB,
+/// in the quarter of a second from `seconds` on. The decay time is one second.
+fn tail_level(play: Play, (from, to): (f32, f32), seconds: f32) -> f32 {
+    let mut burst = hiss(12_000);
+    burst.resize(120_000, 0.0);
+    let left = Play { input: &burst, ..play }.set(reverb::DECAY, 1000.0).run(table::<Reverb>(), 120_000).0;
+    let start = (seconds * RATE as f32) as usize;
+    10.0 * power_between(&left[start..start + 12_000], from, to).log10()
+}
+
+const LOW_END: (f32, f32) = (100.0, 200.0);
+const TOP: (f32, f32) = (1600.0, 3200.0);
+
+/// A space of one type with nothing else to hear, and the settings as a new reverb has them.
+fn only(kind: usize) -> Play<'static> {
+    Play::new(table::<Reverb>()).set(reverb::TYPE, kind as f32).set(reverb::MIX, 1.0)
+}
+
+#[test]
+fn in_a_dungeon_the_level_hardly_falls_and_the_top_dies_away() {
+    // In a hall the low end falls 60 dB in the decay time, which is one second here.
+    let fell_in_a_second = |kind: usize| tail_level(only(kind), LOW_END, 0.5) - tail_level(only(kind), LOW_END, 1.5);
+    let (hall, dungeon) = (fell_in_a_second(reverb::HALL), fell_in_a_second(reverb::DUNGEON));
+    assert!((52.0..68.0).contains(&hall), "the low end of a hall: {hall} dB in a second");
+    assert!((10.0..20.0).contains(&dungeon), "that of a dungeon, a quarter of that: {dungeon} dB");
+
+    // What takes a dungeon away is a low pass that closes as the tail rings: the top is
+    // further below the low end the longer it rings. In a hall the two fall together.
+    let top_is_below =
+        |kind: usize, seconds: f32| tail_level(only(kind), LOW_END, seconds) - tail_level(only(kind), TOP, seconds);
+    let (soon, later) = (top_is_below(reverb::DUNGEON, 0.5), top_is_below(reverb::DUNGEON, 1.0));
+    assert!(soon > 15.0 && later > soon + 10.0, "{soon} dB after half a second, {later} dB after one");
+    let hall = top_is_below(reverb::HALL, 1.0);
+    assert!(hall < 8.0, "a hall: {hall} dB after a second");
+}
+
+#[test]
+fn the_damping_of_a_dungeon_is_how_far_down_its_top_dies_away_in_the_decay_time() {
+    // With no damping the top is what is above 4 kHz, and with all of it what is above 250 Hz.
+    let middle = (400.0, 800.0);
+    let after_the_decay_time = |damping: f32| tail_level(only(reverb::DUNGEON).set(reverb::DAMP, damping), middle, 1.0);
+    let (none, all) = (after_the_decay_time(0.0), after_the_decay_time(1.0));
+    assert!(none - all > 20.0, "the middle is still there with none ({none} dB) and gone with all ({all} dB)");
+}
+
+/// How many dB the tail of a short note of 0.3 seconds is louder from 1 second to 1.6
+/// seconds than it was just after the note, from 0.3 seconds to 0.5 seconds. The note
+/// fades in and out, so that it has no click with a low end of its own.
+fn rises(kind: usize, character: f32, hz: f32) -> f32 {
+    let mut note = tone_for(0.3, hz, 0.5);
+    for (i, x) in note.iter_mut().enumerate() {
+        *x *= (i.min(14_400 - i) as f32 / 1440.0).min(1.0);
+    }
+    note.resize(96_000, 0.0);
+    let left = Play { input: &note, ..only(kind) }.set(reverb::CHARACTER, character).run(table::<Reverb>(), 96_000).0;
+    20.0 * (loudness(&left[48_000..76_800]) / loudness(&left[14_400..24_000])).log10()
+}
+
+#[test]
+fn the_sub_bass_of_a_dungeon_swells_a_little_after_the_sound_and_that_of_a_cavern_a_lot() {
+    // With the character at 0 there is no swell, and with it right up there is all of it.
+    let swell_of = |kind: usize, hz: f32| rises(kind, 1.0, hz) - rises(kind, 0.0, hz);
+    let (dungeon, cavern) = (swell_of(reverb::DUNGEON, 50.0), swell_of(reverb::CAVERN, 50.0));
+    assert!((3.0..10.0).contains(&dungeon), "a dungeon: {dungeon} dB");
+    assert!(cavern > 20.0, "a cavern: {cavern} dB");
+    assert!(rises(reverb::CAVERN, 1.0, 50.0) > 6.0, "in a cavern the sub-bass is loudest a second after the note");
+
+    // A note from the middle does not swell.
+    for kind in [reverb::DUNGEON, reverb::CAVERN] {
+        assert!(swell_of(kind, 440.0).abs() < 1.0, "type {kind}: {} dB", swell_of(kind, 440.0));
+    }
+}
+
+#[test]
+fn a_cavern_is_twice_as_big_as_the_biggest_hall() {
+    let biggest_hall = answers_at(space(reverb::HALL).set(reverb::SIZE, 1.0));
+    let cavern = answers_at(space(reverb::CAVERN));
+    assert_eq!((biggest_hall, cavern), (2429, 4862), "the first echo comes back after 51 ms, and after 101 ms");
+}
+
+/// How far the left side of a steady tone in a space is above the right, in dB, for each
+/// quarter of a second of ten seconds.
+fn balance(play: Play) -> Vec<f32> {
+    let input = tone_for(12.0, 440.0, 0.5);
+    let (left, right) = Play { input: &input, ..play }.set(reverb::DECAY, 400.0).run(table::<Reverb>(), 576_000);
+    let sides = left[96_000..].chunks(12_000).zip(right[96_000..].chunks(12_000));
+    sides.map(|(left, right)| 20.0 * (loudness(left) / loudness(right)).log10()).collect()
+}
+
+#[test]
+fn the_echoes_of_a_cavern_wander_from_side_to_side() {
+    let swings = |balance: &[f32]| {
+        balance.iter().copied().fold(f32::MIN, f32::max) - balance.iter().copied().fold(f32::MAX, f32::min)
+    };
+    let hall = swings(&balance(only(reverb::HALL)));
+    assert!(hall < 0.5, "in a hall a steady tone stays where it is: {hall} dB");
+    let cavern = balance(only(reverb::CAVERN));
+    assert!(swings(&cavern) > 12.0, "in a cavern it goes from one side to the other: {} dB", swings(&cavern));
+
+    // With no movement set, an echo goes there and back in 5 seconds: the tone changes
+    // sides four times in ten seconds. With the movement right up it takes 1.5 seconds.
+    let changes_sides = |balance: &[f32]| balance.windows(2).filter(|pair| pair[0] * pair[1] < 0.0).count();
+    let fast = balance(only(reverb::CAVERN).set(reverb::MOVEMENT, 1.0));
+    assert!((3..=6).contains(&changes_sides(&cavern)), "{}", changes_sides(&cavern));
+    assert!(changes_sides(&fast) > 2 * changes_sides(&cavern), "{}", changes_sides(&fast));
 }
 
 // ---- SF2 player

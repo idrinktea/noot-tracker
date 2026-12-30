@@ -716,9 +716,11 @@ Reverb details:
 | **Cloud** | A huge, slow, smeared wash with a lot of movement in it |
 | **Shimmer** | The tail is fed back an octave higher, so it climbs as it rings |
 | **Bloom** | The tail swells up after the note, then dies away |
+| **Dungeon** | A dark space. The level hardly falls: the top of the tail dies away, lower and lower. The sub-bass swells a little after the sound |
+| **Cavern** | Twice as big as the biggest hall. Its echoes wander from side to side. The sub-bass swells a lot after the sound |
 
 - Every type has the same main controls: size, decay time, pre-delay, damping of the highs, low cut, movement, width and mix.
-- One more control, **character**, does the thing that belongs to the type: the drip of the spring, how much of the shimmer is fed back, how long the bloom takes to swell, how smeared the cloud is, and for the others how strong the first reflections are.
+- One more control, **character**, does the thing that belongs to the type: the drip of the spring, how much of the shimmer is fed back, how long the bloom takes to swell, how smeared the cloud is, how much the sub-bass of the dungeon and of the cavern swells, and for the others how strong the first reflections are.
 - Changing the type while sound is playing fades from one to the other, with no click.
 - Room, chamber, hall, plate and spring are well-known designs. Cloud, shimmer and bloom follow modern ambient reverb pedals, whose workings are not published: they start as best guesses and are tuned by ear.
 
@@ -1752,7 +1754,7 @@ Some things must be right from Stage 1, even though the features that use them c
 10. **Full views:** a module can have a full view laid out to suit it, made from ready-made parts (section 5).
 11. **Slices:** a sensitivity slider for finding hits, slices that can be selected and worked on one by one, a length for fades, and Reset, which keeps the markers. The note keys play the slices in the sample editor, the first slice is on C-4, and K adds a marker (M is a note key) (section 7).
 12. **Side-chain:** the compressor gets a key input. Every side-chain input is called "key" (sections 6 and 7).
-13. **Reverb:** one module with eight types: room, chamber, hall, plate, spring, cloud, shimmer, bloom (section 7).
+13. **Reverb:** one module with ten types: room, chamber, hall, plate, spring, cloud, shimmer, bloom, dungeon, cavern (section 7).
 14. **Delay:** one module with characters that are switched on and can be combined: tape, digital, dub, duck, reverse. The digital one adds glitch that builds up with each echo (section 7).
 15. **New effects:** fuzz and overdrive as modules of their own, a ring modulator, and a pitch shifter that can be swept while playing (section 7).
 16. **Equaliser:** six bands, shown in the full view as sliders side by side with their frequencies underneath (section 7).
@@ -2060,6 +2062,15 @@ These seven are in the queue behind the five tasks above. The work on them start
    - Fix 2. The twelve steps are uneven now, and some bring the sound in upside down.
    - What changes for the ear: the middle and the top of every type are as they were. The low end of every type is different: it rings at the pitch of the note, and it is no longer louder on some notes. A project that used a reverb on bass will sound different, and this is the fix that was asked for. No new version of the module was made, because 1.0.0 is not tagged.
    - Limit: this was measured and was not listened to.
+3. **Two more types of reverb: dungeon and cavern** (section 7, "Reverb"). They are the last two positions of "type", so the positions of the other eight are as they were.
+   - Dungeon, as asked ("dampen with a progressive low pass filter instead of using the volume"): the level of its echoes falls four times slower than the decay time says. A low pass in each echo does the rest: it takes more off the top each time round, so the tail gets darker as it rings. "decay" is the time in which the top is 60 dB down. "damping" is where the top starts: 4 kHz with none, 250 Hz with all of it, 1.3 kHz as a new reverb has it.
+   - Cavern, as asked ("use the hall reverb with maximum room size as the base, but go much larger", "a swirling stereo effect", "not apply the low pass filter"): its echoes are four times as long as those of the hall, which is twice the biggest hall, and eight times with "size" right up. It is smeared on the way in, so that the long echoes are a wash and not single echoes. Each echo wanders to the other side and back in 5 seconds, each at a place of its own on the way. Its level falls as the decay time says.
+   - The sub-bass swell, as asked ("a subtle sub-bass swell", "a much larger sub-bass swell"): what is below 80 Hz comes into the long echoes of the low end again and again, in twelve uneven steps, over 0.6 seconds in the dungeon and 1.5 seconds in the cavern. Measured with a note of 50 Hz and the character right up: a second after the note, the dungeon is 5 dB louder than with no swell, and the cavern 31 dB louder.
+   - Decided: "character" is how much the sub-bass swells, because that is the thing that belongs to these two types. At 0 there is no swell. So the two have no first reflections of their own.
+   - Decided: the swell is made from the sub-bass that the sound has. A sound with nothing below 80 Hz gets no swell. A swell that makes sub-bass for any sound (an octave below it, or a rumble that follows its level) is another effect, and it was not built. This is a question for the user.
+   - Decided: "movement" also sets how fast the echoes of a cavern wander: there and back in 5 seconds with none, in 1.5 seconds with all of it. The low end does not wander: a bass that moves from side to side is hard to listen to.
+   - Decided: a dungeon is turned down by 4 dB, because a space whose level falls slowly holds more sound. Hiss then comes out 4 dB quieter than it went in, and a sound from the middle as loud as out of a hall.
+   - Limit: both were measured in tests and were not listened to.
 
 ---
 
