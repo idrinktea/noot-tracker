@@ -210,7 +210,7 @@ impl Screen {
             ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
                 ui.set_clip_rect(body);
                 match app.view.tab {
-                    Tab::Sample => sample::show(ui, app, theme),
+                    Tab::Sample => sample::show(ui, app, theme, &mut self.editing),
                     Tab::Modules if app.view.mixer => mixer::show(ui, app, theme),
                     Tab::Modules => graph::show(ui, app, theme, &surfaces, &mut self.graph, &mut self.editing),
                     Tab::Pattern => tracker::show(ui, app, theme, &mut self.editing),

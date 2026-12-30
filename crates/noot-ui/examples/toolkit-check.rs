@@ -1007,6 +1007,22 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
             ]
             .concat(),
         ),
+        // A sample with a tempo: the bars on the ruler, the grid, and a selection of a bar.
+        (
+            "sample-tempo",
+            small(),
+            Tab::Sample,
+            [
+                a_sample_in_the_editor(small().modules[1].id),
+                vec![
+                    Action::SetSampleTempo { tempo: 720.0 / 2.0, done: true },
+                    Action::SetSampleBeats(2),
+                    Action::SetSampleSnap(noot_app::SnapTo::Bars),
+                    Action::SelectInSample { from: 14_000, to: 30_000 },
+                ],
+            ]
+            .concat(),
+        ),
         // A sample on the bench of S6.94, with the samples of the modules in the list.
         (
             "sample-bench",

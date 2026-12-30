@@ -4,7 +4,7 @@ mod common;
 
 use common::{CTRL, Display};
 use egui::{Event, Modifiers, Pos2, pos2, vec2};
-use noot_app::{Action, Place};
+use noot_app::{Action, Place, SnapTo};
 
 /// How many frames the sample of these tests has. The wave of the sample editor is 1416
 /// pixels wide on the test screen, between the list of samples and the list of slices.
@@ -43,7 +43,7 @@ fn with_a_sample() -> (Display, u64) {
 fn in_the_editor() -> Display {
     let (mut display, kit) = with_a_sample();
     display.run(Action::EditSample { module: kit, slot: 0 });
-    display.run(Action::SetSampleSnap(false));
+    display.run(Action::SetSampleSnap(SnapTo::Off));
     display
 }
 
@@ -169,6 +169,74 @@ fn the_selection_is_dragged_to_a_module_of_the_list_and_goes_to_its_first_free_s
     assert_eq!(selection(&display), (1200, 1400));
 }
 
+/// Four seconds of sound at 48 kHz on the bench, in the editor, with no snap.
+fn four_seconds() -> Display {
+    let mut display = Display::new();
+    let path = display.folder.join("loop.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut wav = hound::WavWriter::create(&path, spec).unwrap();
+    (0..192_000).for_each(|i| wav.write_sample((i % 400) as i16 * 40).unwrap());
+    wav.finalize().unwrap();
+    display.run(Action::LoadToBench(path));
+    display.app.wait();
+    display.run(Action::SetSampleSnap(SnapTo::Off));
+    display.settle();
+    display
+}
+
+/// Where a second of those four is on the wave.
+fn at_second(second: f32) -> Pos2 {
+    pos2(262.0 + second * 1416.0 / 4.0, 640.0)
+}
+
+#[test]
+fn the_tempo_of_a_sample_is_typed_and_the_wave_has_a_line_at_each_beat() {
+    let mut display = four_seconds();
+    let wave = egui::Rect::from_min_max(at_second(0.1) - vec2(0.0, 80.0), at_second(3.9) + vec2(0.0, 80.0));
+    let lines = |display: &Display| display.uprights_in(wave).len();
+    let before = lines(&display);
+    assert!(display.shows("1.00"), "the ruler has the time while the sample has no tempo");
+
+    display.click(display.find("Tempo") + vec2(60.0, 0.0));
+    display.type_text("120");
+    display.press(egui::Key::Enter);
+    display.settle();
+    assert_eq!(display.app.sample_grid().unwrap().tempo, 120.0);
+    // A beat is half a second: seven beat lines between the two ends of the wave.
+    assert_eq!(lines(&display) - before, 7);
+    assert!(display.shows("2 bars at 120.00 BPM") && !display.shows("1.00"), "the ruler counts the bars now");
+
+    display.click_on("x2");
+    assert_eq!(display.app.sample_grid().unwrap().tempo, 240.0);
+    assert!(display.shows("4 bars at 240.00 BPM"));
+    assert_eq!(display.misfits(), Vec::<String>::new());
+}
+
+#[test]
+fn a_selection_of_four_bars_sets_the_tempo_and_then_snaps_to_bars() {
+    let mut display = four_seconds();
+    display.drag(at_second(0.0), at_second(4.0));
+    display.click_on("Set the tempo");
+    assert_eq!(display.app.status, "The sample is at 240.00 beats a minute");
+
+    display.click_on("Bars");
+    display.drag(at_second(0.9), at_second(3.1));
+    assert_eq!(selection(&display), (48_000, 144_000));
+    assert!(display.shows("Selection: bar 2 to bar 4, 2.000 s"));
+
+    // With Alt the place is where the pointer is.
+    display.click_with(Modifiers::ALT, at_second(1.25));
+    assert_eq!(selection(&display).0, 60_000);
+    // The first beat of bar 1 goes there.
+    display.click_on("Bar 1 here");
+    assert_eq!(display.app.sample_grid().unwrap().first, 60_000);
+}
+
 #[test]
 fn an_empty_slot_has_no_edit_button() {
     let mut display = Display::new();
@@ -291,12 +359,21 @@ fn the_play_button_lets_the_selection_be_heard_and_becomes_a_stop_button_while_i
 }
 
 #[test]
-fn snap_is_switched_with_its_button() {
+fn what_the_editor_snaps_to_is_chosen_beside_the_word_snap() {
     let mut display = in_the_editor();
-    display.click_on("Snap");
-    assert!(display.app.view.sample.as_ref().unwrap().snap);
-    display.click_on("Snap");
-    assert!(!display.app.view.sample.as_ref().unwrap().snap);
+    let snap = |display: &Display| display.app.view.sample.as_ref().unwrap().snap;
+    assert_eq!(snap(&display), SnapTo::Off, "the editor of these tests starts with no snap");
+    display.click_on("Zero crossing");
+    assert_eq!(snap(&display), SnapTo::Zero);
+
+    // With a marker at frame 600 and the snap to markers, a drag that ends near it ends on it.
+    display.click_on("Off");
+    display.app.run(Action::SelectInSample { from: 600, to: 600 });
+    display.click_on("Add slice");
+    display.click_on("Markers");
+    assert_eq!(snap(&display), SnapTo::Markers);
+    display.drag(at(100), at(620));
+    assert_eq!(selection(&display), (0, 600), "the start goes to the start of the sample, the end to the marker");
 }
 
 #[test]
@@ -387,7 +464,7 @@ fn slicing_hits() -> Display {
     display.run(Action::LoadSample { module: slicer, slot: 0, path });
     display.app.wait();
     display.run(Action::EditSample { module: slicer, slot: 0 });
-    display.run(Action::SetSampleSnap(false));
+    display.run(Action::SetSampleSnap(SnapTo::Off));
     display
 }
 

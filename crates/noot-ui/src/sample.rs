@@ -2,9 +2,11 @@
 
 use crate::theme::{self, BODY, CAPS, MONO, SMALL, STRONG, Theme, mix, text};
 use egui::{Align2, Id, LayerId, Order, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
-use noot_app::{Action, App, Audition, Pick, Place, Purpose, SAMPLE_BITS, SAMPLE_RATES, SampleEdit, SampleView};
+use noot_app::{
+    Action, App, Audition, Pick, Place, Purpose, SAMPLE_BITS, SAMPLE_RATES, SNAPS, SampleEdit, SampleView, counted,
+};
 use noot_core::Sample;
-use noot_doc::SampleRef;
+use noot_doc::{Grid, SampleRef};
 
 const BAR: f32 = 38.0;
 const OVERVIEW: f32 = 34.0;
@@ -124,6 +126,23 @@ fn stepper(ui: &Ui, theme: &Theme, flow: &mut Flow, label: &str, value: &str) ->
     theme::stepper(ui, Id::unique(("sample", label)), pos2(at.x + named, at.y), value, theme)
 }
 
+/// A label and a field after it, to type a value in. Returns what was typed, once.
+fn typed(
+    ui: &mut Ui,
+    theme: &Theme,
+    flow: &mut Flow,
+    editing: &mut Option<(Id, String)>,
+    label: &str,
+    value: &str,
+    wide: f32,
+) -> Option<String> {
+    let named = theme::width(ui.painter(), label, BODY) + 8.0;
+    let at = flow.place(named + wide + 12.0);
+    text(ui.painter(), pos2(at.x, at.y + 12.0), Align2::LEFT_CENTER, label, BODY, theme.ink[1]);
+    let field = Rect::from_min_size(pos2(at.x + named, at.y), vec2(wide, 24.0));
+    theme::text_field(ui, Id::unique(("sample", label)), field, value, editing)
+}
+
 /// How long a sound is, as the lists say it: "0.68 s", or "3:42" from ten seconds on.
 fn length_text(sound: &Sample) -> String {
     match sound.frames() as f64 / sound.rate.max(1.0) {
@@ -144,7 +163,7 @@ fn seconds(frames: usize, rate: f64) -> String {
     format!("{:.3} s", frames as f64 / rate)
 }
 
-pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
+pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id, String)>) {
     let body = ui.max_rect();
     ui.painter().rect_filled(body, 0.0, theme.m[1]);
     let side = body.with_max_x(body.left() + LIST);
@@ -158,6 +177,11 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
         return;
     };
     let Some(peaks) = app.peaks(&slot.hash) else { return };
+    // Alt turns the snap off for as long as it is held.
+    let alt = ui.input(|i| i.modifiers.alt);
+    if alt != view.snap_held {
+        app.run(Action::HoldSampleSnap(alt));
+    }
     let right = body.with_min_x(body.right() - SLICES);
     slice_list(ui, app, theme, right, &view, &slot, &sound);
     // The tools and the wave are between the two lists.
@@ -206,14 +230,14 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
 
     // Selecting, the loop, and how much is in view.
     flow.next_row();
-    let hint = "to zero crossings";
-    let snap = theme::width(ui.painter(), "Snap", BODY) + 26.0 + theme::width(ui.painter(), hint, BODY) + 18.0;
-    // The switch and what it snaps to stay in one row.
-    let before = flow.place(snap);
-    flow.at = before;
-    buttons(ui, app, theme, flow, &[("Snap", view.snap, Action::SetSampleSnap(!view.snap))]);
-    let at = flow.at + vec2(-6.0, 12.0);
-    flow.at.x = text(ui.painter(), at, Align2::LEFT_CENTER, hint, BODY, theme.ink[2]).right() + 18.0;
+    let names = SNAPS.map(|(_, name)| name);
+    let named = theme::width(ui.painter(), "Snap", BODY) + 8.0;
+    let at = flow.place(named + theme::segmented_width(ui.painter(), &names) + 14.0);
+    text(ui.painter(), pos2(at.x, at.y + 12.0), Align2::LEFT_CENTER, "Snap", BODY, theme.ink[1]);
+    let chosen = SNAPS.iter().position(|(snap, _)| *snap == view.snap).unwrap_or(0);
+    if let Some(snap) = theme::segmented(ui, pos2(at.x + named, at.y - 1.0), &names, chosen, theme) {
+        app.run(Action::SetSampleSnap(SNAPS[snap].0));
+    }
     let row = [("Set loop", false, Action::SetSampleLoop(true)), ("Clear loop", false, Action::SetSampleLoop(false))];
     buttons(ui, app, theme, flow, &row);
     let step = stepper(ui, theme, flow, "Crossfade, ms", &format!("{}", view.crossfade));
@@ -273,6 +297,42 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
     flow.at.x -= 8.0;
     let row = [("Clear slices", false, Action::ClearSlices), ("Send", false, Action::ShowSend(true))];
     buttons(ui, app, theme, flow, &row);
+
+    // The tempo of the sample, and where its bars are.
+    flow.next_row();
+    let tempo = slot.grid.as_ref().map_or(String::new(), |grid| format!("{:.2}", grid.tempo));
+    if let Some(typed) = typed(ui, theme, flow, editing, "Tempo", &tempo, 64.0) {
+        // An empty field takes the tempo off. What is no number changes nothing.
+        let tempo = if typed.trim().is_empty() { Some(0.0) } else { typed.trim().replace(',', ".").parse().ok() };
+        if let Some(tempo) = tempo {
+            app.run(Action::SetSampleTempo { tempo, done: true });
+        }
+    }
+    flow.at.x -= 6.0;
+    let row = [
+        ("/2", false, Action::ScaleSampleTempo { double: false }),
+        ("x2", false, Action::ScaleSampleTempo { double: true }),
+        ("Tap", false, Action::TapSampleTempo),
+    ];
+    buttons(ui, app, theme, flow, &row);
+    let bars_id = Id::unique("sample selection bars");
+    let bars = ui.data(|data| data.get_temp::<u32>(bars_id)).unwrap_or(4);
+    let step = stepper(ui, theme, flow, "The selection is", &bars.to_string());
+    if step != 0 {
+        ui.data_mut(|data| data.insert_temp(bars_id, (bars as i32 + step).clamp(1, 999) as u32));
+    }
+    flow.at.x -= 8.0;
+    let at = flow.place(theme::width(ui.painter(), "bars", BODY) + 8.0);
+    text(ui.painter(), pos2(at.x, at.y + 12.0), Align2::LEFT_CENTER, "bars", BODY, theme.ink[1]);
+    let row =
+        [("Set the tempo", false, Action::SampleTempoFromBars(bars)), ("Bar 1 here", false, Action::SetSampleBarOne)];
+    buttons(ui, app, theme, flow, &row);
+    let beats = slot.grid.as_ref().map_or(app.doc().time_signature.0, |grid| grid.beats);
+    let step = stepper(ui, theme, flow, "Beats in a bar", &beats.to_string());
+    if step != 0 {
+        app.run(Action::SetSampleBeats((beats as i32 + step).max(1) as u32));
+    }
+    buttons(ui, app, theme, flow, &[("Song to this tempo", false, Action::SongToSampleTempo)]);
     let tools_end = flow.at.y - 7.0 + BAR;
 
     let area = Rect::from_min_max(pos2(body.left() + PAD, tools_end), body.right_bottom() - vec2(PAD, INFO));
@@ -301,18 +361,39 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
         app.run(Action::ShowInSample { from, to: from + wide });
     }
 
-    // The time along the top of the wave.
+    // Along the top of the wave: the time, or the bars of a sample that has a tempo.
     let lane = Lane { rect: waves, frames: (from, to) };
     let across = (to - from) as f64 / sound.rate;
-    let steps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0];
-    let step = steps.into_iter().find(|step| step / across * waves.width() as f64 >= 90.0).unwrap_or(60.0);
-    let first = (from as f64 / sound.rate / step).ceil() as usize;
-    for tick in (first..).take_while(|tick| *tick as f64 * step <= to as f64 / sound.rate) {
-        let time = tick as f64 * step;
-        let x = lane.x((time * sound.rate).round() as usize);
-        painter.vline(x, ruler.y_range(), Stroke::new(1.0, theme.line2));
-        let label = if step < 0.01 { format!("{time:.3}") } else { format!("{time:.2}") };
-        text(&painter, pos2(x + 4.0, ruler.center().y), Align2::LEFT_CENTER, &label, MONO, theme.ink[2]);
+    let lines = slot.grid.as_ref().map(|grid| (grid, grid.lines(sound.rate, frames)));
+    // How many points a beat is wide.
+    let beat = |grid: &Grid| 60.0 / grid.tempo / across * waves.width() as f64;
+    match &lines {
+        Some((grid, lines)) => {
+            let beats = grid.beats.max(1) as i64;
+            // A number at every bar, or at every second or fourth, so that each has room.
+            let every =
+                (0..16).map(|n| 1i64 << n).find(|every| beat(grid) * (beats * every) as f64 >= 44.0).unwrap_or(1 << 16);
+            for (number, at) in
+                lines.iter().filter(|(number, at)| (from..=to).contains(at) && number % (beats * every) == 0)
+            {
+                let x = lane.x(*at);
+                painter.vline(x, ruler.y_range(), Stroke::new(1.0, theme.line2));
+                let bar = grid.bar_and_beat(*number).0.to_string();
+                text(&painter, pos2(x + 4.0, ruler.center().y), Align2::LEFT_CENTER, &bar, MONO, theme.ink[2]);
+            }
+        }
+        None => {
+            let steps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0];
+            let step = steps.into_iter().find(|step| step / across * waves.width() as f64 >= 90.0).unwrap_or(60.0);
+            let first = (from as f64 / sound.rate / step).ceil() as usize;
+            for tick in (first..).take_while(|tick| *tick as f64 * step <= to as f64 / sound.rate) {
+                let time = tick as f64 * step;
+                let x = lane.x((time * sound.rate).round() as usize);
+                painter.vline(x, ruler.y_range(), Stroke::new(1.0, theme.line2));
+                let label = if step < 0.01 { format!("{time:.3}") } else { format!("{time:.2}") };
+                text(&painter, pos2(x + 4.0, ruler.center().y), Align2::LEFT_CENTER, &label, MONO, theme.ink[2]);
+            }
+        }
     }
 
     // The wave, a lane for each channel.
@@ -321,6 +402,20 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
     if a < b {
         let chosen = Rect::from_x_y_ranges(lane.x(a)..=lane.x(b), waves.y_range());
         painter.rect_filled(chosen, 0.0, mix(theme.sel, 0.3, theme.well));
+    }
+    // The grid: a faint line at each beat and a stronger one at each bar. Lines that would be
+    // too close together are left out.
+    if let Some((grid, lines)) = &lines {
+        let beats = grid.beats.max(1) as i64;
+        let (faint, strong) = (mix(theme.ink[1], 0.22, theme.well), mix(theme.ink[1], 0.5, theme.well));
+        for (number, at) in lines.iter().filter(|(_, at)| (from..=to).contains(at)) {
+            let bar = number.rem_euclid(beats) == 0;
+            if bar && beat(grid) * beats as f64 >= 4.0 {
+                painter.vline(lane.x(*at), waves.y_range(), Stroke::new(1.0, strong));
+            } else if !bar && beat(grid) >= 6.0 {
+                painter.vline(lane.x(*at), waves.y_range(), Stroke::new(1.0, faint));
+            }
+        }
     }
     // The slices that are selected and, brighter, the ones the keys held down are playing.
     let stretch = |slice: &usize| {
@@ -483,7 +578,11 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme) {
         },
         seconds(frames, sound.rate),
     ];
-    facts.push(selection_text(&view, sound.rate));
+    if let Some((grid, lines)) = &lines {
+        let bars = lines.iter().filter(|(number, _)| *number >= 0).count() / grid.beats.max(1) as usize;
+        facts.push(format!("{} at {:.2} BPM", counted(bars, "bar"), grid.tempo));
+    }
+    facts.push(selection_text(&view, sound.rate, lines.as_ref()));
     facts.push(match slot.loop_points {
         Some((start, end)) => {
             format!("Loop: {} to {}", seconds(start as usize, sound.rate), seconds(end as usize, sound.rate))
@@ -718,11 +817,22 @@ fn slice_list(
     }
 }
 
-fn selection_text(view: &SampleView, rate: f64) -> String {
+/// What is selected. Its ends are named by their bar and beat when both are on a beat of
+/// the grid, and else by their time.
+fn selection_text(view: &SampleView, rate: f64, lines: Option<&(&Grid, Vec<(i64, usize)>)>) -> String {
+    let on_a_beat = |frame: usize| {
+        let (grid, lines) = lines?;
+        let (number, _) = lines.iter().find(|(_, at)| at.abs_diff(frame) <= 1)?;
+        Some(match grid.bar_and_beat(*number) {
+            (bar, 1) => format!("bar {bar}"),
+            (bar, beat) => format!("bar {bar} beat {beat}"),
+        })
+    };
     match view.selection {
-        (a, b) if a < b => {
-            format!("Selection: {} to {}, {}", seconds(a, rate), seconds(b, rate), seconds(b - a, rate))
-        }
+        (a, b) if a < b => match (on_a_beat(a), on_a_beat(b)) {
+            (Some(from), Some(to)) => format!("Selection: {from} to {to}, {}", seconds(b - a, rate)),
+            _ => format!("Selection: {} to {}, {}", seconds(a, rate), seconds(b, rate), seconds(b - a, rate)),
+        },
         (at, _) => format!("Nothing selected, a paste goes in at {}", seconds(at, rate)),
     }
 }

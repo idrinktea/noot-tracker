@@ -599,7 +599,7 @@ fn add_this_format_to_the_corpus() {
     assert!(!path.exists(), "a corpus file is never saved again");
     let (mut studio, kit) = with_a_sample();
     studio.run(Action::EditSample { module: kit, slot: 0 });
-    studio.run(Action::SetSampleSnap(false));
+    studio.run(Action::SetSampleSnap(noot_app::SnapTo::Off));
     studio.run(Action::SelectInSample { from: 600, to: 1800 });
     studio.run(Action::SetSampleLoop(true));
     // The sample is cut into three slices.

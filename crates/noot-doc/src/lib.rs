@@ -462,6 +462,56 @@ pub struct SampleRef {
     /// can be chosen in its place. Empty for a sample that is a file of its own.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub file: String,
+    /// The tempo of the sample and where its beats are, once it was given or found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid: Option<Grid>,
+}
+
+/// The tempo of a sample and where its beats and bars are. The sample editor draws its grid
+/// from it, snaps to it and splits by it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Grid {
+    /// Beats a minute.
+    pub tempo: f64,
+    /// The frame of the first beat of bar 1.
+    pub first: u32,
+    /// How many beats a bar has.
+    pub beats: u32,
+    /// The frame of each beat that was found in the sound, in order, when the grid follows
+    /// those beats: the tempo of a band moves. Empty for a steady grid, which has a beat every
+    /// `60 / tempo` seconds, before `first` and after it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub found: Vec<u32>,
+}
+
+impl Grid {
+    /// The frame of each beat from the start of a sample of this many frames to its end, at
+    /// `rate` frames a second. With each is its number: 0 is the first beat of bar 1, and a
+    /// beat before it has a number under 0.
+    pub fn lines(&self, rate: f64, frames: usize) -> Vec<(i64, usize)> {
+        if !self.found.is_empty() {
+            // The beat that was found nearest to the first beat of bar 1 is that beat.
+            let nearest = |(_, at): &(usize, &u32)| at.abs_diff(self.first);
+            let zero = self.found.iter().enumerate().min_by_key(nearest).map_or(0, |(n, _)| n) as i64;
+            let inside = self.found.iter().enumerate().filter(|(_, at)| **at as usize <= frames);
+            return inside.map(|(n, at)| (n as i64 - zero, *at as usize)).collect();
+        }
+        let beat = rate * 60.0 / self.tempo.max(1.0);
+        let before = (self.first as f64 / beat).floor() as i64;
+        let at = |n: i64| (self.first as f64 + n as f64 * beat).round();
+        (-before..)
+            .map(|n| (n, at(n)))
+            .take_while(|(_, at)| *at <= frames as f64)
+            .map(|(n, at)| (n, at as usize))
+            .collect()
+    }
+
+    /// The bar and the beat of a beat by its number, both counted from 1. The bar before
+    /// bar 1 is bar 0.
+    pub fn bar_and_beat(&self, number: i64) -> (i64, u32) {
+        let beats = self.beats.max(1) as i64;
+        (number.div_euclid(beats) + 1, number.rem_euclid(beats) as u32 + 1)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

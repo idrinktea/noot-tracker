@@ -32,6 +32,7 @@ mod cue;
 mod files;
 mod follow;
 mod freeze;
+mod grid;
 mod groups;
 mod history;
 mod keys;
@@ -76,6 +77,7 @@ pub use controllers::{NewController, SMALLEST_CONTROLLER};
 pub use cue::Cue;
 pub use files::{Entry, Picker, Purpose, SF2_PLAYER, SOUND_FONT, Settings};
 pub use follow::{Helper, Tone};
+pub use grid::{SNAPS, SnapTo};
 pub use groups::GROUP;
 pub use history::{Dropping, HistoryView, Sizes, Snapshot, age, counted, now, size_text};
 pub use keys::{Found, HelpPage, HelpSetting, HelpSize, SCALES};
@@ -1061,7 +1063,27 @@ pub enum Action {
         to: usize,
     },
     /// Selections go to where the wave crosses zero.
-    SetSampleSnap(bool),
+    SetSampleSnap(SnapTo),
+    /// Whether the key that turns the snap of the sample editor off is held.
+    HoldSampleSnap(bool),
+    /// Gives the sample in the editor a tempo, in beats a minute. 0 takes its tempo off.
+    SetSampleTempo {
+        tempo: f64,
+        done: bool,
+    },
+    /// Doubles the tempo of the sample in the editor, or halves it.
+    ScaleSampleTempo {
+        double: bool,
+    },
+    TapSampleTempo,
+    /// The selection of the sample in the editor is this many bars: sets its tempo from that.
+    SampleTempoFromBars(u32),
+    /// The first beat of bar 1 of the sample in the editor is at the cursor.
+    SetSampleBarOne,
+    /// How many beats a bar of the sample in the editor has.
+    SetSampleBeats(u32),
+    /// Sets the tempo of the song to that of the sample in the editor.
+    SongToSampleTempo,
     /// Brings these frames of the sample into view.
     ShowInSample {
         from: usize,
@@ -2220,9 +2242,10 @@ impl App {
         self.fill
     }
 
-    /// One tap of the tempo, at this time. From the second tap of a run on, the tempo is that
-    /// of the taps, to the nearest beat a minute. A tap long after the last starts a new run.
-    pub fn tap(&mut self, at: Instant) {
+    /// Takes one tap of a run of taps. From the second tap of the run on, returns the tempo
+    /// of the taps, to the nearest beat a minute. A tap long after the last starts a new run,
+    /// and a new step of undo.
+    pub(crate) fn tapped(&mut self, at: Instant) -> Option<f64> {
         if self.taps.last().is_some_and(|last| at.duration_since(*last) > TAP_GAP) {
             self.taps.clear();
         }
@@ -2232,12 +2255,19 @@ impl App {
         self.taps.push(at);
         let keep = self.taps.len().saturating_sub(TAPS);
         self.taps.drain(..keep);
-        if self.taps.len() < 2 {
+        let beats = self.taps.len().checked_sub(1).filter(|beats| *beats > 0)?;
+        let beat = at.duration_since(self.taps[0]).as_secs_f64() / beats as f64;
+        Some((60.0 / beat).round().clamp(20.0, 400.0))
+    }
+
+    /// One tap of the tempo, at this time. From the second tap of a run on, the tempo is that
+    /// of the taps, to the nearest beat a minute. A tap long after the last starts a new run.
+    pub fn tap(&mut self, at: Instant) {
+        let Some(tempo) = self.tapped(at) else {
             self.status = "Tap again, on the beat, to set the tempo".into();
             return;
-        }
-        let beat = at.duration_since(self.taps[0]).as_secs_f64() / (self.taps.len() - 1) as f64;
-        let (name, tempo) = (self.doc.name.clone(), (60.0 / beat).round().clamp(20.0, 400.0));
+        };
+        let name = self.doc.name.clone();
         self.drag("Tap tempo".into(), false, |e| {
             e.set_project(&name, tempo);
             Ok(())
@@ -3088,6 +3118,18 @@ impl App {
                     view.snap = snap;
                 }
             }
+            HoldSampleSnap(held) => {
+                if let Some(view) = &mut self.view.sample {
+                    view.snap_held = held;
+                }
+            }
+            SetSampleTempo { tempo, done } => self.set_sample_tempo(tempo, done),
+            ScaleSampleTempo { double } => self.scale_sample_tempo(double),
+            TapSampleTempo => self.tap_sample_tempo(Instant::now()),
+            SampleTempoFromBars(bars) => self.sample_tempo_from_bars(bars),
+            SetSampleBarOne => self.set_sample_bar_one(),
+            SetSampleBeats(beats) => self.set_sample_beats(beats),
+            SongToSampleTempo => self.song_to_sample_tempo(),
             ShowInSample { from, to } => self.show_in_sample(from, to),
             SetSampleCrossfade(ms) => {
                 if let Some(view) = &mut self.view.sample {

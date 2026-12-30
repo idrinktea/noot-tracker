@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use noot_app::{Action, Audition, Pick, Place, Purpose, SEND_KINDS, SampleEdit, SendTo, Sending, Sent, Tab};
+use noot_app::{Action, Audition, Pick, Place, Purpose, SEND_KINDS, SampleEdit, SendTo, Sending, Sent, SnapTo, Tab};
 use noot_doc::Id;
 use std::f32::consts::TAU;
 
@@ -36,7 +36,7 @@ fn editing_channels(channels: &[&[f32]]) -> (Studio, Id) {
     studio.run(Action::LoadSample { module: player, slot: 0, path });
     studio.app.wait();
     studio.run(Action::EditSample { module: player, slot: 0 });
-    studio.run(Action::SetSampleSnap(false));
+    studio.run(Action::SetSampleSnap(SnapTo::Off));
     (studio, player)
 }
 
@@ -522,13 +522,13 @@ fn with_snap_on_a_selection_starts_and_ends_where_the_wave_crosses_zero() {
     // A square wave that goes from one side of zero to the other every 50 frames.
     let square: Vec<f32> = (0..1000).map(|i| if i % 100 < 50 { 0.5 } else { -0.5 }).collect();
     let (mut studio, _) = editing(&square);
-    studio.run(Action::SetSampleSnap(true));
+    studio.run(Action::SetSampleSnap(SnapTo::Zero));
     select(&mut studio, 140, 360);
     assert_eq!(selection(&studio), (150, 350));
     select(&mut studio, 5, 990);
     assert_eq!(selection(&studio), (0, 1000), "the two ends of the sample count as crossings");
 
-    studio.run(Action::SetSampleSnap(false));
+    studio.run(Action::SetSampleSnap(SnapTo::Off));
     select(&mut studio, 140, 360);
     assert_eq!(selection(&studio), (140, 360));
 }
@@ -536,7 +536,7 @@ fn with_snap_on_a_selection_starts_and_ends_where_the_wave_crosses_zero() {
 #[test]
 fn a_frame_stays_where_it_is_when_no_crossing_is_near() {
     let (mut studio, _) = editing(&[0.5; 48_000]);
-    studio.run(Action::SetSampleSnap(true));
+    studio.run(Action::SetSampleSnap(SnapTo::Zero));
     select(&mut studio, 10_000, 20_000);
     assert_eq!(selection(&studio), (10_000, 20_000), "a twentieth of a second is as far as it looks");
 }
@@ -776,7 +776,7 @@ fn on_the_bench(wave: &[f32]) -> Studio {
     let path = wav_file(&studio, "song.wav", 32, &[wave]);
     studio.run(Action::LoadToBench(path));
     studio.app.wait();
-    studio.run(Action::SetSampleSnap(false));
+    studio.run(Action::SetSampleSnap(SnapTo::Off));
     studio
 }
 
@@ -1267,6 +1267,217 @@ fn the_modules_that_a_send_can_go_to_are_those_that_load_a_sample() {
     let (slicer, _synth, _file) = (studio.add("noot.slicer"), studio.add("noot.synth"), studio.add("noot.file"));
     assert_eq!(studio.app.sample_modules(), [player, slicer], "not a synth, and not a player of long files");
     assert_eq!(SEND_KINDS, ["noot.sampler", "noot.slicer", "noot.clip", "noot.granular"]);
+}
+
+// ---- Tempo, beats and bars
+
+/// Two seconds of sound at 48 kHz in the editor, with no snap: a beat at 120 beats a minute is
+/// 24,000 frames.
+fn two_seconds() -> Studio {
+    editing(&ramp(96_000)).0
+}
+
+fn grid(studio: &Studio) -> noot_doc::Grid {
+    studio.app.sample_grid().expect("the sample has a tempo").clone()
+}
+
+/// The frame of each beat of the sample in the editor, with the number of the beat.
+fn beats(studio: &Studio) -> Vec<(i64, usize)> {
+    let (_, sound) = studio.app.sample_in_editor().unwrap();
+    grid(studio).lines(sound.rate, sound.frames())
+}
+
+fn tempo(studio: &mut Studio, tempo: f64) {
+    studio.run(Action::SetSampleTempo { tempo, done: true });
+}
+
+#[test]
+fn a_sample_is_given_a_tempo_and_has_a_beat_line_at_each_beat_from_its_start() {
+    let mut studio = two_seconds();
+    assert!(studio.app.sample_grid().is_none(), "a sample has no tempo at first");
+    tempo(&mut studio, 120.0);
+    assert_eq!(beats(&studio), [(0, 0), (1, 24_000), (2, 48_000), (3, 72_000), (4, 96_000)]);
+    assert_eq!(grid(&studio).beats, 4, "a bar has as many beats as a bar of the song");
+    assert_eq!(studio.app.undo_label(), Some("Set tempo of sample"));
+
+    // The fifth beat is the first beat of bar 2.
+    assert_eq!(grid(&studio).bar_and_beat(4), (2, 1));
+    assert_eq!(grid(&studio).bar_and_beat(3), (1, 4));
+
+    tempo(&mut studio, 0.0);
+    assert!(studio.app.sample_grid().is_none());
+    assert_eq!(studio.app.undo_label(), Some("Take the tempo off the sample"));
+}
+
+#[test]
+fn the_tempo_of_a_sample_is_doubled_and_halved() {
+    let mut studio = two_seconds();
+    studio.run(Action::ScaleSampleTempo { double: true });
+    assert_eq!(studio.app.status, "Give the sample a tempo first");
+    tempo(&mut studio, 120.0);
+    studio.run(Action::ScaleSampleTempo { double: true });
+    assert_eq!(grid(&studio).tempo, 240.0);
+    studio.run(Action::ScaleSampleTempo { double: false });
+    studio.run(Action::ScaleSampleTempo { double: false });
+    assert_eq!(grid(&studio).tempo, 60.0);
+    assert_eq!(studio.app.undo_label(), Some("Halve the tempo of the sample"));
+
+    tempo(&mut studio, 30.0);
+    studio.run(Action::ScaleSampleTempo { double: false });
+    assert_eq!((grid(&studio).tempo, studio.app.status.as_str()), (30.0, "A tempo is from 20 to 400 beats a minute"));
+}
+
+#[test]
+fn the_tempo_of_a_sample_is_tapped() {
+    let mut studio = two_seconds();
+    let start = std::time::Instant::now();
+    let tap = |studio: &mut Studio, ms: u64| studio.app.tap_sample_tempo(start + std::time::Duration::from_millis(ms));
+    tap(&mut studio, 0);
+    assert_eq!(studio.app.status, "Tap again, on the beat, to set the tempo of the sample");
+    tap(&mut studio, 500);
+    tap(&mut studio, 1000);
+    assert_eq!(grid(&studio).tempo, 120.0);
+    assert_eq!(studio.app.doc().tempo, 120.0, "the tempo of the song is not touched");
+    // The taps of a run are one step.
+    studio.keys(&["Ctrl+Z"]);
+    assert!(studio.app.sample_grid().is_none());
+}
+
+#[test]
+fn the_tempo_is_set_from_a_selection_that_is_a_number_of_bars() {
+    let mut studio = two_seconds();
+    studio.run(Action::SampleTempoFromBars(1));
+    assert_eq!(studio.app.status, "Select a whole number of bars of the sample first");
+
+    // A second of sound as two bars is half a second a bar, an eighth of a second a beat: too fast.
+    studio.run(Action::SelectInSample { from: 12_000, to: 60_000 });
+    studio.run(Action::SampleTempoFromBars(2));
+    assert_eq!(studio.app.status, "That is 480 beats a minute. A tempo is from 20 to 400");
+    assert!(studio.app.sample_grid().is_none());
+
+    // All two seconds as two bars: a second a bar, a quarter of a second a beat.
+    studio.run(Action::SelectInSample { from: 0, to: 96_000 });
+    studio.run(Action::SampleTempoFromBars(2));
+    assert_eq!((grid(&studio).tempo, grid(&studio).first), (240.0, 0));
+}
+
+#[test]
+fn a_selection_of_one_bar_sets_the_tempo_and_puts_a_bar_line_at_its_start() {
+    let mut studio = two_seconds();
+    // One second, from a quarter of a second in: a bar of four beats at 240 beats a minute.
+    studio.run(Action::SelectInSample { from: 12_000, to: 60_000 });
+    studio.run(Action::SampleTempoFromBars(1));
+    assert_eq!((grid(&studio).tempo, grid(&studio).first), (240.0, 12_000));
+    assert_eq!(studio.app.status, "The sample is at 240.00 beats a minute");
+    assert_eq!(studio.app.undo_label(), Some("Set tempo of sample from 1 bar"));
+    assert_eq!(beats(&studio)[..3], [(-1, 0), (0, 12_000), (1, 24_000)], "a beat before bar 1 has a number under 0");
+
+    // The same again from the next bar on, a little slower: bar 1 stays the bar before the selection.
+    studio.run(Action::SelectInSample { from: 60_000, to: 90_000 });
+    studio.run(Action::SampleTempoFromBars(1));
+    assert_eq!((grid(&studio).tempo, grid(&studio).first), (384.0, 30_000));
+}
+
+#[test]
+fn bar_one_is_put_at_the_cursor_and_a_bar_is_given_its_number_of_beats() {
+    let mut studio = two_seconds();
+    studio.run(Action::SetSampleBarOne);
+    assert_eq!(studio.app.status, "Give the sample a tempo first");
+    tempo(&mut studio, 120.0);
+    studio.run(Action::SelectInSample { from: 30_000, to: 30_000 });
+    studio.run(Action::SetSampleBarOne);
+    assert_eq!(beats(&studio)[..3], [(-1, 6000), (0, 30_000), (1, 54_000)], "the grid moves to have a beat there");
+    assert_eq!(studio.app.undo_label(), Some("Set bar 1 of sample"));
+    // The beat before bar 1 is the last beat of bar 0.
+    assert_eq!(grid(&studio).bar_and_beat(-1), (0, 4));
+
+    studio.run(Action::SetSampleBeats(3));
+    assert_eq!((grid(&studio).beats, grid(&studio).bar_and_beat(3)), (3, (2, 1)));
+    assert_eq!(studio.app.undo_label(), Some("Set beats in a bar of sample"));
+}
+
+#[test]
+fn the_song_takes_the_tempo_of_the_sample() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 93.5);
+    studio.run(Action::SongToSampleTempo);
+    assert_eq!(studio.app.doc().tempo, 93.5);
+    assert_eq!(studio.app.status, "The song is at 93.50 beats a minute");
+    assert_eq!(studio.app.undo_label(), Some("Set tempo of song to that of take.wav"));
+}
+
+#[test]
+fn a_selection_snaps_to_beats_to_bars_or_to_slice_markers() {
+    let mut studio = two_seconds();
+    let select = |studio: &mut Studio, snap: SnapTo, from: usize, to: usize| {
+        studio.run(Action::SetSampleSnap(snap));
+        studio.run(Action::SelectInSample { from, to });
+        studio.app.view.sample.as_ref().unwrap().selection
+    };
+    assert_eq!(
+        select(&mut studio, SnapTo::Beats, 23_000, 50_000),
+        (23_000, 50_000),
+        "a sample with no tempo has no beats"
+    );
+
+    // Two beats in a bar: a bar line at 0, at 48,000 and at 96,000.
+    tempo(&mut studio, 120.0);
+    studio.run(Action::SetSampleBeats(2));
+    assert_eq!(select(&mut studio, SnapTo::Beats, 23_000, 50_000), (24_000, 48_000));
+    assert_eq!(select(&mut studio, SnapTo::Bars, 23_000, 80_000), (0, 96_000));
+    assert_eq!(
+        select(&mut studio, SnapTo::Bars, 30_000, 50_000),
+        (48_000, 48_000),
+        "both ends go to the same bar line"
+    );
+
+    select(&mut studio, SnapTo::Off, 31_000, 31_000);
+    studio.run(Action::AddSlice);
+    assert_eq!(select(&mut studio, SnapTo::Markers, 29_000, 90_000), (31_000, 96_000), "or to an end of the sample");
+
+    // With the key held that turns the snap off, a place is where the pointer is.
+    studio.run(Action::HoldSampleSnap(true));
+    assert_eq!(select(&mut studio, SnapTo::Bars, 23_000, 80_000), (23_000, 80_000));
+}
+
+#[test]
+fn a_slice_marker_that_is_dragged_snaps_too() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 120.0);
+    studio.run(Action::SelectInSample { from: 31_000, to: 31_000 });
+    studio.run(Action::AddSlice);
+    studio.run(Action::SetSampleSnap(SnapTo::Beats));
+    studio.run(Action::MoveSlice { slice: 0, to: 50_000, done: true });
+    assert_eq!(studio.app.sample_in_editor().unwrap().0.slices, [48_000]);
+}
+
+#[test]
+fn the_grid_stays_on_its_beats_when_sound_is_cut_out_or_the_rate_is_changed() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 120.0);
+    // A beat is cut out of the middle: the beats after it come a beat sooner.
+    studio.run(Action::SelectInSample { from: 36_000, to: 60_000 });
+    studio.run(Action::Sample(SampleEdit::Delete));
+    assert_eq!(beats(&studio), [(0, 0), (1, 24_000), (2, 48_000), (3, 72_000)]);
+
+    // Half the rate: half as many frames to a beat, and the same tempo.
+    studio.run(Action::Sample(SampleEdit::Rate(24_000)));
+    assert_eq!(beats(&studio), [(0, 0), (1, 12_000), (2, 24_000), (3, 36_000)]);
+    assert_eq!(grid(&studio).tempo, 120.0);
+}
+
+#[test]
+fn a_trim_keeps_the_beats_where_they_are_in_the_sound() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 240.0);
+    // Beats every 12,000 frames, bars every 48,000. What is kept starts 2000 frames before a beat.
+    studio.run(Action::SelectInSample { from: 10_000, to: 90_000 });
+    studio.run(Action::Sample(SampleEdit::Trim));
+    let lines = beats(&studio);
+    assert_eq!(lines[0].1, 2000, "the first beat that is left");
+    // The first beat of bar 2 was at 48,000. It is the first beat of bar 1 now.
+    assert_eq!(grid(&studio).first, 38_000);
+    assert!(lines.contains(&(0, 38_000)) && lines.contains(&(-3, 2000)));
 }
 
 // ---- Peak tables

@@ -1,7 +1,7 @@
 //! The sample editor: what it shows, and its edits. A sample is never changed. Each edit
 //! makes a new version and points the slot at it, so undo goes back to the version before.
 
-use crate::{Action, App, Dialog, Tab};
+use crate::{Action, App, Dialog, SnapTo, Tab};
 use noot_core::Sample;
 use noot_doc::{Edit, Id, SampleRef};
 use noot_storage::StoredSample;
@@ -28,7 +28,7 @@ impl Place {
 }
 
 /// Puts what a place says of its sample in the place of what it said before.
-fn put(e: &mut Edit, place: Place, sample: SampleRef) -> Result<(), String> {
+pub(crate) fn put(e: &mut Edit, place: Place, sample: SampleRef) -> Result<(), String> {
     match place {
         Place::Slot { module, slot } => e.change_module(module, |m| m.samples[slot] = Some(sample)),
         Place::Bench(id) => e.change_bench(|bench| {
@@ -48,9 +48,11 @@ pub struct SampleView {
     pub selection: (usize, usize),
     /// The frames in view.
     pub shown: (usize, usize),
-    /// A selection starts and ends where the wave crosses zero, so that a cut there does
-    /// not click.
-    pub snap: bool,
+    /// What the ends of a selection, a slice marker that is dragged and the place for a
+    /// paste snap to.
+    pub snap: SnapTo,
+    /// The key that turns the snap off is held.
+    pub snap_held: bool,
     /// How long the crossfade of the loop is to be, in milliseconds.
     pub crossfade: f32,
     /// How long a fade in or a fade out is, in milliseconds. At 0 it runs over all of what
@@ -248,7 +250,7 @@ fn crossfaded(sample: &Sample, (start, end): (usize, usize), length: usize) -> S
 /// The nearest frame at which the wave, all channels together, crosses zero or touches it.
 /// The two ends of the sample count as crossings. With none within a twentieth of a second,
 /// the frame stays where it is.
-fn crossing_near(sample: &Sample, frame: usize) -> usize {
+pub(crate) fn crossing_near(sample: &Sample, frame: usize) -> usize {
     let frames = sample.frames();
     let together = |i: usize| channels(sample).map(|wave| wave[i]).sum::<f32>();
     let crosses =
@@ -508,7 +510,8 @@ impl App {
             place,
             selection: (0, 0),
             shown: (0, frames),
-            snap: true,
+            snap: SnapTo::Zero,
+            snap_held: false,
             crossfade: 10.0,
             fade: 0.0,
             sensitivity: 0.5,
@@ -518,13 +521,10 @@ impl App {
     }
 
     pub(crate) fn select_in_sample(&mut self, from: usize, to: usize) {
-        let Some((_, sound)) = self.sample_in_editor() else { return };
-        let snap = self.view.sample.as_ref().is_some_and(|view| view.snap);
-        let place = |frame: usize| {
-            let frame = frame.min(sound.frames());
-            if snap { crossing_near(sound, frame) } else { frame }
-        };
-        let selection = (place(from.min(to)), place(from.max(to)));
+        if self.sample_in_editor().is_none() {
+            return;
+        }
+        let selection = (self.snapped(from.min(to)), self.snapped(from.max(to)));
         let view = self.view.sample.as_mut().unwrap();
         view.selection = selection;
         // A stretch of the wave is selected, or slices are picked: not both.
@@ -633,9 +633,9 @@ impl App {
     }
 
     pub(crate) fn move_slice(&mut self, slice: usize, to: usize, done: bool) {
-        let (Some(view), Some((_, sound))) = (&self.view.sample, self.sample_in_editor()) else { return };
-        let to = if view.snap { crossing_near(sound, to.min(sound.frames())) } else { to };
-        if let Some(slices) = moved(self.slices(), slice, to, sound.frames()) {
+        let Some(frames) = self.sample_in_editor().map(|(_, sound)| sound.frames()) else { return };
+        let to = self.snapped(to);
+        if let Some(slices) = moved(self.slices(), slice, to, frames) {
             self.set_slices("Move slice marker".into(), done, slices);
         }
     }
@@ -651,7 +651,7 @@ impl App {
     /// slider, which moves the markers as it goes: whether the drag is over.
     pub(crate) fn find_slices(&mut self, dragged: Option<bool>) {
         let (Some(view), Some((_, sound))) = (&self.view.sample, self.sample_in_editor()) else { return };
-        let place = |hit: usize| if view.snap { crossing_near(sound, hit) } else { hit } as u32;
+        let place = |hit: usize| if view.snap == SnapTo::Zero { crossing_near(sound, hit) } else { hit } as u32;
         let found: Vec<u32> = hits(sound, view.sensitivity).into_iter().map(place).collect();
         if found.is_empty() {
             self.status =
@@ -687,6 +687,7 @@ impl App {
             loop_points: wanted.loop_points.filter(|(_, end)| *end as usize <= frames),
             slices: wanted.slices.iter().copied().filter(|at| (*at as usize) < frames).collect(),
             original: String::new(),
+            grid: wanted.grid.clone(),
             ..Default::default()
         };
         // What is being heard is the sample as it was edited.
@@ -896,7 +897,9 @@ impl App {
         // leaves nothing to go back to.
         let original = if wanted.original.is_empty() { wanted.hash } else { wanted.original };
         let original = if original == hash { String::new() } else { original };
-        let sample = SampleRef { hash, name: wanted.name, loop_points, slices, original, ..Default::default() };
+        // The grid stays on the beats that are left.
+        let grid = wanted.grid.as_ref().map(|grid| crate::grid::moved_grid(grid, sound.rate, sound.frames(), &moved));
+        let sample = SampleRef { hash, name: wanted.name, loop_points, slices, original, grid, ..Default::default() };
         if self.edit(&label, |e| put(e, view.place, sample)) {
             // All of a sample that has changed its length is in view.
             let shown = if frames == sound.frames() { shown } else { (0, frames) };

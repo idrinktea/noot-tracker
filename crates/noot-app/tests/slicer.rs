@@ -51,7 +51,7 @@ fn slicing_this(sound: Vec<f32>) -> (Studio, Id) {
     const VOLUME: usize = 4;
     studio.run(Action::SetParam { module: slicer, param: VOLUME, value: 0.0, done: true });
     studio.run(Action::EditSample { module: slicer, slot: 0 });
-    studio.run(Action::SetSampleSnap(false));
+    studio.run(Action::SetSampleSnap(noot_app::SnapTo::Off));
     (studio, slicer)
 }
 

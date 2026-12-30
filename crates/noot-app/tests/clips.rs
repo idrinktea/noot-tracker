@@ -43,7 +43,7 @@ fn the_length_of_a_clip_is_worked_out_until_it_is_set() {
 fn the_length_of_a_clip_is_that_of_the_part_between_its_loop_points() {
     let (mut studio, player) = with_a_clip();
     studio.run(Action::EditSample { module: player, slot: 2 });
-    studio.run(Action::SetSampleSnap(false));
+    studio.run(Action::SetSampleSnap(noot_app::SnapTo::Off));
     studio.run(Action::SelectInSample { from: 0, to: RATE });
     studio.run(Action::SetSampleLoop(true));
     assert_eq!(studio.app.clip(player, 2).unwrap().beats, 2.0);
