@@ -302,6 +302,22 @@ Step 1 is built. It differs from the sections above in these points:
 - **Not built in step 1:** FLAC for a kept bench sample (it is saved as WAV). The size in the list. "The sound of a bench sample is in memory only while the sample is open": it is in memory while the project is open. A sample that was kept and saved, and is then not kept, stays in the project file until the history is dropped.
 - **No new save format.** The bench is a new part of the document that an older program does not read. An older program opens such a project without its bench, and its history starts after the first step that changes the bench.
 
+### Step 2 as it was built (2026-12-30)
+
+Step 2 is built, but for the undo of a long sample. It differs from the sections above in these points:
+
+- **The method (3.7).** The sound is mixed to one channel and thinned to about 11 kHz. A spectrum is made every 6 ms from 46 ms of sound, with the FFT that the program has: the crate `rustfft` is not used. The spectrum is summed in 26 parts that get wider as the pitch goes up, so that a bass drum counts as much as a cymbal. What each part grew by, on a scale of loudness, is the change at that moment. A hit is a peak of the change that stands out of the half second round it.
+- **Where a hit is (3.7).** A spectrum says where a hit is to a few hops only. The hit is placed at the millisecond, in the sound of that spectrum, at which the level goes up the most. A beat that is near a hit is placed on it.
+- **The tempo (3.7).** It is the spacing at which the changes fit themselves best, from 50 to 210 beats a minute, with half a second as the most likely beat. A beat faster than about 170 beats a minute is found at half its tempo.
+- **Steady or not (3.7).** The grid is steady when four beats in five are in one steady row: a beat on a hit within 10 ms of its place, another beat within 26 ms. "Every beat within 10 ms" would be true of no recording. A steady grid gets the nearest whole tempo when the beats are in that row too.
+- **The signature (3.7).** It is "Beats in a bar", from 1 to 16.
+- **A beat line that is dragged (3.7).** Each beat of a grid that follows the beats has a grip at the foot of the ruler. A drag in the wave still selects.
+- **What was found (H03).** The tempo, "steady" or "follows the beats", the beats, the bars, where bar 1 is and the number of hits are at the head of the list of slices. The key to the lines of the mockup is not built.
+- **Split (3.5).** The buttons of step 1 stay: "Find slices", "Slice evenly". "Slice by grid" is new, with a stepper: 1 or 2 beats, or 1, 2, 4, 8 or 16 bars. It works on the selection, counted from its start, or on the whole sample. "Find slices" and "Slice evenly" still work on the whole sample, and "Find slices" has its own, older way to find hits.
+- **Names (3.6).** A piece that starts on a beat is named by its bar.
+- **Not built in step 2:** the lighter undo of a long sample. "Detect" on the selection only. Lines of a grid that follows the beats before its first beat and after its last. The tempo of a sample that "Send" makes. The keys "B" and "S" of the mockup.
+- **Not tried:** "Detect" on recorded music. The tests make their sounds: drum hits at twelve tempos, a drum loop with a bass drum that is a tone, a mix with a bass line, and a tempo that gets faster.
+
 Steps 1 to 3 give the whole way of working that was asked for: load a song, see its tempo and its bars, cut it by bars, send the cuts to slots, with stems from files. Step 5 puts the separation inside.
 
 ## 10. Questions, and the answers of the user (2026-12-30)

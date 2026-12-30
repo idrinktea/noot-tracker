@@ -13,6 +13,7 @@ The project name is NootTracker. The program calls itself noot. It is written in
 **In the source after version 0.0.8, and not in the two downloads yet:**
 
 - The tab "Sample": the sample editor with a list of every sample of the project, a bench for samples that are in no slot, "Send to slots" in place of "Extract", and FLAC, Ogg Vorbis and MP3 files.
+- A sample can have a tempo: typed, tapped, set from a selection of some bars, or found by "Detect" with the hits and the beats. The editor has a grid of beats and bars, a snap to hits, beats, bars or markers, and "Slice by grid".
 - A vocoder, a drum machine of recorded drums, a stereo spread, a waveshaper, a notch filter and a lo-fi effect.
 - The reverb types "dungeon" and "cavern", and low notes that ring on at their own pitch in the reverb.
 - A steelpan in the tuned percussion, and a speed setting in the beat slicer.
@@ -175,6 +176,8 @@ The [reference](docs/REFERENCE.md#modules) has every module with all its setting
 - A sample editor in a tab of its own: trim, cut, paste, fades with a length, silence, reverse, normalise, gain, rate, bits, and a loop with crossfade.
 - A list of every sample of the project, and a bench for samples that are in no slot. A bench sample is in a temporary file until the user keeps it in the project.
 - Slice markers found with a sensitivity slider. Slices are picked and edited one by one, in the wave or in a list.
+- The tempo of a sample: typed, tapped, set from a selection of some bars, or found by "Detect". A grid of beats and bars, steady or with a line at each beat that was found, and a tick at each hit.
+- A snap to zero crossings, hits, beats, bars or slice markers. Slice markers at every beat or every few bars.
 - "Send to slots": copies of the selection or of slices go to the slots of any module that loads a sample, or to a new module. The selection can also be dragged to a slot.
 - WAV, FLAC, Ogg Vorbis and MP3 files.
 - Reset to the sound as it was loaded.
@@ -574,7 +577,14 @@ Each package in the plan lists its limits. The ones most likely to be met:
 
 - The SF2 player does not read the modulators of a SoundFont file, and the pitch wheel and the sustain pedal do nothing to it. It has no chorus or reverb of its own: link it to those effects.
 - The list of instruments marks the one that is loaded by its name. On another machine, load the SoundFont file again before choosing another instrument.
-- The sample editor has no tempo, beats, bars, grid or stems yet. They are designed in [design/SAMPLE_EDITOR.md](design/SAMPLE_EDITOR.md), and are the next steps of the plan.
+- The sample editor has no stems yet. They are designed in [design/SAMPLE_EDITOR.md](design/SAMPLE_EDITOR.md), and are the next steps of the plan.
+- "Detect" was tried on sounds that the tests make: drum hits, a drum loop with a bass line, a tempo that gets faster. It was not tried on recorded music. For music with no drums, set the tempo from a selection of some bars.
+- A tempo that "Detect" finds can be half or double the true one: a beat faster than about 170 beats a minute is found at half. "/2" and "x2" correct it. "Detect" does not find where bar 1 is: "Bar 1 here" says it.
+- "Detect" mixes a stereo sample to one channel first. A sound that is on the two sides in opposite phase is not seen.
+- "Detect" looks at the whole sample, not at the selection. "Find slices" has its own way to find hits, which is older: its markers can be a little off the ticks of the hits.
+- A grid that follows its beats has no lines before its first beat and after its last.
+- A sample that "Send" makes has no tempo of its own. A beat slicer does not take "beats" from the grid of the sample: set it by hand for a loop that is not 1, 2, 4, 8 or 16 beats long.
+- The sample editor has many tools. At 1440 points wide they take eight rows, and the wave is low. In a window 1920 points wide they take four.
 - A bench sample that is kept is saved in the project as WAV, and not as FLAC: about 40 MB for a song of 4 minutes at 16 bits.
 - The sound of every bench sample is in memory while the project is open. Each edit of a sample keeps a whole copy of the sound for undo. For a bench sample that is not kept, each copy is also a temporary file. A song of some minutes is too long for many edits.
 - A bench sample that was kept and saved, and is then not kept, stays in the project file until the history is dropped. So does every sample that undo can bring back.

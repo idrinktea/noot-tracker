@@ -117,6 +117,11 @@ impl Flow {
 
 /// A group of buttons, each running its action.
 fn buttons(ui: &Ui, app: &mut App, theme: &Theme, flow: &mut Flow, row: &[(&str, bool, Action)]) {
+    // A group that has no room in this row starts the next one whole.
+    let all: f32 = row.iter().map(|(label, ..)| theme::width(ui.painter(), label, BODY) + 26.0).sum();
+    if flow.at.x + all > flow.right && flow.left + all <= flow.right {
+        flow.next_row();
+    }
     for (label, lit, action) in row {
         let wide = theme::width(ui.painter(), label, BODY) + 22.0;
         let button = Rect::from_min_size(flow.place(wide + 4.0), vec2(wide, 24.0));

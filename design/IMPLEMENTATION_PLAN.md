@@ -1505,7 +1505,17 @@ How the new packages are meant to be built:
   - Tests: `sample` of the app (74: the bench, the edits, "Send", the drop, the temporary files, the question at the save, the crash) and of the UI (26: the tab, the two lists, the drag to the list, the dialog, the question), `import` of the storage (4), `slicer`, `files`, `browser`, `text_fit` (the tools in a narrow window), `screen` (the top bar with seven tabs).
   - Limits: the new edits, "Send" and the readers of FLAC, Ogg Vorbis and MP3 files were measured in tests and were not listened to. The screens were drawn in light and in dark at 1920 and at 1280 points and looked at.
   - `./check.sh` passes after S6.94 (2026-12-30): 6872 tests over both profiles, none failed, and the licence check. Two runs before it stopped for reasons that were no fault of the code: the memory disk was full, and the reference page of the manual was not written again for the new commands.
-- S6.95 and on: the steps 2 to 6 of the design: tempo, beats and bars. Lanes and stems from files. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
+- S6.95, done (2026-12-30) but for one part. The editor "Sample", step 2 of the design: tempo, hits, beats and bars. In parts, each with its tests and a commit:
+  - a. The grid of a sample (`noot_doc::Grid` in `SampleRef::grid`: the tempo, the first beat of bar 1, the beats in a bar, and the beats that were found when the grid follows them). The tempo by hand: typed, "/2", "x2", "Tap", "The selection is N bars", "Bar 1 here", "Beats in a bar", "Song to this tempo" (`crates/noot-app/src/grid.rs`). An edit of the sound keeps the grid on its beats.
+  - b. The snap chooser (`SnapTo`): off, zero crossing, hits, beats, bars, markers. Alt turns it off.
+  - c. "Detect" (`crates/noot-app/src/beats.rs`): the hits, the tempo and the beats, on another thread, with "Stop". The hits are kept for each sound by its hash. The snap to hits, the ticks of the hits, and what was found at the head of the list of slices.
+  - d. "Slice by grid", the list of slices in bars, and the bar in the name of a piece that is sent.
+  - e. The grid that follows its beats: the chooser "Steady" or "Follows the beats", and a grip for each beat on the ruler.
+  - Not built: f, the lighter undo of a long sample. It stays a limit in the README.
+  - What differs from the design is in `design/SAMPLE_EDITOR.md` under "Step 2 as it was built".
+  - Tests: `sample` of the app (103, of them 29 for the tempo, the snap, "Detect" and the grid) and of the UI (32, of them 6).
+  - Limits: "Detect" was tried on sounds that the tests make, and not on recorded music. Nothing was listened to.
+- S6.96 and on: the steps 3 to 6 of the design: lanes and stems from files. The test of the Spleeter model. The model file and its fetch. Demucs when it is found.
 - Then task 7 of the list of 2026-12-30: the visualizers.
 - S6.85, done (2026-12-30). A vocoder, as asked: "Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters." The research and the design are `design/VOCODER.md`.
   - `noot.vocoder`, in the group of the modulation effects, after the ring modulator. Inputs "voice" and "carrier", one output. Seventeen settings in four groups ("bands", "follow", "clear", "carrier"), then "mix" and "volume". Five presets.

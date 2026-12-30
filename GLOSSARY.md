@@ -154,6 +154,10 @@ Short meanings of the words that noot uses for its parts. The words are in group
 | Bench | The place in the sample editor for samples that are in no slot of a module: a song, or a loop that is to be cut up. |
 | Keep in the project | The switch of a bench sample that saves it with the project. A bench sample that is not kept is in a temporary file, and is gone when the program closes. |
 | Slice | One part of a sample between two markers. In the beat slicer each note plays one slice. A sample with no markers is one slice. |
+| Grid (of a sample) | The beat lines and bar lines of a sample that has a tempo. It is steady, with one tempo, or it follows the beats, with a line at each beat that was found. |
+| Hit | A place in a sample where a sound starts suddenly: a drum, a pluck. "Detect" and the snap to hits find them. A hit has a tick at the top edge of the wave. |
+| Detect | Finds the hits, the tempo and the beats of the sample in the sample editor. |
+| Snap | What an end of the selection and a dragged slice marker go to in the sample editor: a zero crossing, a hit, a beat, a bar or a slice marker. |
 | Send (to slots) | To put a copy of the selection of a sample, or of its slices, into slots of a module. The sample that is cut stays as it is. |
 | Sync to tempo | The switch of the beat slicer that keeps its slices to the tempo of the song. |
 | Preserve pitch | The switch of the beat slicer that fits a slice by a stretch that keeps its pitch, and not by a change of speed. |

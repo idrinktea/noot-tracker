@@ -787,14 +787,41 @@ The tab "Sample" is the sample editor. "Edit" beside a slot in the panel of a mo
 - "Fade in" and "Fade out" (with a length in ms), "Silence", "Reverse", "Normalise" and "Gain". "Silence" needs a selection or picked slices. "Normalise" also takes away a steady offset of the wave.
 - "Rate" and "Bits" change the sample rate and the number of bits of the sample.
 - "Set loop" makes the selection the loop. "Crossfade loop" smooths the join.
-- "Reset" puts the sound back as it was loaded.
+- "Reset" puts the sound back as it was loaded. The tempo of the sample stays.
 - In a narrow window the tools are in more rows.
+
+**Snap.** "Snap" says what an end of the selection goes to, and what a slice marker goes to when you drag it.
+
+- "Off": nothing. "Zero crossing": the nearest place where the wave goes through zero, so that a cut does not click.
+- "Hits": the nearest hit. The program looks for the hits of the sample when you choose this.
+- "Beats" and "Bars": the nearest beat line or bar line. The sample needs a tempo for these.
+- "Markers": the nearest slice marker.
+- The two ends of the sample are places to snap to, with every choice.
+- Hold Alt, and the snap is off for as long as you hold it.
+
+**Tempo, beats and bars.** A sample can have a tempo. The wave then has a faint line at each beat and a stronger line at each bar, and the ruler counts the bars.
+
+![A drum loop with its tempo found: the grid, the hits and a slice for each bar](images/sample-tempo.png)
+
+- Type the tempo in "Tempo". An empty field takes the tempo off. "/2" and "x2" halve and double it. "Tap" takes it from your taps on the beat.
+- "Detect" finds the hits, the tempo and the beats of the sample. It runs in the background. While it runs, the button says "Stop".
+- A tempo that is found can be half or double the true one. If the grid has too many or too few beat lines, press "/2" or "x2".
+- Select a number of bars, set "The selection is" to that number, and press "Set the tempo". The tempo is worked out from the length of the selection, and a bar line goes to its start. This way cannot be wrong by half or double.
+- "Bar 1 here" puts the first beat of bar 1 where the selection starts. The program does not find where bar 1 is: a bar is counted from the place that you give.
+- "Beats in a bar" is that of the song at first.
+- "Grid" is "Steady" or "Follows the beats". A steady grid has one tempo: it is right for music that a machine played. A grid that follows the beats has a line at each beat that was found: it is right for a band, whose tempo moves. Detect chooses "Steady" when four beats in five are in one steady row.
+- In a grid that follows the beats, each beat has a grip at the foot of the ruler. Drag the grip to move the beat.
+- "Song to this tempo" sets the tempo of the song to that of the sample.
+- Each hit that was found has a short tick at the top edge of the wave. A stronger hit has a longer tick.
+- The head of the list at the right says the tempo, how many beats and bars the sample has, where bar 1 is, and how many hits were found.
 
 **Slices**
 
 - "Find slices" puts a marker at each hit. The sensitivity slider finds more or fewer.
 - "Slice evenly" cuts the sample into equal parts. **K** adds a marker where the selection starts.
-- The list at the right has each slice, with where it starts and how long it is.
+- "Slice by grid" puts a marker at each beat or bar of a sample that has a tempo: every 1 or 2 beats, or every 1, 2, 4, 8 or 16 bars. A step of its stepper slices again.
+- With a selection, "Slice by grid" puts its markers into the selection, counted from its start, and at its two ends. The markers outside the selection stay.
+- The list at the right has each slice, with where it starts and how long it is. In a sample with a tempo, a slice that starts and ends on a beat is said in bars: "17" is the first beat of bar 17, and "17.3" is its third beat.
 - A click on a slice picks it, in the wave or in the list. Shift picks a run of them, Ctrl one more. The fades, "Silence", "Reverse", "Normalise" and "Gain" then work on each picked slice by itself.
 - In a beat slicer, each note from C-4 up plays one slice. The flag of a slice and the list show its note.
 
@@ -805,6 +832,7 @@ The tab "Sample" is the sample editor. "Edit" beside a slot in the panel of a mo
 - "First slot" is the slot of the first piece. With "Only free slots", the pieces pass over the slots that have a sample. Without it, they replace what is there. The dialog shows each slot, and says what is replaced.
 - For a beat slicer, the pieces can also go into one slot, with a slice marker between them.
 - "Fade the ends" fades each piece in and out over 2 ms, so that it does not click.
+- Each new sample is named after the sample it is from, with the number of its slice. In a sample with a tempo, a piece that starts on a beat is named by its bar: "Night drive - bar 17".
 - One undo takes the whole send back.
 - In a beat slicer, set "slot" to a slot with one piece, and the notes play that piece higher or lower.
 

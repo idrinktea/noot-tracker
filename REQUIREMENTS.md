@@ -2146,6 +2146,28 @@ Decided without asking while step 1 was built (2026-12-30):
 - A kept bench sample is saved as WAV for now. FLAC inside the project is left for later: every reader of a stored sample must then know both kinds.
 - With seven tabs, a window narrower than about 1300 points has no choice of a light or a dark look in the top bar. The file buttons stay, and the choice is on the Settings tab.
 
+Decided without asking while step 2 was built (2026-12-30):
+
+- The time signature of a sample is one stepper, "Beats in a bar", from 1 to 16. It is not typed as "4/4".
+- A typed tempo and "Tap" make the grid steady, with its first beat line where it was. "/2" and "x2" keep a grid that follows the beats: it loses every second beat, or gets a beat between every two.
+- "The selection is N bars" puts a bar line at the start of the selection. When the sample had a tempo, the bars keep their numbers.
+- "Bar 1 here" moves a steady grid so that a beat is at the cursor. In a grid that follows the beats, it takes the beat that is nearest to the cursor.
+- The snap also takes the two ends of the sample. Alt turns the snap off while it is held.
+- The ruler counts bars in place of seconds when the sample has a tempo.
+- "Detect" uses the FFT that the program has, and not the crate `rustfft` of the design.
+- "Detect" calls a grid steady when four beats in five are in one steady row. The design said "every beat within 10 ms". A beat that is on no hit is known to about 16 ms only, so no recording would pass that test. A beat on a hit must be within 10 ms of its place in the row, and another beat within 26 ms.
+- A steady grid gets the nearest whole tempo when the beats are in that row too: a loop at 120 beats a minute is found at 120.00, not at 119.97.
+- A hit is placed where its sound starts, to a millisecond: the place in the sound, near where the spectrum changed, at which the level goes up the most.
+- The first beat that "Detect" finds is the first beat of bar 1, until "Bar 1 here" says another.
+- "Detect" keeps the number of beats in a bar that the sample has.
+- The snap to hits looks for the hits by itself, and gives the sample no tempo. After an edit it looks again.
+- "Slice by grid" is a button and a stepper: 1 or 2 beats, or 1, 2, 4, 8 or 16 bars. The design also had "every 4 beats", which is "1 bar" in most music. With a selection, the bars are counted from the start of the selection, and the markers outside it stay.
+- The list of slices says a start as "17" or "17.3" (bar and beat) and a length as "4 bars" or "2 beats", when the slice starts and ends on a beat. Else it says seconds.
+- A piece that is sent is named by its bar when it starts on a beat: "Night drive - bar 17", "Night drive - bar 17 beat 3".
+- A beat of a grid that follows its beats is dragged by a grip at the foot of the ruler, and not by its line in the wave: a drag in the wave selects.
+- No new save format for the tempo and the grid of a sample. An older program opens such a project and drops them.
+- The lighter undo of a long sample (step 2 of the design) is not built. It is a limit in the README.
+
 ---
 
 ## 20. Open questions

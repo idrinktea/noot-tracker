@@ -1480,6 +1480,54 @@ fn a_trim_keeps_the_beats_where_they_are_in_the_sound() {
     assert!(lines.contains(&(0, 38_000)) && lines.contains(&(-3, 2000)));
 }
 
+#[test]
+fn a_grid_that_follows_its_beats_gets_a_beat_between_every_two_or_loses_every_second_one() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 120.0);
+    studio.run(Action::SetSampleGridSteady(false));
+    studio.run(Action::MoveSampleBeat { beat: 1, to: 20_000, done: true });
+    studio.run(Action::ScaleSampleTempo { double: true });
+    assert_eq!(grid(&studio).found, [0, 10_000, 20_000, 34_000, 48_000, 60_000, 72_000, 84_000, 96_000]);
+    assert_eq!(grid(&studio).tempo, 240.0);
+    studio.run(Action::ScaleSampleTempo { double: false });
+    studio.run(Action::ScaleSampleTempo { double: false });
+    assert_eq!((grid(&studio).found, grid(&studio).tempo), (vec![0, 48_000, 96_000], 60.0));
+
+    // A typed tempo makes the grid steady.
+    tempo(&mut studio, 90.0);
+    assert!(grid(&studio).found.is_empty());
+}
+
+#[test]
+fn the_tempo_and_the_grid_of_a_sample_are_saved_with_the_project() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 120.0);
+    studio.run(Action::SetSampleBeats(3));
+    studio.run(Action::SetSampleGridSteady(false));
+    studio.run(Action::MoveSampleBeat { beat: 1, to: 25_000, done: true });
+    let saved = grid(&studio);
+    let path = studio.folder.join("grid.noot");
+    studio.run(Action::SaveAs(path.clone()));
+    studio.app.wait();
+
+    let mut studio = Studio::in_folder(studio.folder.clone());
+    studio.run(Action::Open(path));
+    studio.app.wait();
+    let player = studio.app.doc().modules.iter().find(|m| m.kind == "noot.sampler").unwrap().id;
+    studio.run(Action::EditSample { module: player, slot: 0 });
+    assert_eq!(grid(&studio), saved);
+    assert_eq!(saved.found, [0, 25_000, 48_000, 72_000, 96_000]);
+}
+
+#[test]
+fn reset_keeps_the_tempo_of_a_sample() {
+    let mut studio = two_seconds();
+    tempo(&mut studio, 120.0);
+    studio.run(Action::Sample(SampleEdit::Gain(-6.0)));
+    studio.run(Action::ResetSample);
+    assert_eq!(grid(&studio).tempo, 120.0);
+}
+
 fn markers(studio: &Studio) -> Vec<u32> {
     studio.app.sample_in_editor().unwrap().0.slices.clone()
 }
