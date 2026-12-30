@@ -4673,8 +4673,15 @@ fn struck_for(play: Play, frames: usize) -> Vec<f32> {
     play.run(table::<Bars>(), frames).0
 }
 
-const EVERY_TYPE: [f32; 6] =
-    [bars::MARIMBA, bars::XYLOPHONE, bars::VIBRAPHONE, bars::GLOCKENSPIEL, bars::CELESTA, bars::TUBULAR_BELLS];
+const EVERY_TYPE: [f32; 7] = [
+    bars::MARIMBA,
+    bars::XYLOPHONE,
+    bars::VIBRAPHONE,
+    bars::GLOCKENSPIEL,
+    bars::CELESTA,
+    bars::TUBULAR_BELLS,
+    bars::STEELPAN,
+];
 
 #[test]
 fn tuned_percussion_is_silent_until_a_note_and_plays_at_the_pitch_of_the_note() {
@@ -8314,6 +8321,106 @@ fn the_presets_of_the_tuned_percussion_are_kettledrums_with_other_mallets_and_on
     assert!(high[0] + 3.0 < high[1] && high[1] + 0.5 < high[2], "soft, felt and wood: {high:?} dB");
     assert_eq!(damped[..4800], felt[..4800]);
     assert!(loudness(&damped[24_000..]) < 0.01 * loudness(&felt[24_000..]), "the hand stops the skin");
+}
+
+// ---- Steelpan: the last type of the tuned percussion
+
+/// A steelpan at full volume. Its note is 480 Hz, so that a wave of it is 100 frames long:
+/// a stretch of whole waves then says how loud the note and each overtone are in it.
+fn pan_note(play: Play<'static>, velocity: f32) -> Vec<f32> {
+    let note = Event { pitch: 480.0, ..event(NOTE_ON, 69, 69, velocity) };
+    struck_for(play.at(0, note), 24_000)
+}
+
+fn steelpan() -> Play<'static> {
+    bars(bars::STEELPAN)
+}
+
+#[test]
+fn a_steelpan_is_silent_until_a_note_and_has_the_octave_and_the_twelfth_of_the_note_in_tune() {
+    let (left, right) = steelpan().at(4800, Event { pitch: 480.0, ..on(69) }).run(table::<Bars>(), 28_800);
+    assert_eq!(peak(&left[..4800]), 0.0);
+    assert_eq!(left, right, "a note starts in the middle");
+    let (sound, note) = (&left[4800..], level_at(&left[4800..], 480.0));
+    assert!(note > 0.02, "{note}");
+    let (octave, twelfth) = (overtone(sound, 480.0, 2.0), overtone(sound, 480.0, 3.0));
+    assert!(octave > 0.2 && twelfth > 0.05, "the tuner gives a note its octave and its twelfth: {octave}, {twelfth}");
+    // A plain plate of steel, as in a glockenspiel, has its first overtone at 2.756 times the note.
+    assert!(overtone(sound, 480.0, 2.756) < 0.02, "it does not clang as a plate does");
+    // One note at full strength, at the volume of a new module: four of them do not clip.
+    let new = Play::new(table::<Bars>()).set(bars::TYPE, bars::STEELPAN).at(0, on(69)).run(table::<Bars>(), 24_000).0;
+    assert!((0.2..0.5).contains(&peak(&new)), "{}", peak(&new));
+}
+
+#[test]
+fn the_octave_of_a_steelpan_note_grows_for_a_moment_after_the_stroke() {
+    // How loud a tone is in the first fiftieth of a second, and around a twentieth of a second in.
+    let grows = |sound: &[f32], hz: f32| db_over(level_at(&sound[2000..3000], hz), level_at(&sound[..1000], hz));
+    let pan = pan_note(steelpan(), 1.0);
+    let (note, octave, twelfth) = (grows(&pan, 480.0), grows(&pan, 960.0), grows(&pan, 1440.0));
+    assert!(note < 0.0, "the note itself only dies away: {note} dB");
+    assert!(octave > 3.0 && twelfth > 2.0, "the octave and the twelfth bloom: {octave} and {twelfth} dB");
+    // The first overtone of a marimba is two octaves up, and it is loudest at the stroke.
+    let marimba = pan_note(bars(bars::MARIMBA).set(bars::AT, 1.0), 1.0);
+    assert!(grows(&marimba, 1920.0) < -3.0, "{}", grows(&marimba, 1920.0));
+    // Half a second later the bloom is over, and the note is what is left.
+    assert!(overtone(&pan[20_000..], 480.0, 2.0) < 0.5 * overtone(&pan[2000..3000], 480.0, 2.0));
+}
+
+#[test]
+fn a_steelpan_that_is_struck_harder_has_more_of_its_octave_and_its_twelfth() {
+    // The mallet is as hard as it can be for both strokes: what changes is the steel.
+    let pan = |velocity: f32| pan_note(steelpan().set(bars::MALLET, 1.0), velocity)[2000..4000].to_vec();
+    let (gently, firmly) = (pan(0.3), pan(1.0));
+    let (octave, twelfth) = (|sound: &[f32]| overtone(sound, 480.0, 2.0), |sound: &[f32]| overtone(sound, 480.0, 3.0));
+    assert!(octave(&firmly) > 1.4 * octave(&gently), "{} and {}", octave(&firmly), octave(&gently));
+    assert!(twelfth(&firmly) > 2.0 * twelfth(&gently), "{} and {}", twelfth(&firmly), twelfth(&gently));
+    // A vibraphone that is struck harder with the same mallet is louder, and no brighter.
+    let vibes = |velocity: f32| {
+        let play = bars(bars::VIBRAPHONE).set(bars::MOTOR, 0.0).set(bars::MALLET, 1.0).set(bars::AT, 1.0);
+        overtone(&pan_note(play, velocity)[2000..4000], 480.0, 4.0)
+    };
+    assert!(vibes(1.0) < 1.3 * vibes(0.3), "{} and {}", vibes(1.0), vibes(0.3));
+}
+
+#[test]
+fn a_note_of_a_steelpan_is_plain_in_its_middle_and_has_the_most_of_its_overtones_at_its_edge() {
+    let struck = |at: f32| pan_note(steelpan().set(bars::AT, at), 1.0)[2000..4000].to_vec();
+    let (middle, edge) = (struck(0.0), struck(1.0));
+    assert!(level_at(&middle, 480.0) > 1.5 * level_at(&edge, 480.0), "the note itself is loudest in the middle");
+    let octave = |sound: &[f32]| overtone(sound, 480.0, 2.0);
+    assert!(octave(&edge) > 4.0 * octave(&middle), "{} and {}", octave(&edge), octave(&middle));
+}
+
+#[test]
+fn the_tube_setting_of_a_steelpan_is_how_much_the_notes_beside_a_note_ring_with_it() {
+    // On a pan the notes beside a note are a fourth and a fifth above it: 640.7 and 719.2 Hz here.
+    let with = |tube: f32| pan_note(steelpan().set(bars::TUBE, tube), 1.0)[4800..].to_vec();
+    let (none, all) = (with(0.0), with(1.0));
+    for beside in [640.7, 719.2] {
+        let (quiet, rings) = (level_at(&none, beside), level_at(&all, beside));
+        assert!(rings > 0.005 && rings > 5.0 * quiet, "{beside} Hz: {quiet} and {rings}");
+    }
+    // The note itself is as loud as it was: a pan has no tube that sounds it.
+    let changed = db_over(level_at(&all, 480.0), level_at(&none, 480.0));
+    assert!(changed.abs() < 0.2, "{changed} dB");
+}
+
+#[test]
+fn a_low_note_of_a_steelpan_rings_for_longer_than_a_high_one_and_a_cut_and_a_damper_stop_it() {
+    // How many dB a note falls in a quarter of a second.
+    let falls = |key: i32| {
+        let sound = struck_for(steelpan().set(bars::TUBE, 0.0).at(0, on(key)), 24_000);
+        db_over(level_at(tenth(&sound, 0.02), hz_of(key)), level_at(tenth(&sound, 0.27), hz_of(key)))
+    };
+    let (low, high) = (falls(57), falls(81));
+    assert!(high > 2.0 * low, "the A below middle C falls by {low} dB and the A two octaves over it by {high} dB");
+
+    let rings = struck_for(steelpan().at(0, on(69)).at(4800, off(69)), 24_000);
+    let damped = struck_for(steelpan().set(bars::KEY_UP, bars::DAMPS).at(0, on(69)).at(4800, off(69)), 24_000);
+    assert!(loudness(&rings[14_400..]) > 0.002 && loudness(&damped[14_400..]) < 0.02 * loudness(&rings[14_400..]));
+    let cut = struck_for(steelpan().at(0, on(69)).at(4800, event(NOTE_CUT, 69, 69, 0.0)), 24_000);
+    assert_eq!(peak(&cut[5300..]), 0.0, "a cut note is silent in a few thousandths of a second");
 }
 
 // ---- Drone

@@ -313,7 +313,7 @@ Built-in modules, user-made native modules (section 14) and plugins (VST3, CLAP,
 - **Plucked string** - a string that is plucked. The sound is worked out from a model of the string as it plays, not from a recording. For guitars, harps, basses and the sounds in between.
 - **Piano** (see "Piano and bowed strings details") - a piano, worked out from a model of its strings and hammers, that sounds as real as it can.
 - **Bowed strings** (see "Piano and bowed strings details") - a violin, a viola, a cello or a double bass, worked out from a model of a string under a bow, that sounds as real as it can.
-- **Tuned percussion** - bars, plates, tubes and kettledrums hit with a mallet, worked out from a model in the same way: marimba, xylophone, vibraphone, glockenspiel, celesta, tubular bells and timpani (see "Woodwind, brass and timpani details").
+- **Tuned percussion** - bars, plates, tubes, kettledrums and steelpans hit with a mallet, worked out from a model in the same way: marimba, xylophone, vibraphone, glockenspiel, celesta, tubular bells, timpani (see "Woodwind, brass and timpani details") and steelpan.
 - **Woodwind** (see "Woodwind, brass and timpani details") - a flute, a piccolo, an oboe, a cor anglais, a clarinet, a bass clarinet or a bassoon.
 - **Brass** (see "Woodwind, brass and timpani details") - a trumpet, a French horn, a trombone or a tuba.
 - **Rave synth** (asked for on 2026-12-24, after research and a plan: `design/RAVE.md`) - the synth sounds of rave records. "This should be aimed at generating "rave stabs" and other similar sounds (hoover?) - don't try and emulate any rave piano effects, just the synth ones, create a plan with what parameters would be tweakable."
@@ -370,7 +370,7 @@ Plucked string details:
 
 Tuned percussion details:
 
-- A **type** switch chooses the instrument: marimba, xylophone, vibraphone, glockenspiel, celesta, tubular bells or timpani. Each type is the set of overtones and the ring time of that instrument. More types can be added later.
+- A **type** switch chooses the instrument: marimba, xylophone, vibraphone, glockenspiel, celesta, tubular bells, timpani or steelpan. Each type is the set of overtones and the ring time of that instrument. More types can be added later.
 - What can be set, for every type: how hard the mallet is (a soft one is dark and round, a hard one is bright and has a click), where the bar is struck, how long it rings, and how much is heard of the tube under the bar.
 - The vibraphone has its **motor**: the slow wobble that its turning discs give, with a speed and an amount.
 - A switch says what letting go of the key does: the note rings on, or it is damped (the pedal of a vibraphone).
@@ -1982,6 +1982,19 @@ No question was substantial. What was decided without asking is written under ea
    - A setting "quantize grid": 1/4, 1/8, 1/16 or 1/32. It starts at 1/16.
    - With "sync to tempo" on, the grid is that of the tempo of the song.
    - Decided: the markers in the sample editor do not move. The slices are fitted while they play, so the switch can be turned off again.
+
+**Asked for on 2026-12-30: a vocoder, a steelpan, a speed knob for the beat slicer, a drum machine of samples, and the design of a sample editor with a stem separator**
+
+"New tasks: 1) Create a vocoder module. I'd expect it to have two inputs (carrier and modulator, see if there are more snappy standard names?) and an output. Do some research on more advanced features and parameters.  2) Add Steelpan to the instruments in the tuned percussion module  3) Update the beat slicer with a new knob - this will have 5 values: off, "*2", "/2", "*2 (stretch)" and "/2 (stretch)" - see if you can find better consistent names, those are a bit confusing! *2 will pitch down by an octave, /2 up by an octave, "*2 (stretch)" will stretch to double the length without affecting pitch, "/2 (stretch)" will half the length without affecting the pitch.  4) Do some research on public domain sample sets for classic drum machines, or popular drum sounds, if you can find 2 or more, then create a sample-based drum machine that loads these drum sets (embed these in the program, compressing if possible), use a note layout consistent with the existing drum synth (change the drum synth if necessary!), you should also create a new category 'drums' in the 'add module' screen.  5) Create a new editor - "Sample". This will be accessible by any module that can load a sample, and is able to assign samples to any of these from the editor. It will look like a traditional sample editor, able to cut, paste, normalise, reverse and split samples - when splitting, the parts can be assigned to a new or existing slot in any sample-based module. Please do some research on any other features that would be useful. The last feature of the sample editor, I'd like you to spend some time researching - that is stem separator, this would allow you to load a full song, separate the sounds, and cut them up to be loaded into slots of modules. Look at existing art, see if there are existing projects with compatible licenses we could use within noot instead of re-inventing, think about features that would be useful, for example it should detect the BPM of the input sample and allow you to set the BPM of the song, and I'd like a 'snap' feature that detects beats within the track, and 'snaps' cut points to those parts when editing, potentially have a "detect bars" feature that allows you to automatically split based on 'bars' in the music (simply count the number of beats and partition). Please spend extra time researching and coming up with a design/plan. Do the first 4 tasks first, then come up with some mockups of the new sample editor with stem separator features. Keep going until you have mockups, waiting for limit resets if necessary, if there are any blocking questions, then raise an alert. Tell me if you don't think the stem separator feature would be acheivable in a useful way, as I am aware it's a complex task."
+
+One question was asked at the start, how to record the work in git. The answer: one commit for each task on main, pushed when the full check passes, with no tag and no new downloads. What was decided without asking is written under each item.
+
+1. **The tuned percussion has a steelpan** (section 7, "Tuned percussion").
+   - It is the last position of the "type" switch.
+   - A note has its octave and its twelfth in tune, as the tuner of a pan makes them. The two grow for a moment after the stroke, and more so in a note that is struck hard: that bloom is the sound of a pan.
+   - "strike at": the middle of a note gives the most of the note itself, and its edge the most of its overtones.
+   - Decided: a pan has no tube, so the setting "tube" is how much the notes beside a note on the pan ring with it. These are the fourth and the fifth above it.
+   - Limits: the model is the same as that of the bars, a set of tones that ring and die away. The bloom is made of two tones at one pitch, and not of steel that bends. The sound was measured in tests and was not listened to.
 
 ---
 

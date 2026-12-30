@@ -41,7 +41,8 @@ pub const GLOCKENSPIEL: f32 = 3.0;
 pub const CELESTA: f32 = 4.0;
 pub const TUBULAR_BELLS: f32 = 5.0;
 pub const TIMPANI: f32 = 6.0;
-const TYPES: [Str; 7] = [
+pub const STEELPAN: f32 = 7.0;
+const TYPES: [Str; 8] = [
     Str::new("marimba"),
     Str::new("xylophone"),
     Str::new("vibraphone"),
@@ -49,6 +50,7 @@ const TYPES: [Str; 7] = [
     Str::new("celesta"),
     Str::new("tubular bells"),
     Str::new("timpani"),
+    Str::new("steelpan"),
 ];
 
 pub const RINGS_ON: f32 = 0.0;
@@ -156,6 +158,65 @@ pub const MODES: [Mode; 8] = [
 /// setting at 1 its level is this share of the level of the note.
 pub const SUB: Mode = mode(1, 3.832, 0.5, 0.85, 1.5);
 
+/// A note of a steelpan is a dent in a shell of steel. The tuner shapes it until its first
+/// overtones are the octave and the twelfth of the note, so a pan sounds sweet where a
+/// plain plate of steel clangs. The steel is thin, and a note that swings far bends it
+/// more than it can follow: that feeds the octave and the twelfth, which grow for a moment
+/// after the stroke, and more so in a note that is struck hard. That bloom is the sound of
+/// the pan. (Rossing, "The Science of Percussion Instruments"; Achong, "The steelpan as a
+/// system of non-linear mode-localized oscillators".)
+///
+/// Here the bloom is made of two tones at one pitch: one that rings long, and one that
+/// rings short and pulls the other way. While the short one lasts, it hides a share of the
+/// long one.
+pub mod pan {
+    /// How much shorter a note rings for each octave it is higher (1 is half as long).
+    pub const FALLS: f32 = 0.7;
+    /// How many seconds the note itself rings at middle C, and what rings as long.
+    pub const RING: f32 = 1.6;
+    /// The octave and the twelfth: how many times the note, how loud in a soft and in a
+    /// hard stroke, and how long each rings.
+    pub const BLOOMS: [(f32, f32, f32, f32); 2] = [(2.0, 0.25, 0.8, 1.2), (3.0, 0.06, 0.4, 0.8)];
+    /// The share of a tone that blooms that is hidden at the stroke, and how long it takes
+    /// to come out.
+    pub const HIDDEN: f32 = 0.75;
+    pub const COMES_OUT: f32 = 0.22;
+    /// The octave over the octave, and the clang of the steel at the stroke: how many times
+    /// the note, how loud in a hard stroke, and how long each rings.
+    pub const TOP: (f32, f32, f32) = (4.0, 0.15, 0.4);
+    pub const CLANG: (f32, f32, f32) = (6.27, 0.1, 0.1);
+    /// The notes beside a note on the pan are a fourth and a fifth above it. They ring a
+    /// little with it. With the "tube" setting at 1 each is this loud.
+    pub const BESIDE: [f32; 2] = [1.3348, 1.4983];
+    pub const BESIDE_LEVEL: f32 = 0.08;
+}
+
+/// The tones of a note of a steelpan that is struck this hard, at this place on the note
+/// (0 is its middle and 1 its edge), with this much of the notes beside it.
+fn pan_tones(velocity: f32, at: f32, beside: f32) -> [Overtone; 9] {
+    // In the middle of a note there is the most of the note itself, and the least of its overtones.
+    let (note, over) = (1.0 - 0.5 * at, 0.3 + 0.7 * at);
+    let bloom = |(ratio, soft, hard, ring): (f32, f32, f32, f32)| {
+        let level = over * (soft + (hard - soft) * velocity);
+        [tone(ratio, level, ring), tone(ratio, -pan::HIDDEN * level, pan::COMES_OUT)]
+    };
+    let [octave, octave_hidden] = bloom(pan::BLOOMS[0]);
+    let [twelfth, twelfth_hidden] = bloom(pan::BLOOMS[1]);
+    let hard = |(ratio, level, ring): (f32, f32, f32)| tone(ratio, over * level * velocity * velocity, ring);
+    let beside = |ratio: f32| tone(ratio, pan::BESIDE_LEVEL * beside, pan::RING);
+    [
+        tone(1.0, note, pan::RING),
+        octave,
+        octave_hidden,
+        twelfth,
+        twelfth_hidden,
+        hard(pan::TOP),
+        hard(pan::CLANG),
+        beside(pan::BESIDE[0]),
+        beside(pan::BESIDE[1]),
+    ]
+}
+
 /// The most each shape moves anywhere on the skin, by its number of lines.
 const MOST: [f64; 6] = [1.0, 0.5819, 0.4865, 0.4344, 0.3997, 0.3741];
 
@@ -255,22 +316,22 @@ impl Module for Bars {
             Param::new("volume", "dB", -60.0, 6.0, -12.0),
         ]);
     const HELP: Help = Help::new(
-        "Bars, plates, tubes and kettledrums that are hit with a mallet. The sound is worked out from a model, not from a recording: each instrument is the set of overtones it has and the time each of them rings. A note that is played harder is brighter as well as louder. Several notes can ring at once. With the timpani, each note is a kettledrum that is tuned to it, and it sounds an octave under its key. A second stroke on a drum that still rings adds to its ring, so notes that follow each other fast make a roll. Such a stroke meets the skin a few thousandths of a second late, by chance, as the hands of a player do.",
+        "Bars, plates, tubes, kettledrums and steelpans that are hit with a mallet. The sound is worked out from a model, not from a recording: each instrument is the set of overtones it has and the time each of them rings. A note that is played harder is brighter as well as louder. Several notes can ring at once. With the timpani, each note is a kettledrum that is tuned to it, and it sounds an octave under its key. A second stroke on a drum that still rings adds to its ring, so notes that follow each other fast make a roll. Such a stroke meets the skin a few thousandths of a second late, by chance, as the hands of a player do. With the steelpan, the octave and the twelfth of a note grow for a moment after the stroke, and more so in a note that is played hard.",
         &[
             Str::new(
-                "The instrument: marimba, xylophone, vibraphone, glockenspiel, celesta, tubular bells or timpani.",
+                "The instrument: marimba, xylophone, vibraphone, glockenspiel, celesta, tubular bells, timpani or steelpan.",
             ),
             Str::new(
                 "How hard the mallet is. A soft one gives a dark and round sound. A hard one gives a bright sound with a click at its start. It is read when a note starts.",
             ),
             Str::new(
-                "Where the bar is struck: 0 is its middle and 1 is its end. Some overtones do not move in the middle of a bar, so a bar struck there has a plainer sound. The skin of a kettledrum is struck about three quarters of the way out, where the note is clearest. In its middle there is a dull thump with almost no note. It is read when a note starts.",
+                "Where the bar is struck: 0 is its middle and 1 is its end. Some overtones do not move in the middle of a bar, so a bar struck there has a plainer sound. The skin of a kettledrum is struck about three quarters of the way out, where the note is clearest. In its middle there is a dull thump with almost no note. A note of a steelpan has the most of the note itself in its middle, and the most of its overtones at its edge. It is read when a note starts.",
             ),
             Str::new(
                 "How long a note rings, as so many times what is usual for the instrument. A higher note rings for less time than a lower one. It is read when a note starts.",
             ),
             Str::new(
-                "How much is heard of the tube under the bar. The tube sounds the note itself: with more of it the note is louder and fuller, and dies away a little sooner. For the timpani it is the sub-bass: a tone an octave under the note, which gives the drum weight. At 0 there is none. It is read when a note starts.",
+                "How much is heard of the tube under the bar. The tube sounds the note itself: with more of it the note is louder and fuller, and dies away a little sooner. For the timpani it is the sub-bass: a tone an octave under the note, which gives the drum weight. At 0 there is none. For the steelpan it is how much the notes beside a note on the pan ring with it: the fourth and the fifth above it. It is read when a note starts.",
             ),
             Str::new(
                 "The motor of the vibraphone: how many times a second its discs turn. The other instruments have no motor.",
@@ -347,15 +408,19 @@ impl Bars {
                 voice.velocity = e.velocity;
                 voice.place = Place::default();
                 (voice.fade, voice.cut) = (1.0, false);
-                let kind = &KINDS[(params[TYPE].round() as usize).min(KINDS.len() - 1)];
-                let strike = Strike {
-                    mallet: params[MALLET] - SOFTER * (1.0 - e.velocity.clamp(0.0, 1.0)),
-                    at: params[AT],
-                    tube: params[TUBE],
-                    ring: params[RING],
-                    falls: kind.falls,
-                };
+                let hard = e.velocity.clamp(0.0, 1.0);
+                let mallet = params[MALLET] - SOFTER * (1.0 - hard);
                 let hz = (e.pitch as f32).clamp(8.0, 0.4 * self.rate);
+                if params[TYPE].round() == STEELPAN {
+                    let tones = pan_tones(hard, params[AT].clamp(0.0, 1.0), params[TUBE].clamp(0.0, 1.0));
+                    let strike = Strike { mallet, at: 0.0, tube: 0.0, ring: params[RING], falls: pan::FALLS };
+                    voice.bar = Bar::default();
+                    voice.bar.strike_again(hz, 1.0, &tones, &strike, self.rate);
+                    return;
+                }
+                let kind = &KINDS[(params[TYPE].round() as usize).min(KINDS.len() - 1)];
+                let strike =
+                    Strike { mallet, at: params[AT], tube: params[TUBE], ring: params[RING], falls: kind.falls };
                 voice.bar.strike(hz, 1.0, kind.overtones, &strike, self.rate);
             }
             NOTE_OFF => self.voices.iter_mut().filter(|v| v.note == e.note).for_each(|v| v.held = false),
