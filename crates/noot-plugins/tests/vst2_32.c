@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+__declspec(dllimport) void __stdcall Sleep(unsigned long);
+
 typedef struct Effect Effect;
 typedef intptr_t (*Call)(Effect *, int32_t, int32_t, intptr_t, void *, float);
 typedef void (*Process)(Effect *, float **, float **, int32_t);
@@ -83,6 +85,8 @@ static void process(Effect *plugin, float **inputs, float **outputs, int32_t fra
 }
 
 __declspec(dllexport) Effect *old_main(Call call_host) {
+    /* A plugin that never finishes loading, for the test of that. */
+    if (getenv("NOOT_TEST_HANG")) Sleep(0xFFFFFFFF);
     Effect *plugin = calloc(1, sizeof *plugin);
     plugin->magic = 0x56737450; /* VstP */
     plugin->dispatcher = dispatcher;

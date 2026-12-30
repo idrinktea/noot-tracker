@@ -136,3 +136,24 @@ fn a_32_bit_plugin_that_dies_is_silent_and_the_song_plays_on() {
     rig.hear(9600);
     assert_eq!(loudest(&rig.hear(9600)), 0.0);
 }
+
+#[test]
+#[cfg(all(windows, target_env = "msvc"))]
+fn a_bridge_ends_when_its_host_goes_while_the_plugin_is_still_loading() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let mut bridge = std::process::Command::new(env!("NOOT_TEST_BRIDGE"))
+        .args([&port, env!("NOOT_TEST_VST2_32")])
+        .env("NOOT_TEST_HANG", "1")
+        .spawn()
+        .unwrap();
+    // Both connections are dropped at once, as when the host dies.
+    drop((listener.accept().unwrap(), listener.accept().unwrap()));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while bridge.try_wait().unwrap().is_none() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let ended = bridge.try_wait().unwrap().is_some();
+    let _ = bridge.kill();
+    assert!(ended, "the bridge was left running");
+}

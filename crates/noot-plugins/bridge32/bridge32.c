@@ -319,6 +319,17 @@ static LRESULT CALLBACK desk_proc(HWND at, UINT message, WPARAM wide, LPARAM oth
     return DefWindowProcW(at, message, wide, other);
 }
 
+/* Ends this when the host is gone, also while the plugin hangs, in loading or later: the
+   threads above see it only between two requests. It looks at what comes without taking it. */
+static DWORD WINAPI watch_thread(void *unused) {
+    char next;
+    (void)unused;
+    while (recv(main_socket, &next, 1, MSG_PEEK) > 0) Sleep(100);
+    /* Not ExitProcess: that waits for the loader, which a plugin that hangs may hold. */
+    TerminateProcess(GetCurrentProcess(), 0);
+    return 0;
+}
+
 static SOCKET dial(u_short port) {
     SOCKET made = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     struct sockaddr_in to = { 0 };
@@ -346,6 +357,7 @@ int wmain(int argc, wchar_t **argv) {
     u_short port = (u_short)_wtoi(argv[1]);
     main_socket = dial(port);
     audio_socket = dial(port);
+    CreateThread(NULL, 0, watch_thread, NULL, 0, NULL);
     InitializeCriticalSection(&told.lock);
     InitializeCriticalSection(&played.lock);
     OleInitialize(NULL);
