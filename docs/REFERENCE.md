@@ -1720,6 +1720,7 @@ Every command can be found by its name with Ctrl+K. A key can be changed on the 
 | Modules | `F2` | Shows the module editor |
 | Pattern | `F3` | Shows the pattern editor |
 | Song | `F4` | Shows the song |
+| Sample |  | Shows the sample editor: every sample of the project, and the bench |
 | Letters |  | Shows the letters: what each letter column of a pattern moves |
 | Settings | `F5` | Shows the settings |
 | Controllers | `F9` | Shows the controller editor: a desk of your own to play the song from |
@@ -1771,7 +1772,7 @@ Every command can be found by its name with Ctrl+K. A key can be changed on the 
 | Paste | `Ctrl+V` | Puts what was copied where the selection is |
 | Play the selection | `Shift+Space` | Plays the selected part of the sample, or from the place for a paste on |
 | Add slice marker | `K` | Puts a slice marker where the selection starts: a beat slicer plays each slice as a note |
-| Extract the slices |  | Puts each slice that is picked into a slot of its own: the next empty slots of the module. A beat slicer plays such a slot higher or lower by the note |
+| Send to slots |  | Puts a copy of the selection, or of each slice, into the slots of a module: any module that loads a sample, or a new one. The sample that is cut stays as it is |
 | Reset the sample |  | Puts the sound of the sample back as it was loaded. Its slice markers and its loop stay |
 | Delete | `Delete` | Takes the selected part out of the sample |
 
