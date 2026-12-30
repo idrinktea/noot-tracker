@@ -319,7 +319,11 @@ impl App {
 
     /// What is being heard through the preview voice, and the frame it has got to.
     pub fn auditioning(&self) -> Option<(&Audition, usize)> {
-        self.audition.as_ref().zip(self.engine.previewing())
+        let (audition, at) = self.audition.as_ref().zip(self.engine.previewing())?;
+        // The lanes of the sample editor are heard as a sound of their own, which starts
+        // where the playing did.
+        let from = if matches!(audition, Audition::Editor(_)) { self.audition_from } else { 0 };
+        Some((audition, at + from))
     }
 
     pub(crate) fn browser_action(&mut self, action: Action) {
@@ -452,13 +456,9 @@ impl App {
 
     /// Plays the selection of the sample editor, or from the place for a paste to the end.
     fn play_sample(&mut self) {
-        let Some((wanted, sound)) = self.sample_in_editor().map(|(wanted, sound)| (wanted.hash.clone(), sound.clone()))
-        else {
-            return;
-        };
+        let Some(frames) = self.sample_in_editor().map(|(_, sound)| sound.frames()) else { return };
         let (a, b) = self.view.sample.as_ref().expect("there is a sample in it").selection;
-        self.engine.preview(sound.clone(), if a < b { a..b } else { a..sound.frames() }, false);
-        self.audition = Some(Audition::Editor(wanted));
+        self.play_lanes(if a < b { a..b } else { a..frames });
     }
 
     fn selected_module(&self) -> Option<&noot_doc::Module> {

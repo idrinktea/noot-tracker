@@ -3,7 +3,8 @@
 use crate::theme::{self, BODY, CAPS, MONO, SMALL, STRONG, Theme, mix, text};
 use egui::{Align2, Id, LayerId, Order, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
 use noot_app::{
-    Action, App, Audition, Pick, Place, Purpose, SAMPLE_BITS, SAMPLE_RATES, SNAPS, SampleEdit, SampleView, counted,
+    Action, App, Audition, LaneSwitch, LaneView, Pick, Place, Purpose, SAMPLE_BITS, SAMPLE_RATES, SNAPS, SampleEdit,
+    SampleView, counted,
 };
 use noot_core::Sample;
 use noot_doc::{Grid, SampleRef};
@@ -20,6 +21,8 @@ const SLICES: f32 = 230.0;
 const ROW: f32 = 24.0;
 /// How far one click of a zoom button goes: to half as many frames, or twice as many.
 const ZOOM: f32 = 2.0;
+/// How wide the heads of the lanes are, at the left of the wave of a sample with stems.
+const HEAD: f32 = 124.0;
 /// How many slices of the same length a sample can be cut into.
 const EVEN_SLICES: [u32; 6] = [2, 4, 8, 16, 32, 64];
 /// How far apart "Slice by grid" puts its markers: how many, whether they are bars, and the name.
@@ -192,6 +195,8 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
         return;
     };
     let Some(peaks) = app.peaks(&slot.hash) else { return };
+    // The stems of a sample on the bench: each is a lane under the sample.
+    let stems = app.stem_lanes();
     // Alt turns the snap off for as long as it is held.
     let alt = ui.input(|i| i.modifiers.alt);
     if alt != view.snap_held {
@@ -329,7 +334,11 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
         app.run(by_grid(every));
     }
     flow.at.x -= 8.0;
-    let row = [("Clear slices", false, Action::ClearSlices), ("Send", false, Action::ShowSend(true))];
+    let row = [
+        ("Clear slices", false, Action::ClearSlices),
+        ("Send", false, Action::ShowSend(true)),
+        ("Stems", false, Action::ShowStems(true)),
+    ];
     buttons(ui, app, theme, flow, &row);
 
     // The tempo of the sample, and where its bars are.
@@ -384,7 +393,9 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
     let overview = area.with_max_y(area.top() + OVERVIEW);
     let ruler =
         Rect::from_min_max(overview.left_bottom() + vec2(0.0, 4.0), pos2(area.right(), overview.bottom() + RULER));
-    let waves = area.with_min_y(ruler.bottom());
+    // The lanes of a sample with stems have their heads at the left of the wave.
+    let heads = if stems.is_empty() { 0.0 } else { HEAD };
+    let waves = area.with_min_y(ruler.bottom()).with_min_x(area.left() + heads);
 
     // All of the sample, small, with what is in view marked on it.
     let painter = ui.painter_at(area);
@@ -493,7 +504,26 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
     }
     let channels = sound.channels as usize;
     let names: &[&str] = if channels == 2 { &["L", "R"] } else { &["Mono"] };
-    for channel in 0..channels {
+    // A sample with stems: a lane for the sample itself and one for each stem, each with
+    // all of its channels. A lane that is not heard is faint.
+    let lanes = std::iter::once(("Mix", &sound, &peaks))
+        .chain(stems.iter().map(|(name, sound, peaks)| (name.as_str(), sound, peaks)));
+    for (n, (name, sound, peaks)) in lanes.enumerate().filter(|_| !stems.is_empty()) {
+        let high = waves.height() / (1 + stems.len()) as f32;
+        let rect = Rect::from_min_size(waves.left_top() + vec2(0.0, n as f32 * high), vec2(waves.width(), high));
+        let tint = if n == 0 { colour } else { theme::colour(theme::PALETTE[n % theme::PALETTE.len()]) };
+        let drawn = if app.lane_heard(n) { tint } else { mix(tint, 0.3, theme.well) };
+        painter.hline(rect.x_range(), rect.center().y, Stroke::new(1.0, theme.line2));
+        if n > 0 {
+            painter.hline(rect.x_range(), rect.top(), Stroke::new(1.0, theme.line));
+        }
+        let wave = Lane { rect: rect.shrink2(vec2(0.0, 4.0)), frames: (from, to) };
+        (0..channels).for_each(|channel| wave.wave(&painter, sound, peaks, channel, drawn));
+        let head = Rect::from_min_max(pos2(area.left(), rect.top()), pos2(waves.left() - 6.0, rect.bottom()));
+        let set = view.lanes.get(n).copied().unwrap_or_default();
+        lane_head(ui, app, theme, head, (n, name, tint), set);
+    }
+    for channel in (0..channels).filter(|_| stems.is_empty()) {
         let high = waves.height() / channels as f32;
         let rect = Rect::from_min_size(waves.left_top() + vec2(0.0, channel as f32 * high), vec2(waves.width(), high));
         painter.hline(rect.x_range(), rect.center().y, Stroke::new(1.0, theme.line2));
@@ -672,6 +702,9 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
         [one] => facts.push(format!("Slice {} selected", one + 1)),
         _ => facts.push(format!("{} slices selected", view.slices.len())),
     }
+    if !stems.is_empty() {
+        facts.push(format!("{} ticked", counted(view.lanes.iter().filter(|lane| lane.tick).count(), "lane")));
+    }
     // As many of the facts as there is room for between the lists.
     let mut x = body.left() + PAD;
     for fact in facts {
@@ -680,6 +713,112 @@ pub fn show(ui: &mut Ui, app: &mut App, theme: &Theme, editing: &mut Option<(Id,
         }
         let at = pos2(x, body.bottom() - INFO / 2.0);
         x = text(ui.painter(), at, Align2::LEFT_CENTER, &fact, MONO, theme.ink[1]).right() + 22.0;
+    }
+}
+
+/// The head of a lane of a sample with stems: its name, the switches S and M for listening,
+/// and its tick.
+fn lane_head(
+    ui: &Ui,
+    app: &mut App,
+    theme: &Theme,
+    head: Rect,
+    (lane, name, tint): (usize, &str, egui::Color32),
+    set: LaneView,
+) {
+    let painter = ui.painter();
+    let stripe = Rect::from_min_max(head.left_top() + vec2(0.0, 6.0), head.left_bottom() + vec2(3.0, -6.0));
+    painter.rect_filled(stripe, 1.5, tint);
+    // In a low lane the switches are beside the name, and else under it.
+    let low = head.height() < 56.0;
+    let switches = if low { pos2(head.right() - 76.0, head.top() + 5.0) } else { head.left_top() + vec2(10.0, 30.0) };
+    let wide = if low { head.width() - 92.0 } else { head.width() - 14.0 };
+    theme::name_within(
+        painter,
+        head.left_top() + vec2(10.0, 15.0),
+        Align2::LEFT_CENTER,
+        name,
+        STRONG,
+        theme.ink[0],
+        wide,
+    );
+    let listening = [
+        ("S", LaneSwitch::Solo, set.solo, "Solo: only the lanes with S are heard. This is for listening only."),
+        ("M", LaneSwitch::Mute, set.mute, "Mute: the lane is not heard. This is for listening only."),
+    ];
+    for (n, (label, switch, on, hint)) in listening.into_iter().enumerate() {
+        let rect = Rect::from_min_size(switches + vec2(n as f32 * 26.0, 0.0), vec2(22.0, 20.0));
+        let button = theme::button(ui, Id::unique(("lane switch", lane, n)), rect, label, on, theme);
+        if button.clicked() {
+            app.run(Action::SwitchLane { lane, switch });
+        }
+        button.on_hover_text(hint);
+    }
+    let tick = Rect::from_min_size(switches + vec2(56.0, 2.0), vec2(16.0, 16.0));
+    let ticked = ui.interact(tick.expand(3.0), Id::unique(("lane tick", lane)), Sense::click());
+    theme::cap(painter, tick, 3.0, theme);
+    if set.tick {
+        painter.rect_filled(tick.shrink(1.0), 2.0, theme.accent);
+        let mark = [vec2(3.5, 8.5), vec2(6.5, 11.5), vec2(12.5, 4.5)].map(|at| tick.left_top() + at);
+        painter.line(mark.to_vec(), Stroke::new(1.8, theme.well));
+    }
+    if ticked.clicked() {
+        app.run(Action::SwitchLane { lane, switch: LaneSwitch::Tick });
+    }
+    ticked.on_hover_text(
+        "Ticked: the fades, Silence, Reverse, Normalise and Gain work on this lane, and a send takes its pieces.",
+    );
+}
+
+/// At the head of the right column: the stems of the sample, and how far the making of
+/// stems is. Returns where what is under it starts.
+fn stems_panel(ui: &Ui, app: &mut App, theme: &Theme, rect: Rect) -> f32 {
+    let names: Vec<String> = app.stems_in_editor().iter().map(|stem| stem.name.clone()).collect();
+    let work = app.stems_at_work().map(|(doing, done, seconds)| (doing.to_string(), done, seconds));
+    if names.is_empty() && work.is_none() {
+        return rect.top();
+    }
+    let painter = ui.painter_at(rect);
+    let (left, wide) = (rect.left() + PAD, rect.width() - 2.0 * PAD);
+    let mut y = rect.top() + 19.0;
+    text(&painter, pos2(left, y), Align2::LEFT_CENTER, "STEMS", CAPS, theme.ink[1]);
+    if !names.is_empty() {
+        let count = counted(names.len(), "stem");
+        text(&painter, pos2(rect.right() - PAD, y), Align2::RIGHT_CENTER, &count, SMALL, theme.ink[2]);
+        y += 22.0;
+        theme::name_within(&painter, pos2(left, y), Align2::LEFT_CENTER, &names.join(", "), MONO, theme.ink[1], wide);
+        y += 14.0;
+        let note = "S: the lane is heard alone. M: it is not heard. Trim, cut, delete, paste, rate and bits work on \
+                    all lanes. Each other edit works on the ticked lanes, and a send takes its pieces from them.";
+        theme::text_within(&painter, pos2(left, y), Align2::LEFT_TOP, note, SMALL, theme.ink[2], wide, 5);
+        y += 5.0 * 14.0;
+    }
+    if let Some((doing, done, seconds)) = work {
+        y += 8.0;
+        theme::text_within(&painter, pos2(left, y), Align2::LEFT_TOP, &doing, SMALL, theme.ink[0], wide, 2);
+        y += 2.0 * 14.0 + 6.0;
+        let stop = Rect::from_min_size(pos2(rect.right() - PAD - 46.0, y - 8.0), vec2(46.0, 24.0));
+        theme::bar(&painter, Rect::from_min_size(pos2(left, y), vec2(wide - 56.0, 8.0)), done, theme.accent, theme);
+        if theme::button(ui, Id::unique("stop stems"), stop, "Stop", true, theme).clicked() {
+            app.run(Action::StopStems);
+        }
+        y += 20.0;
+        text(&painter, pos2(left, y), Align2::LEFT_CENTER, &work_text(done, seconds), MONO, theme.ink[1]);
+        y += 6.0;
+        ui.ctx().request_repaint();
+    }
+    y += 12.0;
+    painter.hline(rect.x_range(), y, Stroke::new(1.0, theme.m[4]));
+    y
+}
+
+/// How far a piece of work is, and about how long it will still take.
+pub fn work_text(done: f32, seconds: f32) -> String {
+    let percent = format!("{:.0} %", done * 100.0);
+    // The time is a guess from the time so far. At the start there is too little to go by.
+    match done {
+        done if done >= 0.05 => format!("{percent}, about {:.0} s left", (seconds * (1.0 - done) / done).ceil()),
+        _ => percent,
     }
 }
 
@@ -817,6 +956,7 @@ fn slice_list(
     painter.rect_filled(rect, 0.0, theme.m[2]);
     painter.vline(rect.left() + 0.5, rect.y_range(), Stroke::new(1.0, theme.m[4]));
     let (left, right) = (rect.left() + PAD, rect.right() - PAD);
+    let rect = rect.with_min_y(stems_panel(ui, app, theme, rect));
     let rect = rect.with_min_y(found(ui, app, theme, rect, slot, sound));
     let count = slot.slices.len() + 1;
     let y = rect.top() + 19.0;
@@ -839,7 +979,20 @@ fn slice_list(
     text(&painter, pos2(right, y), Align2::RIGHT_CENTER, length, SMALL, theme.ink[2]);
 
     let send = Rect::from_min_size(pos2(left, rect.bottom() - FOOT + 8.0), vec2(rect.width() - 2.0 * PAD, 26.0));
+    // A sample with stems sends each piece once for each lane that is ticked.
+    let stems = app.stems_in_editor().len();
+    let ticked = view.lanes.iter().take(1 + stems).filter(|lane| lane.tick).count();
+    let pieces = match (view.selection.0 < view.selection.1, view.slices.len()) {
+        (true, _) | (false, 1) => 1,
+        (false, 0) => count,
+        (false, n) => n,
+    };
     let label = match (view.selection.0 < view.selection.1, view.slices.len()) {
+        _ if stems > 0 && ticked == 0 => "No lane is ticked to send".to_string(),
+        // The pieces of a stem, or of several lanes, are counted as the samples they make.
+        _ if stems > 0 && !(ticked == 1 && view.lanes[0].tick) => {
+            format!("Send {} to slots", counted(pieces * ticked, "sample"))
+        }
         (true, _) => "Send the selection to slots".to_string(),
         (false, 0) => "Send all to slots".to_string(),
         (false, 1) => "Send 1 slice to slots".to_string(),

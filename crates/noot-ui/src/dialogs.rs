@@ -8,8 +8,8 @@ use egui::{
     Ui, vec2,
 };
 use noot_app::{
-    Action, App, Depth, Format, KeyFor, Purpose, RATES, Range, SEND_KINDS, SendPlan, SendTo, Sending, Sent, clock,
-    counted,
+    Action, App, Depth, Format, KeyFor, Place, Purpose, RATES, Range, SEND_KINDS, STEM_WAYS, SendPlan, SendTo, Sending,
+    Sent, StemWay, clock, counted, size_text,
 };
 use noot_music::{FAMILIES, SCALES};
 
@@ -34,8 +34,10 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
             chosen = chosen.or(Some(Action::CloseDialog));
         }
     } else if let Some(picker) = app.picker.clone() {
-        let loading =
-            matches!(picker.purpose, Purpose::Open | Purpose::ImportMidi | Purpose::Sample { .. } | Purpose::Bench);
+        let loading = matches!(
+            picker.purpose,
+            Purpose::Open | Purpose::ImportMidi | Purpose::Sample { .. } | Purpose::Bench | Purpose::Stem
+        );
         let saving = !loading;
         // A voice bank is a zip file, or a folder: the one that is shown can be chosen.
         let bank = matches!(picker.purpose, Purpose::Sample { module, .. } if app.sings_with_a_bank(module));
@@ -45,6 +47,7 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
             Purpose::Sample { .. } if bank => ("Load a voice bank: its zip file, or its folder", ""),
             Purpose::Sample { .. } => ("Load a sample", ""),
             Purpose::Bench => ("Load a sample to the bench", ""),
+            Purpose::Stem => ("Load a stem file: a file as long as the sample", ""),
             Purpose::Render => ("Render to", "Choose"),
             Purpose::SampleCopy => ("Save a copy of the sample as", "Save"),
             Purpose::Preset { .. } => ("Save the settings of the module as a preset", "Save"),
@@ -123,6 +126,8 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
         ctx.request_repaint();
     } else if app.view.send.is_some() {
         chosen = send(ctx, app, theme);
+    } else if app.view.stems.is_some() {
+        chosen = stems(ctx, app, theme);
     } else if app.render.open {
         chosen = render(ctx, app, theme);
     } else if app.key_picker.is_some() {
@@ -137,7 +142,11 @@ pub fn show(ctx: &Context, app: &mut App, theme: &Theme, file_name: &mut String,
 
 /// What the dialog "Send to slots" says will be done, or why nothing can be sent yet.
 fn send_summary(app: &App, now: &Sending, plan: &SendPlan, to: &str) -> (bool, String) {
-    let pieces = plan.pieces.len();
+    if plan.lanes.is_empty() {
+        return (false, "No lane is ticked. Tick the lanes that are to be sent first.".into());
+    }
+    // How many pieces each lane gives.
+    let pieces = plan.pieces.len() / plan.lanes.len();
     if pieces == 0 {
         let why = match now.what {
             Sent::Selection => "Nothing is selected. Drag across the wave first.",
@@ -146,10 +155,13 @@ fn send_summary(app: &App, now: &Sending, plan: &SendPlan, to: &str) -> (bool, S
         return (false, why.into());
     }
     if plan.left_over > 0 {
-        let no_slot = match (now.what == Sent::Selection || now.one_slot, plan.left_over) {
-            (true, _) => "No slot is left for it".into(),
-            (false, 1) => "1 slice has no slot to go to".into(),
-            (false, n) => format!("{n} slices have no slot to go to"),
+        let one = (now.what == Sent::Selection || now.one_slot) && plan.lanes.len() == 1;
+        let no_slot = match (one, plan.left_over, plan.lanes.len()) {
+            (true, ..) => "No slot is left for it".into(),
+            (false, 1, 1) => "1 slice has no slot to go to".into(),
+            (false, n, 1) => format!("{n} slices have no slot to go to"),
+            (false, 1, _) => "1 sample has no slot to go to".into(),
+            (false, n, _) => format!("{n} samples have no slot to go to"),
         };
         return (false, format!("{no_slot}. Choose another first slot, or another module."));
     }
@@ -172,8 +184,129 @@ fn send_summary(app: &App, now: &Sending, plan: &SendPlan, to: &str) -> (bool, S
         0 => String::new(),
         n => format!(" It replaces {}: {}.", counted(n, "sample"), replaced.join(", ")),
     };
-    let as_one = if now.one_slot && pieces > 1 && app.sends_to_a_slicer(&now.to) { ", as one sample" } else { "" };
-    (true, format!("{goes} to {slots} of {to}{as_one}.{replaces} One undo takes it back."))
+    let as_one = match (now.one_slot && pieces > 1 && app.sends_to_a_slicer(&now.to), plan.lanes.len()) {
+        (false, _) => "",
+        (true, 1) => ", as one sample",
+        (true, _) => ", as one sample for each lane",
+    };
+    // From which lanes, when it is not from the sample itself alone.
+    let from = match &plan.lanes[..] {
+        [(0, _)] => String::new(),
+        [(_, lane)] => format!(" from the lane {lane}"),
+        lanes => format!(" from each of {} lanes", lanes.len()),
+    };
+    (true, format!("{goes}{from} to {slots} of {to}{as_one}.{replaces} One undo takes it back."))
+}
+
+/// The dialog "Stems" of the sample editor. Returns what the user asked for in it.
+fn stems(ctx: &Context, app: &App, theme: &Theme) -> Option<Action> {
+    let now = app.view.stems.clone()?;
+    let (view, (sample, sound)) = (app.view.sample.as_ref()?, app.sample_in_editor()?);
+    let mut chosen = None;
+    let quiet = |text: &str| RichText::new(text).color(theme.ink[2]);
+    let heading = |ui: &mut Ui, text: &str| {
+        ui.add_space(10.0);
+        ui.label(RichText::new(text).size(9.5).color(theme.ink[2]));
+    };
+    let seconds = |frames: usize| clock(frames as f64 / sound.rate);
+    let (a, b) = view.selection;
+    let work = app.stems_at_work();
+    let modal = Modal::new(Id::unique("stems")).show(ctx, |ui| {
+        ui.set_width(640.0);
+        ui.label(RichText::new("Stems").strong().size(14.0));
+        let about = "A stem is one part of a mix: the drums, the bass, the voice, or the rest. Each stem becomes a \
+                     lane under the sample.";
+        ui.label(quiet(about));
+
+        heading(ui, "WHERE THE STEMS COME FROM");
+        for (way, name, needs, about) in STEM_WAYS {
+            ui.horizontal(|ui| {
+                if ui.radio(now.way == way, name).clicked() {
+                    chosen = Some(Action::SetStemWay(way));
+                }
+                ui.label(quiet(needs));
+            });
+            ui.indent(name, |ui| ui.label(RichText::new(about).color(theme.ink[1])));
+        }
+
+        if now.way != StemWay::Files {
+            heading(ui, "WHAT");
+            ui.horizontal(|ui| {
+                let of = if a < b { format!("The selection: {}", seconds(b - a)) } else { "The selection".into() };
+                ui.add_enabled_ui(a < b, |ui| {
+                    if ui.radio(!now.whole && a < b, of).clicked() {
+                        chosen = Some(Action::SetStemsWhole(false));
+                    }
+                });
+                if ui.radio(now.whole || a == b, format!("The whole sample: {}", seconds(sound.frames()))).clicked() {
+                    chosen = Some(Action::SetStemsWhole(true));
+                }
+            });
+            ui.label(quiet("Stems of the selection are silent outside it."));
+        }
+
+        let has = app.stems_in_editor();
+        if !has.is_empty() {
+            heading(ui, &format!("THE STEMS OF {}", sample.name.to_uppercase()));
+            ui.horizontal_wrapped(|ui| {
+                for (stem, one) in has.iter().enumerate() {
+                    ui.label(&one.name);
+                    if ui.small_button("Take off").on_hover_text(format!("Take {} off the sample", one.name)).clicked()
+                    {
+                        chosen = Some(Action::TakeStemsOff(Some(stem)));
+                    }
+                    ui.add_space(10.0);
+                }
+            });
+        }
+
+        if let Some((doing, done, time)) = work {
+            ui.add_space(12.0);
+            ui.label(doing);
+            ui.add(ProgressBar::new(done).text(crate::sample::work_text(done, time)));
+            ui.label(quiet("The editor can be used while this runs. The lanes come when it is done."));
+            ctx.request_repaint();
+        }
+
+        ui.add_space(12.0);
+        let each = size_text(sound.data.len() * sound.bits as usize / 8);
+        let kept = matches!(view.place, Place::Bench(id) if app.doc().bench.iter().any(|one| one.id == id && one.keep));
+        let saved = match kept {
+            true => format!("Each stem of this sample adds {each} to the project file."),
+            false => format!("Each stem of this sample is {each}. Stems are kept with the sample on the bench."),
+        };
+        ui.label(quiet(&format!("Each stem has a little of the other sounds in it. {saved}")));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            match (work.is_some(), now.way) {
+                (true, _) => {
+                    if ui.button("Stop").clicked() {
+                        chosen = Some(Action::StopStems);
+                    }
+                }
+                (false, StemWay::Files) => {
+                    if ui.button("Add a stem file...").clicked() {
+                        chosen = Some(Action::MakeStems);
+                    }
+                }
+                (false, _) => {
+                    if ui.button("Make the stems").clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                        chosen = Some(Action::MakeStems);
+                    }
+                }
+            }
+            if !has.is_empty() && ui.button("Take all stems off").clicked() {
+                chosen = Some(Action::TakeStemsOff(None));
+            }
+            if ui.button("Close").clicked() {
+                chosen = Some(Action::ShowStems(false));
+            }
+        });
+    });
+    if modal.should_close() {
+        chosen = chosen.or(Some(Action::ShowStems(false)));
+    }
+    chosen
 }
 
 /// The dialog "Send to slots" of the sample editor. Returns what the user asked for in it.
@@ -208,6 +341,11 @@ fn send(ctx: &Context, app: &App, theme: &Theme) -> Option<Action> {
             ui.radio_value(&mut now.what, Sent::Picked, format!("The picked slices: {}", view.slices.len()));
             ui.radio_value(&mut now.what, Sent::All, format!("All slices: {}", sample.slices.len() + 1));
         });
+        if !app.stems_in_editor().is_empty() {
+            let lanes: Vec<&str> = plan.lanes.iter().map(|(_, lane)| lane.as_str()).collect();
+            let from = if lanes.is_empty() { "none is ticked".to_string() } else { lanes.join(", ") };
+            ui.label(quiet(&format!("From the ticked lanes: {from}")));
+        }
 
         heading(ui, "TO");
         ui.horizontal_wrapped(|ui| {
@@ -275,15 +413,18 @@ fn send(ctx: &Context, app: &App, theme: &Theme) -> Option<Action> {
                         SMALL,
                         ink,
                     );
-                    let piece = |n: &usize| match now.one_slot {
-                        true => "all pieces",
-                        false => plan.pieces[*n].0.as_str(),
+                    // In one slot, each sample is all pieces of one lane.
+                    let piece = |n: &usize| match (now.one_slot, &plan.lanes[..]) {
+                        (true, [(0, _)]) => "all pieces".to_string(),
+                        (true, lanes) => format!("all of {}", lanes[*n].1),
+                        (false, _) => plan.pieces[*n].0.clone(),
                     };
                     let (name, ink) = match (takes, has) {
                         (Some(n), _) => (piece(n), theme.ink[0]),
-                        (None, Some(old)) => (old.as_str(), theme.ink[1]),
-                        (None, None) => ("free", theme.ink[3]),
+                        (None, Some(old)) => (old.clone(), theme.ink[1]),
+                        (None, None) => ("free".to_string(), theme.ink[3]),
                     };
+                    let name = name.as_str();
                     let at = rect.left_bottom() + vec2(6.0, -5.0);
                     theme::name_within(ui.painter(), at, Align2::LEFT_BOTTOM, name, BODY, ink, wide - 12.0);
                     if clicked.clicked() {
@@ -307,9 +448,10 @@ fn send(ctx: &Context, app: &App, theme: &Theme) -> Option<Action> {
         ui.label(RichText::new(summary).color(if ok { theme.ink[1] } else { theme.rec }));
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            let label = match (now.what, plan.pieces.len()) {
-                (Sent::Selection, _) => "Send the selection".to_string(),
-                (_, n) => format!("Send {}", counted(n, "slice")),
+            let label = match (now.what, &plan.lanes[..]) {
+                (Sent::Selection, [(0, _)]) => "Send the selection".to_string(),
+                (_, [(0, _)]) => format!("Send {}", counted(plan.pieces.len(), "slice")),
+                _ => format!("Send {}", counted(plan.samples, "sample")),
             };
             if ui.add_enabled(ok, egui::Button::new(label)).clicked() || (ok && ui.input(|i| i.key_pressed(Key::Enter)))
             {

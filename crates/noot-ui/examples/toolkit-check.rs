@@ -1016,6 +1016,16 @@ fn cases() -> Vec<(&'static str, Document, Tab, Vec<Action>)> {
             Tab::Sample,
             [a_loop_on_the_bench(), vec![Action::SetSampleGridSteady(false)]].concat(),
         ),
+        // The loop with its hits and its tones as lanes: the hits are heard alone, and both
+        // stems are ticked.
+        ("sample-stems", small(), Tab::Sample, [a_loop_on_the_bench(), hits_and_tones(), lanes_set()].concat()),
+        // The dialog "Stems" over it.
+        (
+            "sample-stems-dialog",
+            small(),
+            Tab::Sample,
+            [a_loop_on_the_bench(), hits_and_tones(), vec![Action::ShowStems(true)]].concat(),
+        ),
         // A sample on the bench of S6.94, with the samples of the modules in the list.
         (
             "sample-bench",
@@ -1471,7 +1481,10 @@ fn a_loop_on_the_bench() -> Vec<Action> {
             * (-9.0 * since(beat, 0)).exp();
         let snare = noise * (-22.0 * since(2 * beat, beat)).exp() * if i >= beat { 0.5 } else { 0.0 };
         let hat = noise * (-90.0 * since(beat, beat / 2)).exp() * if i >= beat / 2 { 0.2 } else { 0.0 };
-        for side in [0.7 * kick + snare + hat, 0.7 * kick + 0.8 * snare + 0.7 * hat] {
+        // A held chord under it, which changes at each bar.
+        let chord = [[110.0, 164.8, 220.0], [98.0, 146.8, 196.0]][(i / (4 * beat)) % 2];
+        let pad = chord.iter().map(|hz| (std::f32::consts::TAU * hz * i as f32 / 44_100.0).sin()).sum::<f32>() * 0.07;
+        for side in [0.7 * kick + snare + hat + pad, 0.7 * kick + 0.8 * snare + 0.7 * hat + pad] {
             wav.write_sample((side.clamp(-1.0, 1.0) * 28_000.0) as i16).unwrap();
         }
     }
@@ -1483,6 +1496,17 @@ fn a_loop_on_the_bench() -> Vec<Action> {
         Action::SetSampleSnap(noot_app::SnapTo::Bars),
         Action::SelectInSample { from: 4 * beat + 900, to: 8 * beat - 700 },
     ]
+}
+
+/// Makes the two built-in stems of the sample in the editor.
+fn hits_and_tones() -> Vec<Action> {
+    vec![Action::ShowStems(true), Action::SetStemsWhole(true), Action::MakeStems]
+}
+
+/// The hits are heard alone, and the two stems are ticked in place of the sample itself.
+fn lanes_set() -> Vec<Action> {
+    use noot_app::LaneSwitch::{Solo, Tick};
+    [(1, Solo), (0, Tick), (1, Tick), (2, Tick)].map(|(lane, switch)| Action::SwitchLane { lane, switch }).to_vec()
 }
 
 fn a_sample_in_the_editor(module: u64) -> Vec<Action> {

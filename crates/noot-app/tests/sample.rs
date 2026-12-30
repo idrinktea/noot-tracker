@@ -3,7 +3,10 @@
 mod common;
 
 use common::*;
-use noot_app::{Action, Audition, Pick, Place, Purpose, SEND_KINDS, SampleEdit, SendTo, Sending, Sent, SnapTo, Tab};
+use noot_app::{
+    Action, Audition, LaneSwitch, Pick, Place, Purpose, SEND_KINDS, SampleEdit, SendTo, Sending, Sent, SnapTo, StemWay,
+    Tab,
+};
 use noot_doc::Id;
 use std::f32::consts::TAU;
 
@@ -1850,6 +1853,446 @@ fn a_grid_is_made_steady_or_follows_its_beats_and_a_beat_is_moved() {
     assert!(steady.found.is_empty());
     assert!((steady.tempo - 120.0).abs() < 1.0 && steady.first < 600, "{steady:?}");
     assert_eq!(studio.app.undo_label(), Some("Make grid of sample steady"));
+}
+
+// ---- Stems
+
+/// A stereo sample on the bench, in the editor, with no snap.
+fn stereo_on_the_bench(left: &[f32], right: &[f32]) -> Studio {
+    let mut studio = Studio::new();
+    let path = wav_file(&studio, "song.wav", 32, &[left, right]);
+    studio.run(Action::LoadToBench(path));
+    studio.app.wait();
+    studio.run(Action::SetSampleSnap(SnapTo::Off));
+    studio
+}
+
+/// The names of the stems of the sample in the editor, and the sound of each: the left
+/// channel, then the right.
+fn stems(studio: &Studio) -> Vec<(String, Vec<f32>)> {
+    studio.app.stem_sounds().into_iter().map(|(name, sound)| (name.to_string(), sound.data.clone())).collect()
+}
+
+fn make_stems(studio: &mut Studio, way: StemWay, whole: bool) {
+    studio.run(Action::ShowStems(true));
+    studio.run(Action::SetStemWay(way));
+    studio.run(Action::SetStemsWhole(whole));
+    studio.run(Action::MakeStems);
+    studio.app.wait();
+}
+
+#[test]
+fn a_stereo_sample_gets_a_stem_for_its_centre_and_a_stem_for_its_sides() {
+    let mut studio = stereo_on_the_bench(&[0.5, 0.25, 0.0, -0.5], &[0.5, -0.25, 0.5, 0.0]);
+    assert!(studio.app.stems_in_editor().is_empty());
+    make_stems(&mut studio, StemWay::CentreAndSides, true);
+
+    // The centre is what the two sides have in common. The sides are what is left of each.
+    let made = stems(&studio);
+    assert_eq!(made[0], ("centre".to_string(), vec![0.5, 0.0, 0.25, -0.25, 0.5, 0.0, 0.25, -0.25]));
+    assert_eq!(made[1], ("sides".to_string(), vec![0.0, 0.25, -0.25, -0.25, 0.0, -0.25, 0.25, 0.25]));
+    assert_eq!(made.len(), 2);
+    // The two stems add up to the sample.
+    let sum: Vec<f32> = made[0].1.iter().zip(&made[1].1).map(|(centre, sides)| centre + sides).collect();
+    assert_eq!(sum, wave(&studio));
+
+    assert_eq!(studio.app.status, "song.wav has 2 stems now, each a lane under it");
+    assert_eq!(studio.app.undo_label(), Some("Make stems: centre and sides"));
+    assert!(studio.app.view.stems.is_none(), "the dialog closes");
+    // The editor has a lane for the sample, which is ticked, and one for each stem.
+    let ticks: Vec<bool> = studio.app.view.sample.as_ref().unwrap().lanes.iter().map(|lane| lane.tick).collect();
+    assert_eq!(ticks, [true, false, false]);
+
+    studio.run(Action::TakeStemsOff(None));
+    assert!(studio.app.stems_in_editor().is_empty());
+    assert_eq!(studio.app.undo_label(), Some("Take stems off sample"));
+    studio.run(Action::Undo);
+    assert_eq!(stems(&studio).len(), 2);
+}
+
+#[test]
+fn stems_of_the_selection_are_silent_outside_it() {
+    let mut studio = stereo_on_the_bench(&[0.5, 0.5, 0.5, 0.5], &[0.5, 0.5, 0.5, 0.5]);
+    studio.run(Action::SelectInSample { from: 1, to: 3 });
+    make_stems(&mut studio, StemWay::CentreAndSides, false);
+    assert_eq!(stems(&studio)[0].1, [0.0, 0.5, 0.5, 0.0, 0.0, 0.5, 0.5, 0.0]);
+}
+
+#[test]
+fn stems_are_for_a_stereo_sample_on_the_bench() {
+    let mut studio = on_the_bench(&ramp(100));
+    make_stems(&mut studio, StemWay::CentreAndSides, true);
+    assert_eq!(studio.app.status, "A sample with one channel has no centre and no sides");
+    assert!(studio.app.stems_in_editor().is_empty() && studio.app.view.stems.is_some(), "the dialog stays");
+
+    let mut studio = editing(&ramp(100)).0;
+    studio.run(Action::ShowStems(true));
+    assert_eq!(studio.app.status, "Stems are for a sample on the bench: load the file to the bench first");
+    assert!(studio.app.view.stems.is_none());
+}
+
+#[test]
+fn the_stems_of_a_bench_sample_are_in_temporary_files_and_are_saved_when_the_sample_is_kept() {
+    let mut studio = stereo_on_the_bench(&ramp(100), &sine(440.0, 100));
+    make_stems(&mut studio, StemWay::CentreAndSides, true);
+    let made = stems(&studio);
+    let file = |studio: &Studio, stem: usize| {
+        studio.folder.join("bench").join(format!("{}.wav", studio.app.stems_in_editor()[stem].hash))
+    };
+    assert!(file(&studio, 0).exists() && file(&studio, 1).exists());
+
+    // The question at the save counts the stems: three sounds of 100 frames, 2 channels, 4 bytes.
+    let path = studio.folder.join("Song.noot");
+    studio.run(Action::SaveAs(path.clone()));
+    assert!(studio.app.dialog.clone().unwrap().text.ends_with("2.4 kB more."), "{:?}", studio.app.dialog);
+    studio.run(Action::SaveBench { path: path.clone(), keep: true });
+    studio.app.wait();
+
+    // Another run of the program, with no temporary files: the stems are in the project file.
+    let mut next = Studio::new();
+    next.run(Action::Open(path));
+    next.app.wait();
+    next.run(Action::ShowSample(Place::Bench(next.app.doc().bench[0].id)));
+    assert_eq!(stems(&next), made);
+}
+
+#[test]
+fn hits_and_tones_puts_the_drum_hits_in_one_stem_and_a_held_note_in_the_other() {
+    // A held note of 220 Hz, and a short burst of noise four times a second.
+    let note: Vec<f32> = sine(220.0, 48_000).iter().map(|v| v * 0.6).collect();
+    let mut seed = 1u32;
+    let mut noise = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / (1 << 23) as f32 - 1.0
+    };
+    let bursts: Vec<f32> = (0..48_000).map(|i| if i % 12_000 < 240 { 0.6 * noise() } else { 0.0 }).collect();
+    let mix: Vec<f32> = note.iter().zip(&bursts).map(|(note, burst)| note + burst).collect();
+    let mut studio = on_the_bench(&mix);
+    make_stems(&mut studio, StemWay::HitsAndTones, true);
+
+    let made = stems(&studio);
+    assert_eq!((made[0].0.as_str(), made[1].0.as_str(), made.len()), ("hits", "tones", 2));
+    let (hits, tones) = (&made[0].1, &made[1].1);
+    // The two stems add up to the sample.
+    for frame in 0..48_000 {
+        assert!((hits[frame] + tones[frame] - mix[frame]).abs() < 1e-4, "frame {frame}");
+    }
+    // How much of one sound is not in another, as a share of its energy.
+    let energy = |wave: &[f32]| wave.iter().map(|v| (*v as f64).powi(2)).sum::<f64>();
+    let missing = |has: &[f32], wanted: &[f32]| {
+        let left: Vec<f32> = has.iter().zip(wanted).map(|(has, wanted)| wanted - has).collect();
+        energy(&left) / energy(wanted)
+    };
+    assert!(missing(tones, &note) < 0.02, "the note is in the tones: {}", missing(tones, &note));
+    assert!(missing(hits, &bursts) < 0.1, "the bursts are in the hits: {}", missing(hits, &bursts));
+    assert_eq!(studio.app.status, "song.wav has 2 stems now, each a lane under it");
+    assert_eq!(studio.app.undo_label(), Some("Make stems: hits and tones"));
+    assert!(studio.app.stems_at_work().is_none());
+}
+
+#[test]
+fn the_making_of_stems_says_how_far_it_is_and_can_be_stopped() {
+    let mut studio = on_the_bench(&sine(220.0, 480_000));
+    studio.run(Action::ShowStems(true));
+    studio.run(Action::MakeStems);
+    let (doing, done, _) = studio.app.stems_at_work().unwrap();
+    assert_eq!(doing, "Making the hits and the tones of song.wav");
+    assert!((0.0..1.0).contains(&done));
+    // One at a time.
+    studio.run(Action::MakeStems);
+    assert_eq!(studio.app.status, "Wait, or stop this first: Making the hits and the tones of song.wav");
+
+    studio.run(Action::StopStems);
+    assert_eq!(studio.app.status, "Stopped: Making the hits and the tones of song.wav");
+    studio.app.wait();
+    assert!(studio.app.stems_in_editor().is_empty() && studio.app.stems_at_work().is_none());
+    assert_eq!(studio.app.status, "Stopped: Making the hits and the tones of song.wav");
+}
+
+#[test]
+fn a_sample_that_is_changed_while_its_stems_are_made_does_not_get_them() {
+    let mut studio = stereo_on_the_bench(&ramp(100), &sine(440.0, 100));
+    studio.run(Action::ShowStems(true));
+    studio.run(Action::SetStemWay(StemWay::CentreAndSides));
+    studio.run(Action::MakeStems);
+    edit(&mut studio, SampleEdit::Reverse);
+    studio.app.wait();
+    assert!(studio.app.stems_in_editor().is_empty());
+    assert_eq!(studio.app.status, "song.wav was changed in the meantime, so it did not get the stems");
+}
+
+/// Reads a file as a stem of the sample in the editor.
+fn add_stem(studio: &mut Studio, name: &str, channels: &[&[f32]]) {
+    let path = wav_file(studio, name, 32, channels);
+    studio.run(Action::LoadStemFile(path));
+    studio.app.wait();
+}
+
+/// A sample of 1000 frames on the bench, 0.000, 0.001 and so on, with two stems from files:
+/// "drums" is the sample upside down, and "bass" is 0.5 at every frame.
+fn with_two_stems() -> Studio {
+    let mut studio = on_the_bench(&ramp(1000));
+    let down: Vec<f32> = ramp(1000).iter().map(|v| -v).collect();
+    add_stem(&mut studio, "drums.wav", &[&down]);
+    add_stem(&mut studio, "bass.wav", &[&[0.5; 1000]]);
+    studio
+}
+
+/// The sound of a lane of the sample in the editor: lane 0 is the sample itself, and lane 1
+/// its first stem.
+fn lane(studio: &Studio, lane: usize) -> Vec<f32> {
+    if lane == 0 { wave(studio) } else { stems(studio)[lane - 1].1.clone() }
+}
+
+fn switch(studio: &mut Studio, lane: usize, switch: LaneSwitch) {
+    studio.run(Action::SwitchLane { lane, switch });
+}
+
+fn ticks(studio: &Studio) -> Vec<bool> {
+    studio.app.view.sample.as_ref().unwrap().lanes.iter().map(|lane| lane.tick).collect()
+}
+
+#[test]
+fn each_stem_file_is_a_lane_and_a_file_of_the_same_name_takes_the_place_of_its_lane() {
+    let mut studio = with_two_stems();
+    let names: Vec<String> = stems(&studio).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, ["drums", "bass"], "a stem has the name of its file");
+    assert_eq!(studio.app.status, "bass is a stem of song.wav now: a lane under it");
+    assert_eq!(studio.app.undo_label(), Some("Add stem bass"));
+    assert_eq!(ticks(&studio), [true, false, false], "the sample itself is ticked at first");
+
+    add_stem(&mut studio, "drums.wav", &[&[0.125; 1000]]);
+    assert_eq!(stems(&studio).len(), 2);
+    assert_eq!(lane(&studio, 1)[..3], [0.125; 3]);
+
+    // From the dialog, the file is chosen in the file list. The dialog stays for the next file.
+    let path = wav_file(&studio, "voice.wav", 32, &[&[0.75; 1000]]);
+    studio.run(Action::ShowStems(true));
+    studio.run(Action::SetStemWay(StemWay::Files));
+    studio.run(Action::MakeStems);
+    assert_eq!(studio.app.picker.as_ref().map(|picker| &picker.purpose), Some(&Purpose::Stem));
+    studio.run(Action::PickerChoose(path));
+    studio.app.wait();
+    assert_eq!((stems(&studio)[2].0.as_str(), studio.app.view.stems.is_some()), ("voice", true));
+    studio.run(Action::Undo);
+
+    // One stem is taken off. The lanes after it keep their switches.
+    switch(&mut studio, 2, LaneSwitch::Tick);
+    studio.run(Action::TakeStemsOff(Some(0)));
+    assert_eq!(studio.app.undo_label(), Some("Take stem drums off sample"));
+    assert_eq!((stems(&studio)[0].0.as_str(), ticks(&studio)), ("bass", vec![true, true]));
+}
+
+#[test]
+fn a_stem_file_gets_the_channels_and_the_length_of_the_sample_and_must_be_about_as_long() {
+    let mut studio = stereo_on_the_bench(&ramp(48_000), &ramp(48_000));
+    // One channel becomes two. A file that is a little short gets silence at its end.
+    add_stem(&mut studio, "voice.wav", &[&[0.25; 47_000]]);
+    let voice = lane(&studio, 1);
+    assert_eq!(voice.len(), 2 * 48_000);
+    assert_eq!((voice[0], voice[46_999], voice[47_000], voice[48_000]), (0.25, 0.25, 0.0, 0.25));
+
+    // A file that is a little long is cut off.
+    add_stem(&mut studio, "bass.wav", &[&[0.5; 50_000], &[0.5; 50_000]]);
+    assert_eq!(lane(&studio, 2).len(), 2 * 48_000);
+
+    add_stem(&mut studio, "drums.wav", &[&[0.5; 24_000]]);
+    assert_eq!(stems(&studio).len(), 2);
+    let why = "No stem was made: drums.wav: it is 0.5 s long, and the sample is 1.0 s long. A stem file must be as \
+               long as the sample";
+    assert_eq!(studio.app.status, why);
+}
+
+#[test]
+fn a_cut_and_a_paste_work_on_every_lane_so_that_the_lanes_stay_in_step() {
+    let mut studio = with_two_stems();
+    select(&mut studio, 100, 300);
+    edit(&mut studio, SampleEdit::Cut);
+    assert_eq!((lane(&studio, 0).len(), lane(&studio, 1).len(), lane(&studio, 2).len()), (800, 800, 800));
+    assert_eq!((lane(&studio, 0)[100], lane(&studio, 1)[100]), (0.3, -0.3));
+    assert_eq!(studio.app.undo_label(), Some("Cut from sample"));
+
+    // What was cut from each lane goes back into that lane.
+    select(&mut studio, 50, 50);
+    edit(&mut studio, SampleEdit::Paste);
+    assert_eq!((lane(&studio, 0).len(), lane(&studio, 1).len(), lane(&studio, 2).len()), (1000, 1000, 1000));
+    assert_eq!((lane(&studio, 0)[50], lane(&studio, 1)[50], lane(&studio, 2)[50]), (0.1, -0.1, 0.5));
+
+    // One undo takes the paste out of all lanes.
+    studio.run(Action::Undo);
+    assert_eq!((lane(&studio, 0).len(), lane(&studio, 1).len()), (800, 800));
+
+    select(&mut studio, 0, 400);
+    edit(&mut studio, SampleEdit::Trim);
+    assert_eq!((lane(&studio, 0).len(), lane(&studio, 1).len(), lane(&studio, 2).len()), (400, 400, 400));
+    edit(&mut studio, SampleEdit::Rate(24_000));
+    assert_eq!((lane(&studio, 0).len(), lane(&studio, 1).len(), lane(&studio, 2).len()), (200, 200, 200));
+    let rates: Vec<f64> = studio.app.stem_sounds().iter().map(|(_, sound)| sound.rate).collect();
+    assert_eq!(rates, [24_000.0, 24_000.0]);
+}
+
+#[test]
+fn what_is_pasted_from_a_sample_with_no_stems_is_silence_in_the_stems() {
+    let (mut other, _) = editing(&[0.75; 100]);
+    select(&mut other, 0, 100);
+    edit(&mut other, SampleEdit::Copy);
+    // The same program, with a sample on the bench that has a stem.
+    let path = wav_file(&other, "song.wav", 32, &[&ramp(1000)]);
+    other.run(Action::LoadToBench(path));
+    other.app.wait();
+    other.run(Action::SetSampleSnap(SnapTo::Off));
+    add_stem(&mut other, "drums.wav", &[&[0.25; 1000]]);
+    select(&mut other, 500, 500);
+    edit(&mut other, SampleEdit::Paste);
+    assert_eq!((lane(&other, 0).len(), lane(&other, 1).len()), (1100, 1100));
+    assert_eq!(
+        (lane(&other, 0)[500], lane(&other, 1)[499], lane(&other, 1)[500], lane(&other, 1)[600]),
+        (0.75, 0.25, 0.0, 0.25)
+    );
+}
+
+#[test]
+fn an_edit_that_keeps_the_length_works_on_the_lanes_that_are_ticked() {
+    let mut studio = with_two_stems();
+    // At first the sample itself is ticked, and no stem.
+    select(&mut studio, 0, 100);
+    edit(&mut studio, SampleEdit::Silence);
+    assert_eq!((lane(&studio, 0)[50], lane(&studio, 1)[50], lane(&studio, 2)[50]), (0.0, -0.05, 0.5));
+
+    // Only the bass.
+    switch(&mut studio, 0, LaneSwitch::Tick);
+    switch(&mut studio, 2, LaneSwitch::Tick);
+    let before = studio.app.sample_in_editor().unwrap().0.clone();
+    select(&mut studio, 200, 300);
+    edit(&mut studio, SampleEdit::Silence);
+    assert_eq!((lane(&studio, 0)[250], lane(&studio, 1)[250], lane(&studio, 2)[250]), (0.25, -0.25, 0.0));
+    assert_eq!(studio.app.sample_in_editor().unwrap().0, &before, "the sample itself is as it was");
+    assert_eq!(studio.app.undo_label(), Some("Silence part of sample"));
+    studio.run(Action::Undo);
+    assert_eq!(lane(&studio, 2)[250], 0.5);
+
+    // No lane.
+    switch(&mut studio, 2, LaneSwitch::Tick);
+    edit(&mut studio, SampleEdit::Reverse);
+    assert_eq!(studio.app.status, "Tick a lane first: this edit works on the lanes that are ticked");
+    assert_eq!(lane(&studio, 1)[250], -0.25);
+}
+
+#[test]
+fn reset_takes_the_stems_off_when_they_no_longer_fit_the_sample() {
+    let mut studio = with_two_stems();
+    edit(&mut studio, SampleEdit::Reverse);
+    studio.run(Action::ResetSample);
+    assert_eq!(stems(&studio).len(), 2, "the sample is as long as it was");
+
+    select(&mut studio, 0, 500);
+    edit(&mut studio, SampleEdit::Trim);
+    assert_eq!(lane(&studio, 1).len(), 500);
+    studio.run(Action::ResetSample);
+    assert_eq!((wave(&studio).len(), stems(&studio).len()), (1000, 0));
+    assert_eq!(studio.app.status, "The stems were taken off: they do not fit the sample as it was loaded");
+    studio.run(Action::Undo);
+    assert_eq!((wave(&studio).len(), stems(&studio).len()), (500, 2), "one undo brings the stems back");
+}
+
+#[test]
+fn the_switches_s_and_m_choose_the_lanes_that_are_heard() {
+    let mut studio = with_two_stems();
+    select(&mut studio, 100, 600);
+    let heard = |studio: &mut Studio| {
+        studio.run(Action::PlaySample);
+        let first = studio.sound(16)[0];
+        studio.run(Action::StopPreview);
+        studio.sound(4800);
+        first
+    };
+    let lit = |studio: &Studio| [0, 1, 2].map(|lane| studio.app.lane_heard(lane));
+    assert_eq!((heard(&mut studio), lit(&studio)), (0.1, [true, true, true]), "the sample itself");
+
+    switch(&mut studio, 2, LaneSwitch::Solo);
+    assert_eq!((heard(&mut studio), lit(&studio)), (0.5, [false, false, true]), "the bass alone");
+    switch(&mut studio, 1, LaneSwitch::Solo);
+    assert_eq!((heard(&mut studio), lit(&studio)), (0.4, [false, true, true]), "the drums and the bass");
+    switch(&mut studio, 1, LaneSwitch::Solo);
+    switch(&mut studio, 2, LaneSwitch::Solo);
+
+    // With a stem that is not to be heard, the other stems are heard: the sample has all of them in it.
+    switch(&mut studio, 1, LaneSwitch::Mute);
+    assert_eq!((heard(&mut studio), lit(&studio)), (0.5, [false, false, true]));
+    switch(&mut studio, 2, LaneSwitch::Mute);
+    assert_eq!((heard(&mut studio), lit(&studio)), (0.0, [false, false, false]), "silence");
+}
+
+#[test]
+fn a_switch_changes_what_is_heard_from_where_the_playing_is() {
+    let mut studio = with_two_stems();
+    let hash = studio.app.sample_in_editor().unwrap().0.hash.clone();
+    select(&mut studio, 100, 600);
+    switch(&mut studio, 2, LaneSwitch::Solo);
+    studio.run(Action::PlaySample);
+    studio.sound(256);
+    assert_eq!(studio.app.auditioning(), Some((&Audition::Editor(hash.clone()), 356)), "the place in the sample");
+
+    switch(&mut studio, 2, LaneSwitch::Solo);
+    assert_eq!(studio.app.auditioning(), Some((&Audition::Editor(hash.clone()), 356)), "it goes on from there");
+    // It plays to the end of the selection, as before.
+    studio.sound(200);
+    assert_eq!(studio.app.auditioning(), Some((&Audition::Editor(hash), 556)));
+    studio.sound(100);
+    studio.app.tick();
+    assert_eq!(studio.app.auditioning(), None);
+}
+
+#[test]
+fn a_send_takes_each_piece_from_each_ticked_lane_and_names_it_by_its_lane() {
+    let mut studio = with_two_stems();
+    let player = studio.add_wired("noot.sampler");
+    select(&mut studio, 500, 500);
+    studio.run(Action::AddSlice);
+    // The drums and the bass, and not the sample itself.
+    switch(&mut studio, 0, LaneSwitch::Tick);
+    switch(&mut studio, 1, LaneSwitch::Tick);
+    switch(&mut studio, 2, LaneSwitch::Tick);
+    studio.run(Action::ShowSend(true));
+    let sending = studio.app.view.send.clone().unwrap();
+    studio.run(Action::SetSend(Sending { to: SendTo::Module(player), fade: false, ..sending }));
+    let plan = studio.app.send_plan().unwrap();
+    let names: Vec<&str> = plan.pieces.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["song - drums - 1", "song - drums - 2", "song - bass - 1", "song - bass - 2"]);
+    assert_eq!((plan.samples, plan.lanes.len()), (4, 2));
+
+    studio.run(Action::SendNow);
+    assert_eq!(studio.app.status, "The 2 slices of 2 lanes are in slots 1 to 4 of Sample player");
+    assert_eq!(studio.app.undo_label(), Some("Send 2 slices of 2 lanes to Sample player"));
+    let sound = |slot: usize| studio.app.sample(player, slot).unwrap().data.clone();
+    assert_eq!((sound(0).len(), sound(1)[0], sound(2)[0], sound(3)[499]), (500, -0.5, 0.5, 0.5));
+
+    // With no lane ticked there is nothing to send.
+    switch(&mut studio, 1, LaneSwitch::Tick);
+    switch(&mut studio, 2, LaneSwitch::Tick);
+    studio.run(Action::ShowSend(true));
+    studio.run(Action::SendNow);
+    assert_eq!(studio.app.status, "Tick a lane first: a send takes its pieces from the lanes that are ticked");
+}
+
+#[test]
+fn a_send_to_one_slot_of_a_beat_slicer_makes_one_sample_of_each_ticked_lane() {
+    let mut studio = with_two_stems();
+    let slicer = studio.add_wired("noot.slicer");
+    select(&mut studio, 250, 250);
+    studio.run(Action::AddSlice);
+    switch(&mut studio, 1, LaneSwitch::Tick);
+    studio.run(Action::ShowSend(true));
+    let sending = studio.app.view.send.clone().unwrap();
+    studio.run(Action::SetSend(Sending { to: SendTo::Module(slicer), one_slot: true, fade: false, ..sending }));
+    assert_eq!(studio.app.send_plan().unwrap().samples, 2, "the sample itself and the drums");
+    studio.run(Action::SendNow);
+
+    let slots = &studio.app.doc().module(slicer).unwrap().samples;
+    let slot = |slot: usize| slots[slot].clone().unwrap();
+    assert_eq!((slot(0).name.as_str(), slot(1).name.as_str()), ("song - slices", "song - drums - slices"));
+    assert_eq!((&slot(0).slices, &slot(1).slices), (&vec![250], &vec![250]));
+    assert_eq!(studio.app.sample(slicer, 1).unwrap().data[999], -0.999);
 }
 
 // ---- Peak tables

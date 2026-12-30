@@ -93,6 +93,8 @@ pub enum Purpose {
     SampleCopy,
     /// A sample for the bench of the sample editor.
     Bench,
+    /// A file that is a stem of the sample in the sample editor.
+    Stem,
     /// The file the settings of a module are written to, as a preset.
     Preset {
         module: Id,
@@ -136,6 +138,17 @@ pub(crate) enum Done {
         session: u64,
         hash: String,
         found: crate::beats::Found,
+    },
+    /// The stems that were made of the bench sample with this id, when its sound had this
+    /// hash.
+    SampleStems {
+        session: u64,
+        serial: u64,
+        bench: Id,
+        hash: String,
+        label: String,
+        all: bool,
+        result: Result<Vec<crate::stems::Made>, String>,
     },
     /// A sample read from a file for the bench of the sample editor.
     ForBench {
@@ -302,6 +315,9 @@ impl App {
         // A bench sample that is not kept in the project is there while its temporary file is:
         // until the program closes, and after a crash.
         doc.bench.retain(|one| one.keep || self.bench_file(&one.sample.hash).exists());
+        for one in doc.bench.iter_mut().filter(|one| !one.keep) {
+            one.stems.retain(|stem| self.bench_file(&stem.hash).exists());
+        }
         self.bench_in_project.clear();
         self.bench_asked.clear();
         self.session += 1;
@@ -321,6 +337,7 @@ impl App {
         self.waves.clear();
         self.hits.clear();
         self.detecting = None;
+        self.end_stem_job();
         let split = !self.doc.keyboard.is_empty();
         self.view = View { tab: self.view.tab, full_screen: self.view.full_screen, split, ..View::default() };
         (self.dialog, self.picker, self.dragging) = (None, None, None);
@@ -443,8 +460,8 @@ impl App {
         // The sounds of the bench samples that are not kept in the project are in temporary files.
         let loose = self.doc.bench.iter().filter(|one| !one.keep);
         let on_bench: Vec<(String, PathBuf)> = loose
-            .flat_map(|one| [&one.sample.hash, &one.sample.original])
-            .map(|hash| (hash.clone(), self.bench_file(hash)))
+            .flat_map(|one| one.sounds())
+            .map(|hash| (hash.to_string(), self.bench_file(hash)))
             .filter(|(_, file)| file.exists())
             .collect();
         self.bench_files.extend(on_bench.iter().map(|(hash, _)| hash.clone()));
@@ -718,6 +735,9 @@ impl App {
                 Err(why) => self.status = format!("{name} was not loaded: {why}"),
             },
             Done::Beats { session, hash, found } if session == self.session => self.found_beats(hash, found),
+            Done::SampleStems { session, serial, bench, hash, label, all, result } if session == self.session => {
+                self.stems_made((serial, bench, hash), label, all, result)
+            }
             Done::ForBench { session, name, result } if session == self.session => match result {
                 Ok((stored, sound, sample)) => self.sample_onto_bench(stored, sound, sample),
                 Err(why) => self.status = format!("{name} was not loaded: {why}"),
@@ -808,7 +828,9 @@ impl App {
 
     pub(crate) fn browse(&mut self, purpose: Purpose) {
         let remembered = match purpose {
-            Purpose::Sample { .. } | Purpose::SampleCopy | Purpose::Bench => self.settings.samples.clone(),
+            Purpose::Sample { .. } | Purpose::SampleCopy | Purpose::Bench | Purpose::Stem => {
+                self.settings.samples.clone()
+            }
             // A folder for the presets of each kind of module.
             Purpose::Preset { module } => {
                 self.doc.module(module).map(|m| self.presets().join(&m.kind)).inspect(|folder| {
@@ -842,7 +864,7 @@ impl App {
                         Purpose::Sample { .. } if for_a_bank => {
                             e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("zip"))
                         }
-                        Purpose::Sample { .. } | Purpose::Bench => is_sound_file(&e.path()),
+                        Purpose::Sample { .. } | Purpose::Bench | Purpose::Stem => is_sound_file(&e.path()),
                         Purpose::SampleCopy => crate::format_of(&e.path()) == Some(crate::Format::Wav),
                         Purpose::Render => crate::format_of(&e.path()).is_some(),
                         Purpose::Preset { .. } => e.path().extension().is_some_and(|x| x == crate::PRESET),
@@ -876,6 +898,10 @@ impl App {
             Purpose::Bench => {
                 self.settings.samples = folder;
                 self.run(Action::LoadToBench(path));
+            }
+            Purpose::Stem => {
+                self.settings.samples = folder;
+                self.run(Action::LoadStemFile(path));
             }
             Purpose::SampleCopy => {
                 self.settings.samples = folder;

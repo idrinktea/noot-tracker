@@ -728,3 +728,97 @@ fn reset_puts_the_sound_back_as_it_was_loaded() {
     assert_eq!(wave(&display), loaded);
     assert_eq!(display.app.undo_label(), Some("Reset sample"));
 }
+
+// ---- Stems and lanes
+
+/// The drum loop with its hits and its tones as two stems.
+fn with_stems() -> Display {
+    let mut display = a_drum_loop();
+    display.click_on("Stems");
+    display.click_on("Make the stems");
+    display.app.wait();
+    display.settle();
+    display
+}
+
+/// The middle of a switch on the head of the lane with this name: "S" or "M".
+fn switch_of(display: &Display, lane: &str, switch: &str) -> Pos2 {
+    let name = display.find(lane);
+    let under = |at: &Pos2| at.y > name.y && at.y < name.y + 40.0 && (at.x - name.x).abs() < 80.0;
+    display.all(switch).into_iter().find(under).unwrap_or_else(|| panic!("no {switch} under {lane}"))
+}
+
+/// The middle of the tick on the head of a lane: it is beside the switch M.
+fn tick_of(display: &Display, lane: &str) -> Pos2 {
+    switch_of(display, lane, "M") + vec2(27.0, 0.0)
+}
+
+#[test]
+fn the_dialog_stems_makes_the_hits_and_the_tones_and_each_is_a_lane_under_the_sample() {
+    let mut display = a_drum_loop();
+    assert!(display.shows("Mono") && !display.shows("Mix"));
+    display.click_on("Stems");
+    assert!(
+        display.shows("WHERE THE STEMS COME FROM") && display.shows("Stem files") && display.shows("Hits and tones")
+    );
+    assert!(display.shows("Centre and sides") && display.shows("The whole sample: 0:04"));
+
+    // While the work runs, the dialog and the right column say how far it is, each with a way
+    // to stop it. The status line says what is done too.
+    display.click_on("Make the stems");
+    assert_eq!(display.count("Making the hits and the tones of loop.wav"), 3);
+    assert_eq!(display.count("Stop"), 2);
+    display.app.wait();
+    display.settle();
+    assert!(!display.shows("WHERE THE STEMS COME FROM"), "the dialog closes when the stems are made");
+    assert!(display.shows("Mix") && display.shows("hits") && display.shows("tones") && !display.shows("Mono"));
+    assert!(display.shows("STEMS") && display.shows("2 stems") && display.shows("hits, tones"));
+    assert!(display.shows("1 lane ticked"));
+    assert_eq!(display.misfits(), Vec::<String>::new());
+}
+
+#[test]
+fn the_head_of_a_lane_has_the_switches_s_and_m_for_listening_and_a_tick() {
+    let mut display = with_stems();
+    let lanes = |display: &Display| display.app.view.sample.clone().unwrap().lanes;
+    display.click(switch_of(&display, "hits", "S"));
+    assert!(lanes(&display)[1].solo && !display.app.lane_heard(0) && display.app.lane_heard(1));
+    display.click(switch_of(&display, "hits", "S"));
+    display.click(switch_of(&display, "tones", "M"));
+    assert!(!lanes(&display)[1].solo && lanes(&display)[2].mute && !display.app.lane_heard(2));
+
+    display.click(tick_of(&display, "hits"));
+    assert!(lanes(&display)[1].tick && display.shows("2 lanes ticked"));
+    display.click(tick_of(&display, "Mix"));
+    assert!(!lanes(&display)[0].tick && display.shows("1 lane ticked"));
+}
+
+#[test]
+fn the_send_dialog_says_which_lanes_the_pieces_come_from() {
+    let mut display = with_stems();
+    display.run(Action::SelectInSample { from: 48_000, to: 96_000 });
+    assert!(display.shows("Send the selection to slots"));
+    display.click(tick_of(&display, "hits"));
+    assert!(display.shows("Send 2 samples to slots"), "the selection of each of the two ticked lanes");
+
+    display.click_on("Send 2 samples to slots");
+    assert!(display.shows("From the ticked lanes: Mix, hits") && display.shows("Send 2 samples"));
+    let (summary, _) = display.starting("The selection goes");
+    assert!(summary.starts_with("The selection goes from each of 2 lanes to the slots 1 to 2 of a new "), "{summary}");
+    display.click_on("Send 2 samples");
+    assert_eq!(display.app.doc().modules.last().unwrap().samples.iter().flatten().count(), 2);
+}
+
+#[test]
+fn the_dialog_stems_takes_a_stem_off_or_all_of_them() {
+    let mut display = with_stems();
+    display.click_on("Stems");
+    assert!(display.shows("THE STEMS OF LOOP.WAV") && display.count("Take off") == 2);
+    display.click(display.all("Take off")[0]);
+    assert_eq!(display.app.stems_in_editor().len(), 1);
+    assert!(display.shows("tones") && display.count("Take off") == 1);
+    display.click_on("Take all stems off");
+    assert!(display.app.stems_in_editor().is_empty());
+    display.click_on("Close");
+    assert!(display.shows("Mono") && !display.shows("Mix") && !display.shows("STEMS"));
+}

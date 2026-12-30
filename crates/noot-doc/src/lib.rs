@@ -433,6 +433,27 @@ pub struct BenchSample {
     /// It is saved with the project. One that is not kept is gone when the project is closed.
     #[serde(default)]
     pub keep: bool,
+    /// The parts of the mix that the sample is, each a sound as long as the sample: the
+    /// drums, the bass, the voice. The sample editor shows each as a lane under the sample.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stems: Vec<Stem>,
+}
+
+impl BenchSample {
+    /// The hash of each sound that the sample needs: its own, the one it was loaded as, and
+    /// those of its stems.
+    pub fn sounds(&self) -> impl Iterator<Item = &str> {
+        let own = [self.sample.hash.as_str(), self.sample.original.as_str()];
+        own.into_iter().chain(self.stems.iter().map(|stem| stem.hash.as_str())).filter(|hash| !hash.is_empty())
+    }
+}
+
+/// One part of a mix: a sound in the sample store that is as long as the sample it is a
+/// stem of.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Stem {
+    pub name: String,
+    pub hash: String,
 }
 
 /// A sample in the project's sample store.

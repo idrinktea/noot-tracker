@@ -122,10 +122,7 @@ fn samples_of(doc: &Document) -> impl Iterator<Item = &str> {
 
 /// The sounds of the bench of the sample editor: each as it is, and as it was loaded.
 fn samples_of_bench(bench: &[noot_doc::BenchSample]) -> impl Iterator<Item = &str> {
-    bench
-        .iter()
-        .flat_map(|one| [one.sample.hash.as_str(), one.sample.original.as_str()])
-        .filter(|hash| !hash.is_empty())
+    bench.iter().flat_map(|one| one.sounds())
 }
 
 /// The samples a step needs so that it can be undone and done again.

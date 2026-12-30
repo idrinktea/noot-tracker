@@ -1224,7 +1224,7 @@ impl Edit {
     /// Puts a sample on the bench, after the ones that are there.
     pub fn add_to_bench(&mut self, sample: SampleRef) -> Id {
         let id = self.new_id();
-        self.change_bench(|bench| bench.push(BenchSample { id, sample, keep: false })).unwrap();
+        self.change_bench(|bench| bench.push(BenchSample { id, sample, keep: false, stems: Vec::new() })).unwrap();
         id
     }
 

@@ -1,9 +1,10 @@
 //! The sample editor: what it shows, and its edits. A sample is never changed. Each edit
 //! makes a new version and points the slot at it, so undo goes back to the version before.
 
+use crate::stems::set_stems;
 use crate::{Action, App, Dialog, SnapTo, Tab};
 use noot_core::Sample;
-use noot_doc::{Edit, Id, SampleRef};
+use noot_doc::{Edit, Id, SampleRef, Stem};
 use noot_storage::StoredSample;
 use std::f64::consts::PI;
 use std::ops::Range;
@@ -39,6 +40,12 @@ pub(crate) fn put(e: &mut Edit, place: Place, sample: SampleRef) -> Result<(), S
     }
 }
 
+/// Where each place of a sound is after an edit. None for a place that the edit took away.
+type Moved = std::rc::Rc<dyn Fn(usize) -> Option<usize>>;
+/// What an edit makes of a sound: the name of the edit, the new sound, where the places of
+/// the old one are in it, and what is selected afterwards.
+type Change = (String, Sample, Moved, (usize, usize));
+
 /// What the sample editor shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SampleView {
@@ -63,6 +70,8 @@ pub struct SampleView {
     /// The slices that are picked, in the order they were picked: 0 is the slice the sample
     /// starts with. Fades, reverse, normalise and gain work on each of them by itself.
     pub slices: Vec<usize>,
+    /// The lanes of a sample with stems, the sample itself first.
+    pub lanes: Vec<crate::stems::LaneView>,
 }
 
 /// The markers with one of them moved, no further than the markers on either side of it.
@@ -220,7 +229,7 @@ fn at_rate(sample: &Sample, rate: u32) -> Sample {
 
 /// A copied piece as another sample can take it: with that sample's number of channels, at
 /// its rate.
-fn like(piece: &Sample, other: &Sample) -> Sample {
+pub(crate) fn like(piece: &Sample, other: &Sample) -> Sample {
     let frames = piece.frames();
     let channel = |c: usize| &piece.data[c * frames..][..frames];
     let data: Vec<f32> = match (piece.channels as usize, other.channels as usize) {
@@ -375,7 +384,7 @@ impl App {
     /// Keeps the sound of a bench sample that is not kept in the project: in a temporary
     /// file, so that the project file stays small. If the file cannot be written, the sound
     /// goes with the next save.
-    fn keep_for_bench(&mut self, stored: StoredSample) {
+    pub(crate) fn keep_for_bench(&mut self, stored: StoredSample) {
         if self.bench_files.contains(&stored.hash) {
             return;
         }
@@ -395,9 +404,7 @@ impl App {
         }
         let kept = self.doc.bench.iter().filter(|one| one.keep);
         let wanted: Vec<(String, String)> = kept
-            .flat_map(|one| {
-                [&one.sample.hash, &one.sample.original].map(|hash| (hash.clone(), one.sample.name.clone()))
-            })
+            .flat_map(|one| one.sounds().map(|hash| (hash.to_string(), one.sample.name.clone())))
             .filter(|(hash, _)| self.bench_files.contains(hash) && !self.bench_in_project.contains(hash))
             .collect();
         for (hash, name) in wanted {
@@ -434,11 +441,12 @@ impl App {
             return false;
         }
         let names: Vec<&str> = loose.iter().map(|one| one.sample.name.as_str()).collect();
-        let size: usize = loose
+        // A stem is as much to save as the sample it is a stem of.
+        let now = loose
             .iter()
-            .filter_map(|one| self.samples.get(&one.sample.hash))
-            .map(|s| s.data.len() * s.bits as usize / 8)
-            .sum();
+            .flat_map(|one| std::iter::once(&one.sample.hash).chain(one.stems.iter().map(|stem| &stem.hash)));
+        let size: usize =
+            now.filter_map(|hash| self.samples.get(hash)).map(|s| s.data.len() * s.bits as usize / 8).sum();
         let (title, it) = match names[..] {
             [one] => (format!("{one} is on the bench, and is not kept in the project"), "it"),
             _ => (format!("{} samples are on the bench, and are not kept in the project", names.len()), "them"),
@@ -516,7 +524,10 @@ impl App {
             fade: 0.0,
             sensitivity: 0.5,
             slices: Vec::new(),
+            lanes: Vec::new(),
         });
+        self.view.stems = None;
+        self.keep_lanes_in_step();
         self.view.tab = Tab::Sample;
     }
 
@@ -677,10 +688,16 @@ impl App {
     /// and its loop stay where they are, as far as they fit the sound.
     pub(crate) fn reset_sample(&mut self) {
         let (Some(view), Some((wanted, _))) = (self.view.sample.clone(), self.sample_in_editor()) else { return };
-        let Some(frames) = self.samples.get(&wanted.original).map(|sound| sound.frames()) else {
+        let Some(loaded) = self.samples.get(&wanted.original) else {
             self.status = "The sample is as it was loaded".into();
             return;
         };
+        let frames = loaded.frames();
+        // Stems are as long as the sample. Stems that are not as long as the sample was when
+        // it was loaded, or are of another kind, go.
+        let fits =
+            |stem: &Arc<Sample>| (stem.frames(), stem.rate, stem.channels) == (frames, loaded.rate, loaded.channels);
+        let stems_fit = self.stem_sounds().iter().all(|(_, stem)| fits(stem));
         let sample = SampleRef {
             hash: wanted.original.clone(),
             name: wanted.name.clone(),
@@ -694,8 +711,18 @@ impl App {
         if matches!(self.audition, Some(crate::Audition::Editor(_))) {
             self.stop_audition();
         }
-        if self.edit("Reset sample", |e| put(e, view.place, sample)) {
+        let both = |e: &mut Edit| {
+            put(e, view.place, sample)?;
+            match (stems_fit, view.place) {
+                (false, Place::Bench(id)) => e.change_bench(|all| set_stems(all, id, &[])),
+                _ => Ok(()),
+            }
+        };
+        if self.edit("Reset sample", both) {
             self.view.sample = Some(SampleView { selection: (0, 0), shown: (0, frames), ..view });
+            if !stems_fit {
+                self.status = "The stems were taken off: they do not fit the sample as it was loaded".into();
+            }
         }
     }
 
@@ -705,17 +732,17 @@ impl App {
         }
     }
 
-    pub(crate) fn edit_sample(&mut self, edit: SampleEdit) {
+    /// What an edit makes of one sound: the sample in the editor, or one of its stems. With
+    /// the sound are the name of the edit, where each place of the old sound is in the new
+    /// one, and what is selected afterwards. `clip` is what a paste puts in.
+    fn edited(
+        edit: SampleEdit,
+        sound: &Sample,
+        wanted: &SampleRef,
+        view: &SampleView,
+        clip: Option<&Sample>,
+    ) -> Result<Change, String> {
         use SampleEdit::*;
-        let Some((wanted, sound)) = self.sample_in_editor().map(|(wanted, sound)| (wanted.clone(), sound.clone()))
-        else {
-            return;
-        };
-        // What is being heard is the sample as it was.
-        if matches!(self.audition, Some(crate::Audition::Editor(_))) {
-            self.stop_audition();
-        }
-        let view = self.view.sample.clone().expect("there is a sample in it");
         let (a, b) = view.selection;
         let cut = b - a;
         // With nothing selected, an edit that keeps the length is for each picked slice by
@@ -739,136 +766,200 @@ impl App {
         let unmoved = |place: usize| Some(place);
         // What the edit makes of the sound, where each place of the old sound is in the new
         // one, and what is selected afterwards.
-        type Moved = Box<dyn Fn(usize) -> Option<usize>>;
-        let (label, new, moved, selection): (String, Sample, Moved, (usize, usize)) = match edit {
-            Trim | Cut | Copy | Delete if cut == 0 => {
-                self.status = "Select a part of the sample first".into();
-                return;
-            }
-            Copy => {
-                self.sample_clip = Some(part_of(&sound, a..b));
-                self.status = format!("Copied {:.3} s", seconds(cut));
-                return;
-            }
+        let (label, new, moved, selection): Change = match edit {
+            Trim | Cut | Copy | Delete if cut == 0 => return Err("Select a part of the sample first".into()),
+            // A copy changes nothing.
+            Copy => return Err(format!("Copied {:.3} s", seconds(cut))),
             Trim => {
                 let moved = move |place: usize| (a..=b).contains(&place).then(|| place - a);
-                ("Trim sample".into(), part_of(&sound, a..b), Box::new(moved), (0, cut))
+                ("Trim sample".into(), part_of(sound, a..b), std::rc::Rc::new(moved), (0, cut))
             }
             Cut | Delete => {
-                if edit == Cut {
-                    self.sample_clip = Some(part_of(&sound, a..b));
-                }
                 let moved = move |place: usize| match place {
                     before if before <= a => Some(before),
                     after if after >= b => Some(after - cut),
                     _ => None,
                 };
                 let label = if edit == Cut { "Cut from sample" } else { "Delete from sample" };
-                (label.into(), without(&sound, a..b), Box::new(moved), (a, a))
+                (label.into(), without(sound, a..b), std::rc::Rc::new(moved), (a, a))
             }
             Paste => {
-                let Some(piece) = &self.sample_clip else {
-                    self.status = "There is nothing to paste: nothing was copied from a sample".into();
-                    return;
+                let Some(piece) = clip else {
+                    return Err("There is nothing to paste: nothing was copied from a sample".into());
                 };
-                let piece = like(piece, &sound);
+                let piece = like(piece, sound);
                 let pasted = piece.frames();
                 let moved = move |place: usize| match place {
                     before if before <= a => Some(before),
                     after if after >= b => Some(after - cut + pasted),
                     _ => None,
                 };
-                ("Paste into sample".into(), replaced(&sound, a..b, &piece), Box::new(moved), (a, a + pasted))
+                ("Paste into sample".into(), replaced(sound, a..b, &piece), std::rc::Rc::new(moved), (a, a + pasted))
             }
             FadeIn => {
                 let starts: Vec<_> = parts.iter().map(|part| part.start..part.start + fade(part)).collect();
-                let new = scaled(&sound, &starts, |i, length| i as f32 / length as f32);
-                ("Fade sample in".into(), new, Box::new(unmoved), view.selection)
+                let new = scaled(sound, &starts, |i, length| i as f32 / length as f32);
+                ("Fade sample in".into(), new, std::rc::Rc::new(unmoved), view.selection)
             }
             FadeOut => {
                 let ends: Vec<_> = parts.iter().map(|part| part.end - fade(part)..part.end).collect();
-                let new = scaled(&sound, &ends, |i, length| 1.0 - (i + 1) as f32 / length as f32);
-                ("Fade sample out".into(), new, Box::new(unmoved), view.selection)
+                let new = scaled(sound, &ends, |i, length| 1.0 - (i + 1) as f32 / length as f32);
+                ("Fade sample out".into(), new, std::rc::Rc::new(unmoved), view.selection)
             }
             Reverse => {
-                let new = remade(&sound, |wave| {
+                let new = remade(sound, |wave| {
                     let mut wave = wave.to_vec();
                     parts.iter().for_each(|part| wave[part.clone()].reverse());
                     wave
                 });
-                ("Reverse sample".into(), new, Box::new(unmoved), view.selection)
+                ("Reverse sample".into(), new, std::rc::Rc::new(unmoved), view.selection)
             }
             Silence => {
                 if cut == 0 && view.slices.is_empty() {
-                    self.status = "Select the part that is to be silent first".into();
-                    return;
+                    return Err("Select the part that is to be silent first".into());
                 }
-                let new = scaled(&sound, &parts, |_, _| 0.0);
-                ("Silence part of sample".into(), new, Box::new(unmoved), view.selection)
+                let new = scaled(sound, &parts, |_, _| 0.0);
+                ("Silence part of sample".into(), new, std::rc::Rc::new(unmoved), view.selection)
             }
             Normalise => {
                 // A steady offset is where a channel is on average: all of the channel, so
                 // that a low note in a short part is not taken for one.
                 let mean =
                     |wave: &[f32]| (wave.iter().map(|v| *v as f64).sum::<f64>() / wave.len().max(1) as f64) as f32;
-                let offsets: Vec<f32> = channels(&sound).map(mean).collect();
+                let offsets: Vec<f32> = channels(sound).map(mean).collect();
                 let peak = |part: &Range<usize>| {
                     let centred = |(wave, offset): (&[f32], &f32)| {
                         wave[part.clone()].iter().fold(0.0, |peak: f32, v| peak.max((v - offset).abs()))
                     };
-                    channels(&sound).zip(&offsets).map(centred).fold(0.0, f32::max)
+                    channels(sound).zip(&offsets).map(centred).fold(0.0, f32::max)
                 };
                 // Each part comes up to full level by itself. A silent one is left as it is.
                 let loud: Vec<(&Range<usize>, f32)> =
                     parts.iter().map(|part| (part, peak(part))).filter(|(_, peak)| *peak > 0.0).collect();
                 if loud.is_empty() {
-                    self.status = "There is only silence there to normalise".into();
-                    return;
+                    return Err("There is only silence there to normalise".into());
                 }
                 let mut offsets = offsets.iter();
-                let new = remade(&sound, |wave| {
+                let new = remade(sound, |wave| {
                     let (mut wave, offset) = (wave.to_vec(), offsets.next().expect("one for each channel"));
                     for (part, peak) in &loud {
                         wave[(*part).clone()].iter_mut().for_each(|value| *value = (*value - offset) * NORMAL / peak);
                     }
                     wave
                 });
-                ("Normalise sample".into(), new, Box::new(unmoved), view.selection)
+                ("Normalise sample".into(), new, std::rc::Rc::new(unmoved), view.selection)
             }
             Gain(db) => {
-                let new = scaled(&sound, &parts, |_, _| 10f32.powf(db / 20.0));
-                (format!("Change sample gain by {db:+.1} dB"), new, Box::new(unmoved), view.selection)
+                let new = scaled(sound, &parts, |_, _| 10f32.powf(db / 20.0));
+                (format!("Change sample gain by {db:+.1} dB"), new, std::rc::Rc::new(unmoved), view.selection)
             }
             Rate(rate) => {
                 let ratio = rate as f64 / sound.rate;
                 let moved = move |place: usize| Some((place as f64 * ratio).round() as usize);
                 let selection = (moved(a).unwrap(), moved(b).unwrap());
                 let label = format!("Change sample rate to {} kHz", rate as f32 / 1000.0);
-                (label, at_rate(&sound, rate), Box::new(moved), selection)
+                (label, at_rate(sound, rate), std::rc::Rc::new(moved), selection)
             }
             Bits(bits) => {
-                let new = Sample { bits, ..remade(&sound, <[f32]>::to_vec) };
-                (format!("Change sample to {bits} bit"), new, Box::new(unmoved), view.selection)
+                let new = Sample { bits, ..remade(sound, <[f32]>::to_vec) };
+                (format!("Change sample to {bits} bit"), new, std::rc::Rc::new(unmoved), view.selection)
             }
             Crossfade => {
                 let Some((start, end)) = wanted.loop_points.map(|(start, end)| (start as usize, end as usize)) else {
-                    self.status = "Set a loop first: select the part that is to go round, then Loop".into();
-                    return;
+                    return Err("Set a loop first: select the part that is to go round, then Loop".into());
                 };
                 // No longer than the loop, and no longer than what there is before it.
                 let length = ((view.crossfade as f64 * 0.001 * sound.rate) as usize).min(start).min(end - start);
                 if length == 0 {
-                    self.status = "There is nothing before the loop to blend its end into".into();
-                    return;
+                    return Err("There is nothing before the loop to blend its end into".into());
                 }
-                let new = crossfaded(&sound, (start, end), length);
-                ("Crossfade loop".into(), new, Box::new(unmoved), view.selection)
+                let new = crossfaded(sound, (start, end), length);
+                ("Crossfade loop".into(), new, std::rc::Rc::new(unmoved), view.selection)
             }
         };
         if new.frames() == 0 {
-            self.status = "That leaves nothing of the sample".into();
-            return;
+            return Err("That leaves nothing of the sample".into());
         }
+        Ok((label, new, moved, selection))
+    }
+
+    pub(crate) fn edit_sample(&mut self, edit: SampleEdit) {
+        use SampleEdit::*;
+        let Some((wanted, sound)) = self.sample_in_editor().map(|(wanted, sound)| (wanted.clone(), sound.clone()))
+        else {
+            return;
+        };
+        // What is being heard is the sample as it was.
+        if matches!(self.audition, Some(crate::Audition::Editor(_))) {
+            self.stop_audition();
+        }
+        let view = self.view.sample.clone().expect("there is a sample in it");
+        let (a, b) = view.selection;
+        let stems: Vec<(Stem, Arc<Sample>)> = {
+            let with_sound = |stem: &Stem| Some((stem.clone(), self.samples.get(&stem.hash)?.clone()));
+            self.stems_in_editor().iter().filter_map(with_sound).collect()
+        };
+        // What is copied is copied from every lane, so that a paste keeps the lanes in step.
+        if matches!(edit, Copy | Cut) && a < b {
+            self.sample_clip = Some(part_of(&sound, a..b));
+            self.stem_clips = stems.iter().map(|(stem, sound)| (stem.name.clone(), part_of(sound, a..b))).collect();
+        }
+        // An edit that changes the length, the rate or the bits works on every lane, so that
+        // the lanes stay in step. Each other edit works on the lanes that are ticked.
+        let every = matches!(edit, Trim | Cut | Copy | Delete | Paste | Rate(_) | Bits(_));
+        let ticked = |lane: usize| every || view.lanes.get(lane).map_or(lane == 0, |lane| lane.tick);
+        let mix = match ticked(0).then(|| Self::edited(edit, &sound, &wanted, &view, self.sample_clip.as_ref())) {
+            Some(Err(why)) => {
+                self.status = why;
+                return;
+            }
+            Some(Ok(change)) => Some(change),
+            None => None,
+        };
+        let mut lanes: Vec<(usize, Change)> = Vec::new();
+        for (lane, (stem, sound)) in stems.iter().enumerate().filter(|(lane, _)| ticked(lane + 1)) {
+            // What goes into a stem is what was copied from the stem of that name. With no
+            // such stem it is silence, as long as what goes into the sample.
+            let own = self.stem_clips.iter().find(|(name, _)| *name == stem.name).map(|(_, clip)| clip);
+            let silent = |clip: &Sample| Sample { data: vec![0.0; clip.data.len()], ..part_of(clip, 0..0) };
+            let silence = self.sample_clip.as_ref().map(silent);
+            match Self::edited(edit, sound, &wanted, &view, own.or(silence.as_ref())) {
+                Ok(change) => lanes.push((lane, change)),
+                // A lane that the edit can do nothing with is left as it is.
+                Err(why) if mix.is_none() && lanes.is_empty() => self.status = why,
+                Err(_) => {}
+            }
+        }
+        let Some((label, moved, selection)) = mix
+            .as_ref()
+            .or(lanes.first().map(|(_, change)| change))
+            .map(|(label, _, moved, selection)| (label.clone(), moved.clone(), *selection))
+        else {
+            if !(0..=stems.len()).any(ticked) {
+                self.status = "Tick a lane first: this edit works on the lanes that are ticked".into();
+            }
+            return;
+        };
+        // A sample in a slot has no stems.
+        let (bench, kept) = match view.place {
+            Place::Bench(id) => (id, self.doc.bench.iter().any(|one| one.id == id && one.keep)),
+            Place::Slot { .. } => (0, true),
+        };
+        // Each stem that was changed is a new sound.
+        let mut new_stems: Vec<Stem> = stems.iter().map(|(stem, _)| stem.clone()).collect();
+        for (lane, (_, new, ..)) in &lanes {
+            let name = new_stems[*lane].name.clone();
+            new_stems[*lane].hash = self.keep_stem_sound(&name, new, kept);
+        }
+        let stems_changed = !lanes.is_empty();
+        let frames_before = sound.frames();
+        let Some((_, new, ..)) = mix else {
+            // Only stems were changed: the sample itself, its markers and its loop are as they were.
+            if self.edit(&label, |e| e.change_bench(|all| set_stems(all, bench, &new_stems))) {
+                self.view.sample = Some(SampleView { selection, ..view });
+            }
+            return;
+        };
         // The loop moves with the sound. A loop that has lost an end is no loop.
         let place = |at: u32| moved(at as usize).map(|at| at as u32);
         let loop_points = wanted.loop_points.and_then(|(start, end)| Some((place(start)?, place(end)?)));
@@ -887,9 +978,8 @@ impl App {
         slices.dedup();
         self.samples.insert(hash.clone(), Arc::new(new));
         let stored = StoredSample { hash: hash.clone(), name: wanted.name.clone(), bytes };
-        let kept = |id: Id| self.doc.bench.iter().any(|one| one.id == id && one.keep);
         match view.place {
-            Place::Bench(id) if !kept(id) => self.keep_for_bench(stored),
+            Place::Bench(_) if !kept => self.keep_for_bench(stored),
             _ if self.unsaved.iter().any(|sample| sample.hash == hash) => {}
             _ => self.unsaved.push(Arc::new(stored)),
         }
@@ -898,11 +988,15 @@ impl App {
         let original = if wanted.original.is_empty() { wanted.hash } else { wanted.original };
         let original = if original == hash { String::new() } else { original };
         // The grid stays on the beats that are left.
-        let grid = wanted.grid.as_ref().map(|grid| crate::grid::moved_grid(grid, sound.rate, sound.frames(), &moved));
+        let grid = wanted.grid.as_ref().map(|grid| crate::grid::moved_grid(grid, sound.rate, sound.frames(), &*moved));
         let sample = SampleRef { hash, name: wanted.name, loop_points, slices, original, grid, ..Default::default() };
-        if self.edit(&label, |e| put(e, view.place, sample)) {
+        let both = |e: &mut Edit| {
+            put(e, view.place, sample)?;
+            if stems_changed { e.change_bench(|all| set_stems(all, bench, &new_stems)) } else { Ok(()) }
+        };
+        if self.edit(&label, both) {
             // All of a sample that has changed its length is in view.
-            let shown = if frames == sound.frames() { shown } else { (0, frames) };
+            let shown = if frames == frames_before { shown } else { (0, frames) };
             self.view.sample = Some(SampleView { selection, shown, ..view });
         }
     }
@@ -928,7 +1022,7 @@ impl App {
                     view.shown = (0, frames);
                 }
             }
-            None => (self.view.sample, self.view.send) = (None, None),
+            None => (self.view.sample, self.view.send, self.view.stems) = (None, None, None),
         }
         self.find_hits_to_snap_to();
     }

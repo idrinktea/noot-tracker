@@ -50,8 +50,12 @@ pub struct Sending {
 /// What a send will do, for the dialog to show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SendPlan {
-    /// The frames of each piece in the sample, and the name that its copy gets.
+    /// The frames of each piece in the sample, and the name that its copy gets. A sample
+    /// with stems gives each piece once for each lane that is ticked, lane after lane.
     pub pieces: Vec<(String, Range<usize>)>,
+    /// The lanes that the pieces are cut from, each with its name: lane 0 is the sample
+    /// itself, lane 1 its first stem.
+    pub lanes: Vec<(usize, String)>,
     /// How many samples the pieces make: one for each, or one for all of them.
     pub samples: usize,
     /// Each slot of the module: the name of the sample that it has, and which of the new
@@ -166,28 +170,44 @@ impl App {
         let slice = |n: usize| {
             let start = if n == 0 { 0 } else { wanted.slices[n - 1] as usize };
             let name = on_a_beat(start).unwrap_or((n + 1).to_string());
-            (format!("{stem} - {name}"), start..wanted.slices.get(n).map_or(sound.frames(), |at| *at as usize))
+            (Some(name), start..wanted.slices.get(n).map_or(sound.frames(), |at| *at as usize))
         };
         let (a, b) = view.selection;
         let mut picked = view.slices.clone();
         picked.sort_unstable();
-        let pieces: Vec<(String, Range<usize>)> = match sending.what {
-            Sent::Selection if a < b => {
-                vec![(format!("{stem} - {}", on_a_beat(a).unwrap_or("selection".into())), a..b)]
-            }
+        // The frames of each piece, and what its name says of where it is from.
+        let times: Vec<(Option<String>, Range<usize>)> = match sending.what {
+            Sent::Selection if a < b => vec![(Some(on_a_beat(a).unwrap_or("selection".into())), a..b)],
             Sent::Selection => Vec::new(),
             Sent::Picked => picked.into_iter().map(slice).collect(),
             // A sample with no marker is one slice: all of it, under its own name.
-            Sent::All if wanted.slices.is_empty() => vec![(stem.into(), 0..sound.frames())],
+            Sent::All if wanted.slices.is_empty() => vec![(None, 0..sound.frames())],
             Sent::All => (0..=wanted.slices.len()).map(slice).collect(),
         };
+        // A sample with stems sends from the lanes that are ticked. The name of a piece of a
+        // stem says which stem.
+        let stems = self.stems_in_editor();
+        let ticked = |lane: &usize| stems.is_empty() || view.lanes.get(*lane).is_some_and(|lane| lane.tick);
+        let lane_name = |lane: usize| if lane == 0 { "Mix".to_string() } else { stems[lane - 1].name.clone() };
+        let lanes: Vec<(usize, String)> =
+            (0..=stems.len()).filter(ticked).map(|lane| (lane, lane_name(lane))).collect();
+        let named = |lane: &(usize, String), what: &Option<String>| {
+            let of_lane = if lane.0 == 0 { String::new() } else { format!(" - {}", lane.1) };
+            let of_place = what.as_ref().map_or(String::new(), |what| format!(" - {what}"));
+            format!("{stem}{of_lane}{of_place}")
+        };
+        let pieces: Vec<(String, Range<usize>)> = lanes
+            .iter()
+            .flat_map(|lane| times.iter().map(move |(what, frames)| (named(lane, what), frames.clone())))
+            .collect();
         let names = self.sample_slots_of(&sending.to);
-        let samples = if sending.one_slot { pieces.len().min(1) } else { pieces.len() };
+        // In one slot, the pieces of each lane are one sample.
+        let samples = if sending.one_slot { lanes.len().min(pieces.len()) } else { pieces.len() };
         let free = |slot: &usize| !sending.only_free || names[*slot].is_none();
         let takes: Vec<usize> = (sending.first..names.len()).filter(free).take(samples).collect();
         let take = |slot: usize| takes.iter().position(|at| *at == slot);
         let slots = names.iter().enumerate().map(|(slot, name)| (name.clone(), take(slot))).collect();
-        Some(SendPlan { pieces, samples, slots, left_over: samples - takes.len() })
+        Some(SendPlan { pieces, lanes, samples, slots, left_over: samples - takes.len() })
     }
 
     /// Keeps a sound that was made here with the project. Returns what a slot says of it.
@@ -211,6 +231,12 @@ impl App {
             return;
         };
         let selection = sending.what == Sent::Selection;
+        if plan.lanes.is_empty() {
+            self.status = "Tick a lane first: a send takes its pieces from the lanes that are ticked".into();
+            return;
+        }
+        // How many pieces each lane gives.
+        let times = plan.pieces.len() / plan.lanes.len();
         if plan.pieces.is_empty() {
             self.status = match sending.what {
                 Sent::Selection => "Select a part of the sample first".into(),
@@ -219,27 +245,44 @@ impl App {
             return;
         }
         if plan.left_over > 0 {
-            self.status = match selection || sending.one_slot {
-                true => "No slot is left for it".into(),
-                false => format!("No slot is left for {}", counted(plan.left_over, "slice")),
+            self.status = match ((selection || sending.one_slot) && plan.lanes.len() == 1, plan.lanes.len()) {
+                (true, _) => "No slot is left for it".into(),
+                (false, 1) => format!("No slot is left for {}", counted(plan.left_over, "slice")),
+                (false, _) => format!("No slot is left for {}", counted(plan.left_over, "sample")),
             };
             return;
         }
-        let cut = |frames: &Range<usize>| {
-            let piece = part_of(&sound, frames.clone());
+        // The sound of each lane that gives pieces.
+        let stems = self.stems_in_editor();
+        let sound_of = |lane: usize| match lane {
+            0 => Some(sound.clone()),
+            stem => self.samples.get(&stems[stem - 1].hash).cloned(),
+        };
+        let Some(sounds) = plan.lanes.iter().map(|(lane, _)| sound_of(*lane)).collect::<Option<Vec<_>>>() else {
+            return;
+        };
+        let cut = |(piece, (_, frames)): (usize, &(String, Range<usize>))| {
+            let piece = part_of(&sounds[piece / times], frames.clone());
             if sending.fade { faded(piece) } else { piece }
         };
-        let cuts: Vec<Sample> = plan.pieces.iter().map(|(_, frames)| cut(frames)).collect();
+        let cuts: Vec<Sample> = plan.pieces.iter().enumerate().map(cut).collect();
         let stem = wanted.name.rsplit_once('.').map_or(wanted.name.as_str(), |(stem, _)| stem);
         let new: Vec<SampleRef> = if sending.one_slot {
-            let mut at = 0;
-            let ends = cuts.iter().map(|piece| {
-                at += piece.frames() as u32;
-                at
-            });
-            let markers: Vec<u32> = ends.take(cuts.len() - 1).collect();
-            let name = if cuts.len() == 1 { plan.pieces[0].0.clone() } else { format!("{stem} - slices") };
-            vec![self.keep_sound(name, &joined(&cuts), markers)]
+            // Each lane is one sample, with a marker where each piece but the first begins.
+            let mut made = Vec::new();
+            for ((lane, lane_name), cuts) in plan.lanes.iter().zip(cuts.chunks(times)) {
+                let mut at = 0;
+                let ends = cuts.iter().map(|piece| {
+                    at += piece.frames() as u32;
+                    at
+                });
+                let markers: Vec<u32> = ends.take(cuts.len() - 1).collect();
+                let of_lane = if *lane == 0 { String::new() } else { format!(" - {lane_name}") };
+                let first = made.len() * times;
+                let name = if times == 1 { plan.pieces[first].0.clone() } else { format!("{stem}{of_lane} - slices") };
+                made.push(self.keep_sound(name, &joined(cuts), markers));
+            }
+            made
         } else {
             let named = plan.pieces.iter().zip(&cuts);
             named.map(|((name, _), piece)| self.keep_sound(name.clone(), piece, Vec::new())).collect()
@@ -249,10 +292,20 @@ impl App {
             new.into_iter().enumerate().map(|(n, sample)| (slot_of(n).expect("each has a slot"), sample)).collect();
         let (first, last) = (made[0].0 + 1, made[made.len() - 1].0 + 1);
         // What goes, as the step of undo says it and as the status line says it.
-        let (what, they_are) = match (selection, plan.pieces.len()) {
+        let (what, they_are) = match (selection, times) {
             (true, _) => ("the selection".to_string(), "The selection is".to_string()),
             (false, 1) => ("a slice".to_string(), "The slice is".to_string()),
             (false, n) => (format!("{n} slices"), format!("The {n} slices are")),
+        };
+        // From which lanes, when it is not from the sample itself alone.
+        let from = match &plan.lanes[..] {
+            [(0, _)] => String::new(),
+            [(_, lane)] => format!(" of the lane {lane}"),
+            lanes => format!(" of {} lanes", lanes.len()),
+        };
+        let (what, they_are) = match they_are.rsplit_once(' ') {
+            Some((they, are)) => (format!("{what}{from}"), format!("{they}{from} {are}")),
+            None => (what, they_are),
         };
         let slots = if first == last { format!("slot {first}") } else { format!("slots {first} to {last}") };
         let sent = match &sending.to {

@@ -36,10 +36,12 @@ mod freeze;
 mod grid;
 mod groups;
 mod history;
+mod hits_tones;
 mod keys;
 mod launcher;
 mod learn;
 mod letters;
+mod stems;
 pub use letters::{Grey, LetterColumn, parse_values, show_values};
 mod live;
 mod long_file;
@@ -106,6 +108,7 @@ pub use send::{SEND_KINDS, SendPlan, SendTo, Sending, Sent};
 pub use song::{Snap, display_that_fits};
 pub use split::LAST_NOTE;
 pub use start::{COLUMN, EMPTY, TEMPLATES, Template};
+pub use stems::{LaneSwitch, LaneView, STEM_WAYS, StemWay, StemsDialog};
 pub use voice::{ALL_BEATS, Voice, VoiceView};
 
 /// How many readings of the output of a module are kept for its wave to be drawn from: four
@@ -383,6 +386,8 @@ pub struct View {
     pub sample: Option<SampleView>,
     /// The dialog "Send to slots" of the sample editor is open, and says this.
     pub send: Option<Sending>,
+    /// The dialog "Stems" of the sample editor, when it is open.
+    pub stems: Option<StemsDialog>,
     /// The notes of a recording of a voice are shown in the place of the graph.
     pub voice: Option<VoiceView>,
     /// The list of modules that can be added is open.
@@ -482,6 +487,7 @@ impl Default for View {
             mixer: false,
             sample: None,
             send: None,
+            stems: None,
             voice: None,
             adding: false,
             add_page: 0,
@@ -1085,6 +1091,26 @@ pub enum Action {
     SetSampleBeats(u32),
     /// Sets the tempo of the song to that of the sample in the editor.
     SongToSampleTempo,
+    /// Opens or closes the dialog "Stems" of the sample editor.
+    ShowStems(bool),
+    /// In that dialog: where the stems come from.
+    SetStemWay(StemWay),
+    /// In that dialog: the stems are made of the whole sample, or of the selection only.
+    SetStemsWhole(bool),
+    /// Makes the stems that the dialog says.
+    MakeStems,
+    /// Stops the making of stems.
+    StopStems,
+    /// Reads a file as one more stem of the sample in the editor.
+    LoadStemFile(PathBuf),
+    /// Takes a stem off the sample in the editor, or all of its stems.
+    TakeStemsOff(Option<usize>),
+    /// Turns a switch on the head of a lane of the sample editor on or off: lane 0 is the
+    /// sample itself, lane 1 its first stem.
+    SwitchLane {
+        lane: usize,
+        switch: LaneSwitch,
+    },
     /// Puts a slice marker at each beat of the sample in the editor, or at every `every`-th
     /// beat or bar: in the selection, or in all of the sample when nothing is selected.
     SliceByGrid {
@@ -1955,6 +1981,15 @@ pub struct App {
     detecting: Option<(String, bool)>,
     /// What was copied in the sample editor.
     sample_clip: Option<Sample>,
+    /// What was copied from each stem of that sample, with the name of the stem.
+    stem_clips: Vec<(String, Sample)>,
+    /// The stems that are being made, and the number of the job that makes them.
+    stem_job: Option<stems::StemJob>,
+    stem_serial: u64,
+    /// The frame of the sample in the editor that what is heard of it started at, when the
+    /// lanes are heard as a sound of their own. And the frame that it plays to.
+    audition_from: usize,
+    audition_end: usize,
     /// What the preview voice of the engine is playing.
     audition: Option<Audition>,
     metronome: bool,
@@ -2142,6 +2177,11 @@ impl App {
             hits: HashMap::new(),
             detecting: None,
             sample_clip: None,
+            stem_clips: Vec::new(),
+            stem_job: None,
+            stem_serial: 0,
+            audition_from: 0,
+            audition_end: 0,
             audition: None,
             metronome: false,
             fill: false,
@@ -3159,6 +3199,22 @@ impl App {
             SetSampleBarOne => self.set_sample_bar_one(),
             SetSampleBeats(beats) => self.set_sample_beats(beats),
             SongToSampleTempo => self.song_to_sample_tempo(),
+            ShowStems(show) => self.show_stems(show),
+            SetStemWay(way) => {
+                if let Some(dialog) = &mut self.view.stems {
+                    dialog.way = way;
+                }
+            }
+            SetStemsWhole(whole) => {
+                if let Some(dialog) = &mut self.view.stems {
+                    dialog.whole = whole;
+                }
+            }
+            MakeStems => self.make_stems(),
+            StopStems => self.stop_stems(),
+            LoadStemFile(path) => self.load_stem_file(path),
+            TakeStemsOff(stem) => self.take_stems_off(stem),
+            SwitchLane { lane, switch } => self.switch_lane(lane, switch),
             SliceByGrid { every, bars } => self.slice_by_grid(every, bars),
             DetectBeats => self.detect_beats(true),
             StopDetect => self.stop_detect(),
@@ -3402,6 +3458,7 @@ impl App {
             }
         }
         self.keep_sample_view_in_step();
+        self.keep_lanes_in_step();
         self.keep_bench_in_step();
         // An edit makes a new sound, whose hits are not known yet.
         self.find_hits_to_snap_to();
